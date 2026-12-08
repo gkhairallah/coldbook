@@ -103,7 +103,7 @@ p { text-wrap: pretty; }
   letter-spacing: .01em; font-size: 1.15rem;
 }
 .mark:hover { color: #fff; }
-.mark img { border-radius: 7px; }
+.mark img { flex: none; }
 .band nav { display: flex; gap: 1.6rem; margin-left: auto; font-size: .98rem; }
 .band nav a { text-decoration: none; opacity: .86; }
 .band nav a:hover { opacity: 1; color: #fff; text-decoration: underline; }
@@ -258,6 +258,55 @@ section > h2 { font-size: clamp(2rem, 3.4vw, 2.9rem); font-weight: 760; max-widt
 [data-theme-plate] img { transition: opacity .2s var(--ease); }
 [data-theme-plate] img.swap { opacity: .25; }
 
+/* ---------- click to zoom ---------- */
+
+.zoom {
+  display: block; width: 100%; padding: 0; margin: 0;
+  border: 0; background: none; font: inherit; color: inherit;
+  cursor: zoom-in; position: relative;
+}
+.zoom::after {
+  content: "";
+  position: absolute; right: .7rem; bottom: .7rem;
+  width: 2.4rem; height: 2.4rem; border-radius: 50%;
+  background: var(--ink) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23eef5e6' stroke-width='2' stroke-linecap='round'%3E%3Ccircle cx='10.5' cy='10.5' r='6'/%3E%3Cpath d='M15 15l5 5M10.5 8v5M8 10.5h5'/%3E%3C/svg%3E") no-repeat center / 1.3rem;
+  box-shadow: 0 6px 14px -6px rgb(21 50 30 / .6);
+  opacity: .82; transform: scale(.94);
+  transition: opacity .25s var(--ease), transform .25s var(--ease);
+}
+.zoom:hover::after, .zoom:focus-visible::after { opacity: 1; transform: scale(1); }
+.zoom:focus-visible { outline-offset: 4px; }
+
+.zoom-dlg {
+  width: 100vw; height: 100vh; max-width: none; max-height: none;
+  margin: 0; padding: clamp(.75rem, 3vw, 2.5rem);
+  border: 0; background: transparent;
+  overflow: auto;
+}
+.zoom-dlg[open] { display: grid; place-items: center; }
+.zoom-dlg::backdrop { background: rgb(12 28 19 / .82); backdrop-filter: blur(3px); }
+.zoom-dlg figure { margin: 0; max-width: min(1800px, 100%); cursor: zoom-out; }
+.zoom-dlg img {
+  max-width: 100%; max-height: calc(100vh - 7rem); width: auto; margin: 0 auto;
+  border: 1px solid var(--rule-strong); background: #fff;
+  box-shadow: 0 30px 70px -20px rgb(0 0 0 / .6);
+}
+.zoom-dlg figcaption { color: var(--band-ink); text-align: center; font-size: .98rem; padding-top: .9rem; }
+.zoom-close {
+  position: fixed; top: 1rem; right: 1rem;
+  width: 2.75rem; height: 2.75rem; border-radius: 50%;
+  display: grid; place-items: center;
+  border: 1px solid rgb(233 242 223 / .4); background: rgb(12 28 19 / .6); color: var(--band-ink);
+  cursor: pointer;
+}
+.zoom-close:hover { background: var(--band-ink); color: var(--band); }
+@media (prefers-reduced-motion: no-preference) {
+  .zoom-dlg[open] figure { animation: zoomin .35s var(--ease) both; }
+  .zoom-dlg[open]::backdrop { animation: fadein .3s var(--ease) both; }
+}
+@keyframes zoomin { from { opacity: 0; transform: scale(.94); } }
+@keyframes fadein { from { opacity: 0; } }
+
 /* ---------- entries (feature lines) with a sticky plate ---------- */
 
 .keeps {
@@ -294,6 +343,7 @@ section > h2 { font-size: clamp(2rem, 3.4vw, 2.9rem); font-weight: 760; max-widt
 .viewer { position: sticky; top: 2rem; }
 .viewer .frame { aspect-ratio: 1800 / 1421; overflow: hidden; border: 1px solid var(--rule); background: #fff; }
 .viewer .frame img { width: 100%; height: 100%; object-fit: cover; object-position: top center; border: 0; transition: opacity .22s var(--ease), filter .22s var(--ease); }
+.viewer .frame .zoom { height: 100%; }
 .viewer .frame img.swap { opacity: 0; filter: blur(3px); }
 
 /* ---------- T-account ---------- */
@@ -321,7 +371,7 @@ section > h2 { font-size: clamp(2rem, 3.4vw, 2.9rem); font-weight: 760; max-widt
   display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.05fr);
   gap: clamp(2.5rem, 5vw, 4.5rem); align-items: start;
 }
-.split .plate { margin-top: .5rem; }
+.split .plate { margin-top: .5rem; max-width: 30rem; justify-self: center; }
 .ticks { list-style: none; margin: 2rem 0 0; padding: 0; }
 .ticks li { padding: .85rem 0 .85rem 2.4rem; border-bottom: 1px solid var(--rule); position: relative; color: var(--ink-2); }
 .ticks li::before {

@@ -57,3 +57,28 @@ if (viewer && entries.length && matchMedia("(min-width: 961px)").matches) {
   entries[0].classList.add("on");
   current = entries[0];
 }
+
+// Click any screenshot to see it full size.
+const dlg = document.querySelector(".zoom-dlg");
+if (dlg && dlg.showModal) {
+  const big = dlg.querySelector("img");
+  const bigCap = dlg.querySelector("figcaption");
+  const open = (img) => {
+    big.src = img.currentSrc || img.src;
+    big.alt = img.alt;
+    const cap = img.closest("figure")?.querySelector("figcaption, .plate-title");
+    bigCap.textContent = cap ? cap.textContent : "";
+    dlg.showModal();
+  };
+  document.querySelectorAll(".plate img").forEach((img) => {
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "zoom";
+    btn.setAttribute("aria-label", "Enlarge screenshot");
+    img.replaceWith(btn);
+    btn.appendChild(img);
+    btn.addEventListener("click", (e) => { e.stopPropagation(); open(img); });
+  });
+  dlg.addEventListener("click", () => dlg.close());
+  dlg.addEventListener("close", () => { big.src = ""; });
+}
