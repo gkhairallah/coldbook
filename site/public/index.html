@@ -1,0 +1,220 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Coldbook: your crypto and net worth, kept on your own computer</title>
+<meta name="description" content="Coldbook is a free, open-source app that tracks your hardware wallets, Coinbase, net worth and crypto taxes on your own computer. No account, no cloud, keys stay in your system keychain.">
+<meta name="theme-color" content="#1d4630">
+<link rel="icon" href="/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<link rel="preload" href="/fonts/archivo.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/site.css">
+<meta property="og:title" content="Coldbook">
+<meta property="og:description" content="Your crypto and net worth, in a book only you hold. Free and open source, runs on your own computer.">
+<meta property="og:image" content="https://coldbook.app/img/og.png">
+<meta property="og:url" content="https://coldbook.app/">
+<meta name="twitter:card" content="summary_large_image">
+<script src="/site.js" defer></script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+
+<header class="band">
+  <div class="band-in">
+    <a class="mark" href="/" aria-label="Coldbook home">
+      <img src="/mark.svg" alt="" width="34" height="34">
+      <span>Coldbook</span>
+    </a>
+    <nav aria-label="Main">
+      <a href="#keeps">What it keeps</a>
+      <a href="#local">Privacy</a>
+      <a href="#safety">Safety</a>
+      <a href="#install">Install</a>
+      <a href="https://github.com/gkhairallah/coldbook">GitHub</a>
+    </nav>
+    <a class="btn btn-band" href="/download">Download</a>
+  </div>
+</header>
+
+<main id="main">
+
+<section class="hero sheet">
+  <div class="hero-copy">
+    <h1>Your crypto and net worth, in a book only you hold.</h1>
+    <p class="lede">Coldbook is a free, open-source app that runs on your own computer. It reads your hardware wallets and Coinbase, adds your bank accounts, home and metals, and keeps the cost basis your CPA will ask for. Nothing goes to a cloud, and there is no account to sign up for.</p>
+    <div class="actions">
+      <a class="btn btn-ink" href="/download">Download Coldbook</a>
+      <a class="btn btn-line" href="https://github.com/gkhairallah/coldbook">Read the source</a>
+    </div>
+    <p class="terms">Version 0.5.0 for macOS and Windows 10/11. MIT license, free forever.</p>
+  </div>
+
+  <figure class="book" aria-labelledby="book-cap">
+    <table class="ledger" data-post>
+      <caption id="book-cap">Net worth, December 1</caption>
+      <thead>
+        <tr><th scope="col">Account</th><th scope="col" class="src">Source</th><th scope="col" class="num">Balance</th></tr>
+      </thead>
+      <tbody>
+        <tr><td>Crypto</td><td class="src">Ledger, Coinbase</td><td class="num">218,776</td></tr>
+        <tr><td>Cash</td><td class="src">4 accounts</td><td class="num">97,402</td></tr>
+        <tr><td>Investments</td><td class="src">1 account</td><td class="num">84,221</td></tr>
+        <tr><td>Retirement &amp; pension</td><td class="src">3 accounts</td><td class="num">405,785</td></tr>
+        <tr><td>Precious metals</td><td class="src">Gold, silver</td><td class="num">52,570</td></tr>
+        <tr><td>Real estate</td><td class="src">2 properties</td><td class="num">1,050,000</td></tr>
+        <tr class="neg"><td>Credit cards</td><td class="src">1 account</td><td class="num">(2,318)</td></tr>
+        <tr class="neg"><td>Loans</td><td class="src">2 accounts</td><td class="num">(332,955)</td></tr>
+      </tbody>
+      <tfoot>
+        <tr><th scope="row">Net worth</th><td class="src"></td><td class="num"><span class="foot">$1,573,481</span></td></tr>
+      </tfoot>
+    </table>
+    <figcaption>Sample figures for a made-up household. Coldbook ships with this demo book so you can look around before adding your own.</figcaption>
+  </figure>
+</section>
+
+<section class="plate-wrap" aria-label="The dashboard">
+  <figure class="plate" data-theme-plate>
+    <div class="plate-bar">
+      <span class="plate-title">The dashboard, with sample data</span>
+      <div class="switch" role="group" aria-label="Screenshot theme">
+        <button type="button" aria-pressed="true" data-shot="light">Light</button>
+        <button type="button" aria-pressed="false" data-shot="dark">Dark</button>
+      </div>
+    </div>
+    <picture>
+      <img src="/img/dashboard-light.webp" data-light="/img/dashboard-light.webp" data-dark="/img/dashboard-dark.webp" width="1800" height="1421" alt="Coldbook dashboard showing a total crypto value of $218,776 split across Bitcoin, XRP, Ethereum, Solana and Litecoin, and a net worth of $1,573,481 broken down by cash, investments, retirement, metals, real estate, credit cards and loans.">
+    </picture>
+  </figure>
+</section>
+
+<section id="keeps" class="sheet">
+  <h2>What it keeps track of</h2>
+  <p class="intro">One book for the money you hold yourself, the money an exchange holds for you, and everything else you own or owe.</p>
+
+  <div class="keeps">
+    <ol class="entries">
+      <li class="entry" data-shot="/img/wallets.webp" data-alt="Coin cards listing every wallet and Coinbase portfolio that holds Bitcoin, XRP, Ethereum, Solana and Litecoin, with balances in coin and dollars." data-cap="Each coin lists every wallet and portfolio that holds it.">
+        <h3>Hardware wallets, read-only</h3>
+        <p>Bitcoin and Litecoin from your extended public key, with Legacy, SegWit, Native SegWit and Taproot found for you. Ethereum, Solana and XRP by address. Coldbook only ever sees public keys, so it can show balances but can never move a coin.</p>
+        <figure class="plate inline"><img src="/img/wallets.webp" width="1800" height="1421" loading="lazy" alt="Coin cards listing every wallet and Coinbase portfolio that holds Bitcoin, XRP, Ethereum, Solana and Litecoin, with balances in coin and dollars."><figcaption>Each coin lists every wallet and portfolio that holds it.</figcaption></figure>
+      </li>
+      <li class="entry" data-shot="/img/coinbase.webp" data-alt="The Coinbase panel on the Recurring tab, listing weekly Bitcoin and Ethereum buys with their next run date, past runs and amount filled." data-cap="Recurring buys, each with its schedule and history.">
+        <h3>Coinbase</h3>
+        <p>Balances, purchases and activity for each portfolio, synced with a view-only key. Buys, recurring buys and sends to your own wallet are there too, switched off until you turn them on.</p>
+        <figure class="plate inline"><img src="/img/coinbase.webp" width="1800" height="1421" loading="lazy" alt="The Coinbase panel on the Recurring tab, listing weekly Bitcoin and Ethereum buys with their next run date, past runs and amount filled."><figcaption>Recurring buys, each with its schedule and history.</figcaption></figure>
+      </li>
+      <li class="entry" data-shot="/img/networth.webp" data-alt="Net worth settings listing bank, brokerage, retirement, card and loan accounts with a switch to count each one." data-cap="Choose which accounts count toward net worth.">
+        <h3>Net worth</h3>
+        <p>Bank, card and loan balances, entered by hand or read from Copilot Money with an optional Mac plugin. Homes valued from your own estimate or a house-price index, a pension, and a gold and silver inventory priced at spot.</p>
+        <figure class="plate inline"><img src="/img/networth.webp" width="1800" height="1421" loading="lazy" alt="Net worth settings listing bank, brokerage, retirement, card and loan accounts with a switch to count each one."><figcaption>Choose which accounts count toward net worth.</figcaption></figure>
+      </li>
+      <li class="entry" data-shot="/img/mine.webp" data-alt="The dashboard in Mine view: $153,635 in crypto and a net worth of $1,314,100, with Acme LLC counted at 50 percent." data-cap="Mine view counts a half-owned company at half.">
+        <h3>Ownership</h3>
+        <p>Own half of a business? Mark which accounts are yours, the company's or someone else's, then view everything, only your share, or one owner at a time.</p>
+        <figure class="plate inline"><img src="/img/mine.webp" width="1800" height="1421" loading="lazy" alt="The dashboard in Mine view: $153,635 in crypto and a net worth of $1,314,100, with Acme LLC counted at 50 percent."><figcaption>Mine view counts a half-owned company at half.</figcaption></figure>
+      </li>
+      <li class="entry" data-shot="/img/taxes.webp" data-alt="Taxes page for 2026 with short-term and long-term gains, rewards income and proceeds above a table of sales with cost basis and gain per lot." data-cap="Every sale matched to the lots it came from.">
+        <h3>Cost basis and taxes</h3>
+        <p>First-in, first-out lots per wallet, Form 8949 boxes, rewards income, year-end holdings and a ZIP file to hand your CPA. When a deposit has no known cost, Coldbook flags it instead of guessing.</p>
+        <figure class="plate inline"><img src="/img/taxes.webp" width="1800" height="1421" loading="lazy" alt="Taxes page for 2026 with short-term and long-term gains, rewards income and proceeds above a table of sales with cost basis and gain per lot."><figcaption>Every sale matched to the lots it came from.</figcaption></figure>
+      </li>
+      <li class="entry" data-shot="/img/security.webp" data-alt="Security settings: lock when away, lock after 15 minutes, lock when the computer sleeps, passkeys, and change password." data-cap="Auto-lock, passkeys and password in Security settings.">
+        <h3>A lock on the book</h3>
+        <p>Password or passkey, auto-lock when you step away, and a discreet mode that hides every amount when someone is looking over your shoulder.</p>
+        <figure class="plate inline"><img src="/img/security.webp" width="1800" height="1421" loading="lazy" alt="Security settings: lock when away, lock after 15 minutes, lock when the computer sleeps, passkeys, and change password."><figcaption>Auto-lock, passkeys and password in Security settings.</figcaption></figure>
+      </li>
+    </ol>
+    <div class="viewer">
+      <figure class="plate">
+        <div class="frame"><img src="/img/wallets.webp" width="1800" height="1421" alt="Coin cards listing every wallet and Coinbase portfolio that holds Bitcoin, XRP, Ethereum, Solana and Litecoin, with balances in coin and dollars."></div>
+        <figcaption>Each coin lists every wallet and portfolio that holds it.</figcaption>
+      </figure>
+    </div>
+  </div>
+</section>
+
+<section id="local" class="sheet">
+  <h2>What stays on your computer, and what doesn't</h2>
+  <p class="intro">Coldbook is a small server that only answers on your own machine. Here is the whole list.</p>
+
+  <div class="tbook">
+    <div class="tside">
+      <h3>Stays here</h3>
+      <ul>
+        <li>Your book: one database file in the app's folder</li>
+        <li>API keys, in the macOS Keychain or Windows Credential Manager, never shown again after you save them</li>
+        <li>Balances, history, cost basis and tax records</li>
+        <li>Your password and passkeys</li>
+      </ul>
+    </div>
+    <div class="tside">
+      <h3>Goes out when it syncs</h3>
+      <ul>
+        <li>Your public addresses, to a block explorer such as mempool.space, or to your own node if you set one</li>
+        <li>Price requests, which carry no account details</li>
+        <li>Calls to your own Coinbase account, signed with your key</li>
+        <li>An address lookup for a home value, only if you add a RentCast key</li>
+      </ul>
+    </div>
+  </div>
+  <p class="aside">No analytics, no telemetry, no sign-up. The server refuses to listen on anything but this computer.</p>
+</section>
+
+<section id="safety" class="sheet split">
+  <div>
+    <h2>Careful by default</h2>
+    <ul class="ticks">
+      <li><strong>Trading and sending start switched off.</strong> Turning them on takes your password or passkey and an explicit warning.</li>
+      <li><strong>Limits stay on.</strong> Caps per order, per day and per send, a stop switch, and a fresh confirmation before every buy or send.</li>
+      <li><strong>Sends only go to you.</strong> The destination comes from your own hardware wallet's public key, never a pasted address.</li>
+      <li><strong>Never your seed phrase.</strong> Coldbook rejects private keys outright. It never needs your 24 words.</li>
+    </ul>
+    <p class="redink"><strong>Taxes follow US federal rules only.</strong> Coldbook keeps records; it doesn't give tax, financial or legal advice. Have a CPA review anything you file.</p>
+  </div>
+  <figure class="plate">
+    <img src="/img/send.webp" width="1320" height="1460" loading="lazy" alt="The Send form: coins can only be sent from Coinbase to the user's own Ledger receive address, with the daily send limit shown under the amount.">
+    <figcaption>Sending goes to your own Ledger address, inside your limits.</figcaption>
+  </figure>
+</section>
+
+<section id="install" class="sheet">
+  <h2>Install in three steps</h2>
+  <ol class="steps">
+    <li><span>Download the latest release from GitHub and unzip it.</span></li>
+    <li><span>Double-click <b>Install Coldbook.command</b> on a Mac, or <b>Install Coldbook.cmd</b> on Windows. No admin rights; it sets up Python for itself.</span></li>
+    <li><span>Coldbook opens in your browser. Try the sample book first, then add your wallets' public keys.</span></li>
+  </ol>
+  <p class="aside">Updating is the same: download the new release and run the installer again. Your data folder is never touched.</p>
+</section>
+
+<section class="close sheet">
+  <h2>Keep your own books.</h2>
+  <div class="actions">
+    <a class="btn btn-ink" href="/download">Download Coldbook</a>
+    <a class="btn btn-line" href="https://github.com/gkhairallah/coldbook">View on GitHub</a>
+  </div>
+</section>
+
+</main>
+
+<dialog class="zoom-dlg" aria-label="Enlarged screenshot">
+  <figure>
+    <img src="" alt="">
+    <figcaption></figcaption>
+  </figure>
+  <button type="button" class="zoom-close" aria-label="Close">
+    <svg viewBox="0 0 20 20" width="20" height="20" aria-hidden="true"><path d="M5 5l10 10M15 5L5 15" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+  </button>
+</dialog>
+
+<footer class="foot-band">
+  <div class="foot-in">
+    <p>Coldbook is free software under the <a href="https://github.com/gkhairallah/coldbook/blob/main/LICENSE">MIT license</a>, provided as is, without warranty. Use it at your own risk and read the <a href="https://github.com/gkhairallah/coldbook/blob/main/DISCLAIMER.md">disclaimer</a> first.</p>
+    <p>Not affiliated with Ledger, Coinbase or any other company named here. Their names belong to their owners. Screenshots use made-up sample data.</p>
+    <p><a href="https://github.com/gkhairallah/coldbook/blob/main/SECURITY.md">Report a security problem</a></p>
+  </div>
+</footer>
+</body>
+</html>
