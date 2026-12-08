@@ -28,7 +28,11 @@ python3 -m http.server 8090 -d public     # http://localhost:8090
 
 ## Deploy
 
-One time, on your own computer (needs Node.js 20+):
+**Automatic:** `.github/workflows/site.yml` deploys on every push to main that touches `site/`
+(or run it by hand from the Actions tab). It needs the repository secrets `CLOUDFLARE_API_TOKEN`
+(Cloudflare's "Edit Cloudflare Workers" token template) and `CLOUDFLARE_ACCOUNT_ID`.
+
+**By hand:** one time, on your own computer (needs Node.js 20+):
 
 1. The domain must be on your Cloudflare account. If you bought coldbook.app through
    Cloudflare Registrar it already is. If you bought it elsewhere, add it in the

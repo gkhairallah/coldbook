@@ -1,0 +1,57 @@
+# Publishes a GitHub release when a version tag is pushed.
+#
+#   1. Bump `version` in pyproject.toml (and the coldbook entry in uv.lock)
+#   2. Add an entry at the top of RELEASES in app/release_notes.py
+#   3. Commit to main, then:  git tag v0.5.1 && git push origin v0.5.1
+#
+# The workflow runs the tests, builds the zip with scripts/package.sh (same allow-list and privacy
+# check as a local build), and publishes the release with notes from app/release_notes.py.
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.ref }}
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check the tag matches pyproject.toml and the release notes
+        run: |
+          TAG="${GITHUB_REF_NAME#v}"
+          VERSION=$(sed -n 's/^version *= *"\(.*\)"/\1/p' pyproject.toml | head -1)
+          NOTES=$(sed -n 's/^ *"version": *"\([^"]*\)".*/\1/p' app/release_notes.py | head -1)
+          echo "tag=$TAG pyproject=$VERSION notes=$NOTES"
+          if [ "$TAG" != "$VERSION" ] || [ "$TAG" != "$NOTES" ]; then
+            echo "::error::Tag v$TAG must match pyproject.toml ($VERSION) and the newest release notes entry ($NOTES)."
+            exit 1
+          fi
+
+      - uses: astral-sh/setup-uv@v5
+
+      - name: Run the tests
+        run: uv run --frozen pytest -q
+
+      - name: Build the zip
+        run: bash scripts/package.sh dist
+
+      - name: Write the release notes
+        run: python3 scripts/release_notes_md.py "$GITHUB_REF_NAME" > notes.md
+
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" dist/*.zip \
+            --title "Coldbook ${GITHUB_REF_NAME#v}" \
+            --notes-file notes.md \
+            --latest \
+            --verify-tag
