@@ -50,8 +50,13 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "$GITHUB_REF_NAME" dist/*.zip \
-            --title "Coldbook ${GITHUB_REF_NAME#v}" \
-            --notes-file notes.md \
-            --latest \
-            --verify-tag
+          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
+            # Already published by hand: just make sure the zip is attached.
+            gh release upload "$GITHUB_REF_NAME" dist/*.zip --clobber
+          else
+            gh release create "$GITHUB_REF_NAME" dist/*.zip \
+              --title "Coldbook ${GITHUB_REF_NAME#v}" \
+              --notes-file notes.md \
+              --latest \
+              --verify-tag
+          fi
