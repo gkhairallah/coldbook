@@ -45,7 +45,7 @@ PLIST
   cat <<'LAUNCH'
 # Finder starts apps with a bare PATH, so add the usual places uv lives.
 export PATH="$HOME/.local/bin:$HOME/.cargo/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin"
-PORT=$(sed -n 's/^PORT=//p' "$PROJECT/.env" 2>/dev/null | tail -1 | tr -d '"'"'"' \r')
+PORT=$( { sed -n 's/^PORT=//p' "$PROJECT/.env" 2>/dev/null || true; } | tail -1 | tr -d '"'"'"' \r')
 PORT="${PORT:-8787}"
 API="http://127.0.0.1:$PORT/"   # launcher checks go straight to the loopback address
 URL="http://localhost:$PORT/"    # the browser opens localhost: passkeys need a domain

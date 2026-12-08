@@ -1,0 +1,386 @@
+"""Demo mode: the app runs on made-up sample data (data/demo.db) instead of your own.
+
+Turned on from Settings → Demo data (saved in data/mode.json, the server restarts into it) or for one run with
+COLDBOOK_DEMO=1 (scripts/demo.sh, for screenshots). One running server only ever opens one database, so your
+own data (data/crypto.db) is never read while demo mode is on, and switching back leaves it exactly as it was.
+
+While demo mode is on, these are blocked in the server itself, not just hidden in the page:
+  - the Keychain: a stand-in holds the demo's made-up Ledger keys and placeholder Coinbase keys,
+    and nothing can be saved to it;
+  - the network: every outgoing connection is refused (loopback only), so nothing syncs, no prices are fetched
+    and no Coinbase call can be made;
+  - the Copilot reader and the background scheduler (syncs, recurring buys, order follow-up);
+  - buying, recurring buys, sends, moves, key and login changes, backups and Reset Database (see BLOCKED).
+"""
+from __future__ import annotations
+
+import json
+import logging
+import os
+import re
+import socket
+import threading
+from pathlib import Path
+
+from app.config import ROOT
+
+log = logging.getLogger(__name__)
+
+DATA = ROOT / "data"
+MODE_FILE = DATA / "mode.json"
+DEMO_DB = DATA / "demo.db"
+NEXT_DB = DATA / "demo.next.db"  # a rebuilt sample, swapped in at the next start
+ENV = "COLDBOOK_DEMO"
+ENV_OPEN = "COLDBOOK_DEMO_OPEN"  # with COLDBOOK_DEMO=1: no sign-in (screenshot runs; demo data only)
+_TRUE, _FALSE = {"1", "true", "yes", "on"}, {"0", "false", "no", "off"}
+
+
+def _decide() -> tuple[bool, bool]:
+    """(active, forced by the environment)."""
+    env = os.environ.get(ENV, "").strip().lower()
+    if env in _TRUE:
+        return True, True
+    if env in _FALSE:
+        return False, True
+    try:
+        return json.loads(MODE_FILE.read_text()).get("mode") == "demo", False
+    except (OSError, ValueError, AttributeError):
+        return False, False
+
+
+ACTIVE, FORCED = _decide()
+OPEN = ACTIVE and FORCED and os.environ.get(ENV_OPEN, "").strip().lower() in _TRUE
+_activated = False
+blocked_connections = 0
+
+
+def save_mode(mode: str) -> None:
+    DATA.mkdir(parents=True, exist_ok=True)
+    tmp = MODE_FILE.with_suffix(".tmp")
+    tmp.write_text(json.dumps({"mode": mode}) + "\n")
+    tmp.replace(MODE_FILE)
+
+
+# ---------------------------------------------------------------------------
+# Network guard: loopback only
+# ---------------------------------------------------------------------------
+
+_LOOPBACK = {"127.0.0.1", "::1", "localhost", "0:0:0:0:0:0:0:1"}
+
+
+class DemoNetworkBlocked(OSError):
+    pass
+
+
+def _is_loopback(host) -> bool:
+    if host is None:
+        return True
+    h = host.decode() if isinstance(host, bytes) else str(host)
+    h = h.strip("[]").lower()
+    return h in _LOOPBACK or h.startswith("127.")
+
+
+def _refuse(host) -> None:
+    global blocked_connections
+    blocked_connections += 1
+    log.warning("Demo mode: blocked a network connection to %s", host)
+    raise DemoNetworkBlocked(f"Demo mode makes no network connections (blocked {host})")
+
+
+def install_network_guard() -> None:
+    """Refuse every connection that isn't to this computer, at the socket level (covers httpx, urllib, ...)."""
+    if getattr(socket, "_coldbook_demo_guard", False):
+        return
+    real_connect, real_connect_ex = socket.socket.connect, socket.socket.connect_ex
+    real_getaddrinfo, real_create = socket.getaddrinfo, socket.create_connection
+
+    def _check(sock, address):
+        if sock.family in (socket.AF_INET, socket.AF_INET6) and not _is_loopback(address[0]):
+            _refuse(address[0])
+
+    def connect(self, address):
+        _check(self, address)
+        return real_connect(self, address)
+
+    def connect_ex(self, address):
+        _check(self, address)
+        return real_connect_ex(self, address)
+
+    def getaddrinfo(host, *a, **k):
+        if not _is_loopback(host):
+            _refuse(host)
+        return real_getaddrinfo(host, *a, **k)
+
+    def create_connection(address, *a, **k):
+        if not _is_loopback(address[0]):
+            _refuse(address[0])
+        return real_create(address, *a, **k)
+
+    socket.socket.connect, socket.socket.connect_ex = connect, connect_ex
+    socket.getaddrinfo, socket.create_connection = getaddrinfo, create_connection
+    socket._coldbook_demo_guard = True
+
+
+# ---------------------------------------------------------------------------
+# Stand-in Keychain
+# ---------------------------------------------------------------------------
+
+
+class DemoKeychain:
+    """Read-only. Ledger accounts come from the demo database; Coinbase keys are placeholders made for this run
+    (a fresh, throwaway P-256 key that has never been registered anywhere), so the screens show Coinbase as
+    connected. Nothing can call Coinbase anyway: the network guard refuses the connection."""
+
+    def __init__(self) -> None:
+        self._items: dict[str, str] | None = None
+        self._lock = threading.Lock()
+
+    def _load(self) -> dict[str, str]:
+        with self._lock:
+            if self._items is None:
+                self._items = {}
+                try:
+                    from sqlmodel import Session
+
+                    from app.db import get_engine
+                    from app.models import Setting
+
+                    with Session(get_engine()) as s:
+                        row = s.get(Setting, "demo:keychain")
+                        data = json.loads(row.value) if row else {}
+                    for k, v in data.items():
+                        self._items[k] = v if isinstance(v, str) else json.dumps(v)
+                except Exception:
+                    log.exception("Demo mode: couldn't read the demo accounts")
+                from app.services import accounts as acc
+
+                pem = _placeholder_pem()
+                names = [(acc.CB_NAME_ITEM, acc.CB_KEY_ITEM, "view")] + [
+                    (n, k, role) for role, (n, k, *_) in acc.WRITE_ROLES.items()]
+                for name_item, key_item, role in names:
+                    self._items[name_item] = f"organizations/demo/apiKeys/demo-{role}"
+                    self._items[key_item] = pem
+            return self._items
+
+    def get(self, name: str) -> str | None:
+        return self._load().get(name)
+
+    def set(self, name: str, value: str) -> None:
+        from app.services.accounts import KeychainUnavailable
+
+        raise KeychainUnavailable("Keys can't be changed in demo mode")
+
+    def delete(self, name: str) -> None:
+        return None
+
+    def get_legacy(self, name: str) -> str | None:
+        return None
+
+
+def _placeholder_pem() -> str:
+    from cryptography.hazmat.primitives import serialization
+    from cryptography.hazmat.primitives.asymmetric import ec
+
+    key = ec.generate_private_key(ec.SECP256R1())
+    return key.private_bytes(serialization.Encoding.PEM, serialization.PrivateFormat.TraditionalOpenSSL,
+                             serialization.NoEncryption()).decode()
+
+
+# ---------------------------------------------------------------------------
+# Frozen prices
+# ---------------------------------------------------------------------------
+
+
+def _demo_prices() -> dict[str, float]:
+    from sqlmodel import Session
+
+    from app.db import get_engine
+    from app.models import Setting
+
+    with Session(get_engine()) as s:
+        row = s.get(Setting, "demo:prices")
+    try:
+        return {k: float(v) for k, v in json.loads(row.value).items()} if row else {}
+    except ValueError:
+        return {}
+
+
+def _patch_prices() -> None:
+    from datetime import timezone
+
+    from sqlmodel import select
+
+    from app.models import PriceCache
+    from app.services import prices as p
+
+    cache: dict[str, float] = {}
+
+    def current(self, max_age: float = 60.0):
+        if not cache:
+            cache.update(_demo_prices())
+        return dict(cache)
+
+    def usd_of(self, code: str):
+        code = code.upper()
+        if code in ("USD", "USDC", "USDT", "DAI"):
+            return 1.0
+        return current(self).get(code)
+
+    def current_usd(self, asset: str = "BTC", max_age: float = 60.0):
+        return current(self).get(asset)
+
+    def historical_usd(self, session, asset: str, ts):
+        ts = ts if ts.tzinfo else ts.replace(tzinfo=timezone.utc)
+        row = session.exec(select(PriceCache).where(PriceCache.asset == asset, PriceCache.hour_utc <= ts)
+                           .order_by(PriceCache.hour_utc.desc())).first()
+        return row.usd if row else None
+
+    def _init(self, client=None, http=None):
+        self.client, self.http = None, None
+
+    p.PriceService.__init__ = _init
+    p.PriceService.current = current
+    p.PriceService.usd_of = usd_of
+    p.PriceService.current_usd = current_usd
+    p.PriceService.historical_usd = historical_usd
+    p.PriceService._refresh = lambda self: None
+
+
+# ---------------------------------------------------------------------------
+# Turning it on
+# ---------------------------------------------------------------------------
+
+
+def activate() -> None:
+    """Called once at startup (app/main.py) when demo mode is on, before anything else runs."""
+    global _activated
+    if not ACTIVE or _activated:
+        return
+    _activated = True
+    install_network_guard()
+    ensure_db()
+
+    from app import scheduler
+    from app.plugins.copilot_money import service as copilot
+    from app.services import accounts, manual_assets
+
+    accounts.keychain = DemoKeychain()
+    _patch_prices()
+    manual_assets.fetch_spot = lambda prices=None: {}
+    scheduler.start = lambda: log.info("Demo mode: background jobs are off")
+
+    def _no_copilot(self):
+        raise copilot.CopilotError("Demo mode doesn't read the Copilot app")
+
+    copilot.CopilotSync.run = _no_copilot
+    log.info("Demo mode is on: using %s (sample data). No keys, no network, no trading.", DEMO_DB.name)
+
+
+def ensure_db(rebuild: bool = False) -> None:
+    if ACTIVE and NEXT_DB.exists() and not _db_open():
+        for suffix in ("-wal", "-shm"):  # an old write-ahead log must never be applied to the new file
+            DEMO_DB.with_name(DEMO_DB.name + suffix).unlink(missing_ok=True)
+        NEXT_DB.replace(DEMO_DB)
+    if DEMO_DB.exists() and not rebuild:
+        return
+    from app import demo_data
+
+    log.info("Building the demo database (%s)", DEMO_DB)
+    demo_data.build(DEMO_DB)
+
+
+def _db_open() -> bool:
+    from app import db
+
+    return db._engine is not None
+
+
+def info() -> dict:
+    out = {"active": ACTIVE, "forced": FORCED, "open": OPEN, "exists": DEMO_DB.exists(), "as_of": None,
+           "owner": None, "blocked_connections": blocked_connections if ACTIVE else 0}
+    if ACTIVE:
+        try:
+            from sqlmodel import Session
+
+            from app.db import get_engine
+            from app.models import Setting
+
+            with Session(get_engine()) as s:
+                row = s.get(Setting, "demo:info")
+            d = json.loads(row.value) if row else {}
+            out.update(as_of=d.get("as_of"), owner=d.get("owner"))
+        except Exception:
+            pass
+    return out
+
+
+# ---------------------------------------------------------------------------
+# Requests refused in demo mode (checked in app/main.py, after the login gate)
+# ---------------------------------------------------------------------------
+
+_WRITE = {"POST", "PUT", "PATCH", "DELETE"}
+BLOCKED: list[tuple[set[str] | None, re.Pattern, str]] = [
+    (_WRITE, re.compile(r"^/api/(trading|dca|transfers|moves)(/|$)"), "Buying, recurring buys, sends and moves"),
+    (None, re.compile(r"^/api/data/"), "Backups and Reset Database"),
+    (_WRITE, re.compile(r"^/(api|ui)/sync$"), "Syncing"),
+    (_WRITE, re.compile(r"^/api/settings/"), "Changing keys and connections"),
+    (_WRITE, re.compile(r"^/api/plugins/"), "Turning plugins on or off"),
+    (_WRITE, re.compile(r"^/api/properties/\d+/rentcast$"), "Fetching property estimates"),
+    (_WRITE, re.compile(r"^/api/metals/refresh$"), "Fetching metal prices"),
+    (_WRITE, re.compile(r"^/api/auth/(password|recovery|passkey/register.*|settings)$"), "Changing your login"),
+    ({"DELETE"}, re.compile(r"^/api/auth/passkey/"), "Changing your login"),
+    (_WRITE, re.compile(r"^/api/terms/accept$"), "Accepting the terms"),
+]
+
+
+def blocked_reason(method: str, path: str) -> str | None:
+    if not ACTIVE:
+        return None
+    for methods, pattern, what in BLOCKED:
+        if (methods is None or method in methods) and pattern.match(path):
+            return what
+    return None
+
+
+def gate(request):
+    what = blocked_reason(request.method, request.url.path)
+    if what is None:
+        return None
+    from fastapi.responses import JSONResponse
+
+    return JSONResponse({"detail": f"{what} is turned off while you're looking at demo data. "
+                                   "Switch back to your data in Settings → Demo data.", "demo": True},
+                        status_code=403, headers={"X-Demo": "blocked"})
+
+
+def restart_into(mode: str) -> None:
+    """Save the mode and restart this server process in place (same PID, so launchd and the launcher keep
+    tracking it). Called a moment after the reply has been sent."""
+    import sys
+
+    save_mode(mode)
+    log.info("Restarting into %s mode", mode)
+    try:
+        from app import scheduler
+
+        scheduler.stop()
+    except Exception:
+        pass
+    try:
+        from app.db import get_engine
+
+        get_engine().dispose()
+    except Exception:
+        pass
+    for h in logging.getLogger().handlers:
+        try:
+            h.flush()
+        except Exception:
+            pass
+    argv = [sys.executable, *sys.orig_argv[1:]]
+    if sys.platform == "win32":
+        import subprocess
+
+        subprocess.Popen(argv, cwd=os.getcwd(), creationflags=getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0))
+        os._exit(0)
+    os.execv(sys.executable, argv)

@@ -30,7 +30,9 @@ for a in "$@"; do
     *) echo "Unknown option: $a (try --help)" >&2; exit 2 ;;
   esac
 done
-[ -t 0 ] || ASSUME_YES=1   # no keyboard attached (e.g. run from another script): take the defaults
+[ -t 0 ] || ASSUME_YES=1
+# Never fail silently: any unexpected error says where it happened.
+trap 'printf "\n  ✗ The installer stopped unexpectedly (scripts/install.sh line %s). Please send this window'"'"'s text.\n" "$LINENO" >&2' ERR   # no keyboard attached (e.g. run from another script): take the defaults
 
 # ---- output helpers ------------------------------------------------------------------------------
 if [ -t 1 ]; then B=$'\033[1m'; G=$'\033[32m'; Y=$'\033[33m'; R=$'\033[31m'; D=$'\033[2m'; N=$'\033[0m'
@@ -50,7 +52,7 @@ ask() {
   case "$ans" in [Yy]*) return 0 ;; *) return 1 ;; esac
 }
 
-PORT=$(sed -n 's/^PORT=//p' "$PROJECT/.env" 2>/dev/null | tail -1 | tr -d '"'"'"' \r')
+PORT=$( { sed -n 's/^PORT=//p' "$PROJECT/.env" 2>/dev/null || true; } | tail -1 | tr -d '"'"'"' \r')
 PORT="${PORT:-8787}"
 API="http://127.0.0.1:$PORT/"
 APP_BUNDLE="$APP_NAME.app"
@@ -90,7 +92,7 @@ existing_install() {
     if [ -f "$app/Contents/Resources/project-path" ]; then
       p=$(cat "$app/Contents/Resources/project-path")
     else  # icons built before this installer: PROJECT=... line written with printf %q
-      p=$(sed -n 's/^PROJECT=//p' "$app/Contents/MacOS/launcher" 2>/dev/null | head -1)
+      p=$( { sed -n 's/^PROJECT=//p' "$app/Contents/MacOS/launcher" 2>/dev/null || true; } | head -1)
       p="${p//\\/}"; p="${p#\'}"; p="${p%\'}"
     fi
     if [ -n "$p" ] && [ -f "$p/pyproject.toml" ]; then printf '%s' "$(cd "$p" && pwd -P)"; return; fi

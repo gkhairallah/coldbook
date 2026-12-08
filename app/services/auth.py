@@ -287,6 +287,16 @@ def mark_confirmed(token: str) -> None:
             _save(d)
 
 
+def forget_confirmations() -> None:
+    """Every session must confirm again before its next sensitive step (used when demo data is turned on, so
+    whoever you hand the app to can't switch back to your data on a confirmation you just gave)."""
+    with _lock:
+        d = _load()
+        for s in d["sessions"].values():
+            s["auth"] = 0
+        _save(d)
+
+
 def recently_confirmed(token: str | None) -> bool:
     s = session(token)
     return bool(s) and time.time() - s["auth"] <= STEP_UP_SECONDS

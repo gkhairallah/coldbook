@@ -6,7 +6,7 @@ cd "$(dirname "$0")/.."
 . scripts/app.conf
 export PATH="$HOME/.local/bin:$HOME/.cargo/bin:/opt/homebrew/bin:/usr/local/bin:$PATH"
 DIR="$(pwd -P)"; UV="$(command -v uv)"; DEST="$HOME/Library/LaunchAgents/$LAUNCHD_LABEL.plist"
-PORT=$(sed -n 's/^PORT=//p' .env 2>/dev/null | tail -1 | tr -d '"'"'"' \r'); PORT="${PORT:-8787}"
+PORT=$( { sed -n 's/^PORT=//p' .env 2>/dev/null || true; } | tail -1 | tr -d '"'"'"' \r'); PORT="${PORT:-8787}"
 mkdir -p "$HOME/Library/LaunchAgents" "$HOME/Library/Logs"
 # The plist template uses # as the sed separator, so escape &, # and \ in the values.
 esc() { printf '%s' "$1" | sed -e 's/[&#\\]/\\&/g'; }

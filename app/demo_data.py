@@ -1,0 +1,756 @@
+"""Sample data for demo mode: builds data/demo.db from scratch, with made-up people, accounts and history.
+
+Nothing in it is real. The people ("Jane Doe", "Acme LLC") are invented. Ledger keys come from a seed made for
+this demo, so their addresses have no history on any real chain. Prices follow invented paths that end at
+the frozen demo prices. The same seed and date always give the same database, so screenshots repeat.
+
+The crypto history goes through the app's own sync code (fake chain and Coinbase clients that answer from the
+invented history below), so the demo database has exactly the shape a real sync produces: transfers pair up,
+tax lots and owners work, and every page has something to show.
+
+Run it with `uv run python scripts/make_demo_db.py` (see that file for options). Demo mode builds the file on
+its own the first time it is turned on.
+"""
+from __future__ import annotations
+
+import hashlib
+import json
+import random
+import uuid
+from dataclasses import dataclass, field
+from datetime import date, datetime, time, timedelta, timezone
+from decimal import ROUND_DOWN, Decimal
+from math import exp, log
+from pathlib import Path
+
+from embit import base58, bip32, bip39, script
+from sqlmodel import Session, SQLModel, create_engine, select
+
+from app.assets import ASSETS
+from app.services.chains.base import AddressResult, Movement
+
+DEFAULT_SEED = 7
+YEARS = 3
+OWNER = "Jane Doe"
+BUSINESS = {"id": "b1", "name": "Acme LLC", "pct": 50.0}
+
+# Frozen "today" prices of the demo. Invented, roughly the right size so the screens look normal.
+PRICES_NOW = {"BTC": 92_450.0, "ETH": 3_120.0, "SOL": 138.0, "XRP": 2.05, "LTC": 84.0}
+METALS_NOW = {"gold": 4_050.0, "silver": 51.0}
+# Shape of each made-up price path: (fraction of the period, price as a multiple of today's).
+SHAPES = {
+    "BTC": [(0, .20), (.12, .30), (.30, .45), (.42, .72), (.50, .66), (.62, .70), (.72, 1.05), (.80, 1.12),
+            (.88, 1.22), (.95, 1.04), (1, 1.0)],
+    "ETH": [(0, .40), (.12, .58), (.30, .62), (.42, 1.10), (.50, 1.00), (.60, .78), (.70, 1.15), (.80, .55),
+            (.90, 1.30), (.96, 1.08), (1, 1.0)],
+    "SOL": [(0, .08), (.10, .17), (.30, .45), (.42, 1.30), (.52, 1.05), (.65, 1.55), (.75, 1.65), (.82, 1.00),
+            (.92, 1.30), (1, 1.0)],
+    "XRP": [(0, .17), (.20, .25), (.40, .25), (.55, .27), (.65, .30), (.72, 1.10), (.80, 1.20), (.90, 1.45),
+            (1, 1.0)],
+    "LTC": [(0, .90), (.15, 1.10), (.30, .80), (.45, .95), (.55, .80), (.65, .78), (.75, 1.40), (.85, 1.10),
+            (.93, 1.25), (1, 1.0)],
+}
+VOL = {"BTC": .022, "ETH": .028, "SOL": .040, "XRP": .035, "LTC": .030}
+LTUB = bytes.fromhex("019da462")
+XRP_ALPHABET = "rpshnaf39wBUDNEGHJKLM4PQRST7VWXYZ2bcdeCg65jkm8oFqi1tuvAxyz"
+
+
+# ---------------------------------------------------------------------------
+# Small helpers
+# ---------------------------------------------------------------------------
+
+
+def _utc(d: date, hour: int = 0, minute: int = 0) -> datetime:
+    return datetime.combine(d, time(hour, minute), tzinfo=timezone.utc)
+
+
+def q(x: float | Decimal, places: int = 8) -> Decimal:
+    return Decimal(str(x)).quantize(Decimal(1).scaleb(-places), rounding=ROUND_DOWN)
+
+
+def places(asset: str) -> int:
+    return 6 if asset == "XRP" else 8
+
+
+def to_base(asset: str, amount: Decimal) -> int:
+    return int((amount * ASSETS[asset].base).to_integral_value(rounding=ROUND_DOWN))
+
+
+class Ids:
+    """Deterministic uuids and hashes, so a given seed always gives the same file."""
+
+    def __init__(self, seed: int) -> None:
+        self.seed, self.n = seed, 0
+
+    def _next(self, tag: str) -> bytes:
+        self.n += 1
+        return hashlib.sha256(f"coldbook-demo:{self.seed}:{tag}:{self.n}".encode()).digest()
+
+    def uuid(self, tag: str = "uuid") -> str:
+        return str(uuid.UUID(bytes=self._next(tag)[:16], version=4))
+
+    def txid(self, tag: str = "tx") -> str:
+        return self._next(tag).hex()
+
+    def sol_sig(self) -> str:
+        return base58.encode(self._next("sol") + self._next("sol"))
+
+    def raw(self, tag: str) -> bytes:
+        return self._next(tag)
+
+
+def xrp_address(payload20: bytes) -> str:
+    raw = b"\x00" + payload20
+    raw += hashlib.sha256(hashlib.sha256(raw).digest()).digest()[:4]
+    n, out = int.from_bytes(raw, "big"), ""
+    while n:
+        n, r = divmod(n, 58)
+        out = XRP_ALPHABET[r] + out
+    return "r" * (len(raw) - len(raw.lstrip(b"\x00"))) + out
+
+
+# ---------------------------------------------------------------------------
+# Prices
+# ---------------------------------------------------------------------------
+
+
+def price_paths(start: date, end: date, rng: random.Random) -> dict[str, dict[date, float]]:
+    days = (end - start).days
+    out: dict[str, dict[date, float]] = {}
+    for asset, shape in SHAPES.items():
+        noise, path = 0.0, {}
+        for i in range(days + 1):
+            f = i / days
+            for (f0, m0), (f1, m1) in zip(shape, shape[1:]):
+                if f0 <= f <= f1:
+                    w = (f - f0) / (f1 - f0) if f1 > f0 else 0
+                    m = exp(log(m0) + (log(m1) - log(m0)) * w)
+                    break
+            noise = 0.93 * noise + rng.gauss(0, VOL[asset])
+            taper = min(1.0, (days - i) / 20)  # land exactly on today's price
+            path[start + timedelta(days=i)] = PRICES_NOW[asset] * m * exp(noise * taper)
+        out[asset] = path
+    return out
+
+
+class DemoPrices:
+    """Stands in for PriceService while the demo history is synced."""
+
+    def __init__(self, paths: dict[str, dict[date, float]]) -> None:
+        self.paths = paths
+
+    def day(self, asset: str, ts: datetime) -> float:
+        p = self.paths[asset]
+        d = ts.astimezone(timezone.utc).date()
+        return p.get(d) or p[min(max(d, min(p)), max(p))]
+
+    def historical_usd(self, session, asset: str, ts: datetime) -> float:
+        return round(self.day(asset, ts), 6 if asset == "XRP" else 2)
+
+    def current(self, max_age: float = 60.0) -> dict[str, float]:
+        return dict(PRICES_NOW)
+
+    def current_usd(self, asset: str = "BTC", max_age: float = 60.0) -> float | None:
+        return PRICES_NOW.get(asset)
+
+    def usd_of(self, code: str) -> float | None:
+        return {"USD": 1.0, "USDC": 1.0}.get(code.upper()) or PRICES_NOW.get(code.upper())
+
+
+# ---------------------------------------------------------------------------
+# Keys and addresses
+# ---------------------------------------------------------------------------
+
+
+@dataclass
+class Keys:
+    root: bip32.HDKey
+
+    @classmethod
+    def from_seed(cls, seed: int) -> "Keys":
+        entropy = hashlib.sha256(f"coldbook demo wallet {seed}".encode()).digest()[:16]
+        return cls(bip32.HDKey.from_seed(bip39.mnemonic_to_seed(bip39.mnemonic_from_bytes(entropy))))
+
+    def account(self, path: str, version: bytes) -> str:
+        return self.root.derive(path).to_public().to_base58(version=version)
+
+
+# ---------------------------------------------------------------------------
+# Fake chains (answer the app's sync code from the invented history)
+# ---------------------------------------------------------------------------
+
+
+class UtxoWorld:
+    """A tiny Bitcoin/Litecoin: transactions, addresses and coins, served like an Esplora indexer."""
+
+    def __init__(self, asset: str, ids: Ids) -> None:
+        from app.services.utxo import AccountKey
+
+        self.asset, self.ids, self.AccountKey = asset, ids, AccountKey
+        self.txs: dict[str, dict] = {}
+        self.by_addr: dict[str, list[str]] = {}
+        self.utxos: dict[str, list[tuple[str, int, str, int]]] = {}  # account -> (txid, vout, address, value)
+        self.next_index: dict[tuple[str, int], int] = {}
+        self.accounts: dict[str, object] = {}
+
+    def add_account(self, name: str, key: str, script_type: str) -> None:
+        self.accounts[name] = self.AccountKey.from_string(key, script_type, self.asset)
+        self.utxos[name] = []
+
+    def fresh(self, name: str, chain: int) -> str:
+        i = self.next_index.get((name, chain), 0)
+        self.next_index[(name, chain)] = i + 1
+        return self.accounts[name].address(chain, i)
+
+    def _height(self, ts: datetime) -> int:
+        ref = datetime(2024, 1, 1, tzinfo=timezone.utc)
+        per = 600 if self.asset == "BTC" else 150
+        return (825_000 if self.asset == "BTC" else 2_610_000) + int((ts - ref).total_seconds() // per)
+
+    def _save(self, ts: datetime, vin: list[dict], vout: list[dict], fee: int, txid: str | None = None) -> str:
+        txid = txid or self.ids.txid(self.asset)
+        tx = {"txid": txid, "fee": fee, "vin": vin, "vout": vout,
+              "status": {"confirmed": True, "block_time": int(ts.timestamp()), "block_height": self._height(ts)}}
+        self.txs[txid] = tx
+        for a in {i["prevout"]["scriptpubkey_address"] for i in vin} | {o["scriptpubkey_address"] for o in vout}:
+            self.by_addr.setdefault(a, []).append(txid)
+        for n, o in enumerate(vout):
+            for name in self.accounts:
+                if self._is_ours(name, o["scriptpubkey_address"]):
+                    self.utxos[name].append((txid, n, o["scriptpubkey_address"], o["value"]))
+        return txid
+
+    def _is_ours(self, name: str, addr: str) -> bool:
+        acct = self.accounts[name]
+        for chain in (0, 1):
+            for i in range(self.next_index.get((name, chain), 0)):
+                if acct.address(chain, i) == addr:
+                    return True
+        return False
+
+    def receive(self, name: str, ts: datetime, value: int, sender: str, txid: str | None = None) -> str:
+        """Coins arrive from outside (e.g. a Coinbase send) at the account's next receive address."""
+        to = self.fresh(name, 0)
+        fee = 1_400 + (value % 900)
+        vin = [{"txid": self.ids.txid("prev"), "vout": 0,
+                "prevout": {"scriptpubkey_address": sender, "value": value * 3 + fee}}]
+        vout = [{"scriptpubkey_address": to, "value": value}, {"scriptpubkey_address": sender, "value": value * 2}]
+        return self._save(ts, vin, vout, fee, txid)
+
+    def spend(self, name: str, ts: datetime, value: int, to: str, fee: int) -> str:
+        coins, total = [], 0
+        for c in sorted(self.utxos[name], key=lambda c: c[3]):
+            coins.append(c)
+            total += c[3]
+            if total >= value + fee:
+                break
+        if total < value + fee:
+            raise ValueError("demo wallet would overspend")
+        for c in coins:
+            self.utxos[name].remove(c)
+        vin = [{"txid": c[0], "vout": c[1], "prevout": {"scriptpubkey_address": c[2], "value": c[3]}} for c in coins]
+        vout = [{"scriptpubkey_address": to, "value": value}]
+        if total - value - fee > 0:
+            vout.append({"scriptpubkey_address": self.fresh(name, 1), "value": total - value - fee})
+        return self._save(ts, vin, vout, fee)
+
+    def balance(self, name: str) -> int:
+        return sum(c[3] for c in self.utxos[name])
+
+    # -- Esplora interface used by app/services/utxo.py --
+
+    def address_stats(self, address: str) -> dict:
+        funded = spent = 0
+        txids = self.by_addr.get(address, [])
+        for t in txids:
+            tx = self.txs[t]
+            funded += sum(o["value"] for o in tx["vout"] if o["scriptpubkey_address"] == address)
+            spent += sum(i["prevout"]["value"] for i in tx["vin"] if i["prevout"]["scriptpubkey_address"] == address)
+        return {"chain_stats": {"tx_count": len(txids), "funded_txo_sum": funded, "spent_txo_sum": spent},
+                "mempool_stats": {"tx_count": 0, "funded_txo_sum": 0, "spent_txo_sum": 0}}
+
+    def address_txs(self, address: str) -> list[dict]:
+        return [self.txs[t] for t in reversed(self.by_addr.get(address, []))]
+
+    def get(self, path: str, attempts: int = 6):
+        if path.startswith("/tx/"):
+            return self.txs[path[4:]]
+        raise KeyError(path)
+
+
+class AccountWorld:
+    """Ethereum, Solana or XRP: one address per account, movements served like the app's chain clients."""
+
+    def __init__(self, asset: str) -> None:
+        self.asset = asset
+        self.moves: dict[str, list[Movement]] = {}
+
+    def add(self, address: str, m: Movement) -> None:
+        self.moves.setdefault(address, []).append(m)
+
+    def balance(self, address: str) -> int:
+        return sum(m.delta - m.fee_paid for m in self.moves.get(address, []))
+
+    def fetch(self, address: str, known: set[str], progress=None) -> AddressResult:
+        ms = sorted(self.moves.get(address, []), key=lambda m: m.timestamp, reverse=True)
+        return AddressResult(balance=self.balance(address), movements=ms, cursors=[m.hash for m in ms[:1]])
+
+
+class CoinbaseWorld:
+    """One Coinbase portfolio, served like the Coinbase App (v2) and Advanced Trade (v3) APIs."""
+
+    def __init__(self, ids: Ids, wallets: list[str]) -> None:
+        self.ids = ids
+        self.accts = {c: {"id": ids.uuid("cb-acct"), "currency": c, "txs": []} for c in wallets}
+
+    def balance(self, cur: str) -> Decimal:
+        return sum((Decimal(t["amount"]["amount"]) for t in self.accts[cur]["txs"]), Decimal(0))
+
+    def add(self, cur: str, ts: datetime, typ: str, amount: Decimal, usd: Decimal, title: str, subtitle: str = "",
+            **extra) -> str:
+        tid = self.ids.uuid("cb-tx")
+        t = {"id": tid, "type": typ, "status": "completed", "created_at": ts.isoformat().replace("+00:00", "Z"),
+             "amount": {"amount": str(amount), "currency": cur},
+             "native_amount": {"amount": str(q(usd, 2)), "currency": "USD"},
+             "details": {"title": title, "subtitle": subtitle}, **extra}
+        self.accts[cur]["txs"].append(t)
+        return tid
+
+    def _v2_account(self, a: dict) -> dict:
+        cur = a["currency"]
+        return {"id": a["id"], "currency": {"code": cur}, "name": f"{cur} Wallet" if cur != "USD" else "Cash (USD)",
+                "type": "fiat" if cur == "USD" else "wallet", "balance": {"amount": str(self.balance(cur)), "currency": cur}}
+
+    def get(self, path: str) -> dict:
+        if path.startswith("/api/v3/brokerage/accounts"):
+            return {"accounts": [{"uuid": a["id"], "currency": c, "name": f"{c} Wallet",
+                                  "type": "ACCOUNT_TYPE_FIAT" if c == "USD" else "ACCOUNT_TYPE_CRYPTO",
+                                  "available_balance": {"value": str(self.balance(c)), "currency": c},
+                                  "hold": {"value": "0", "currency": c}} for c, a in self.accts.items()],
+                    "has_next": False, "cursor": ""}
+        raise KeyError(path)
+
+    def pages(self, path: str):
+        if path.startswith("/v2/accounts") and "/transactions" not in path:
+            yield [self._v2_account(a) for a in self.accts.values()]
+            return
+        aid = path.split("/")[3]
+        for a in self.accts.values():
+            if a["id"] == aid:
+                yield sorted(a["txs"], key=lambda t: t["created_at"], reverse=True)
+                return
+        yield []
+
+
+# ---------------------------------------------------------------------------
+# The invented history
+# ---------------------------------------------------------------------------
+
+
+@dataclass
+class Demo:
+    seed: int
+    as_of: date
+    rng: random.Random = field(init=False)
+    ids: Ids = field(init=False)
+
+    def __post_init__(self) -> None:
+        self.rng = random.Random(self.seed)
+        self.ids = Ids(self.seed)
+        self.start = self.as_of - timedelta(days=365 * YEARS)
+        self.paths = price_paths(self.start, self.as_of, self.rng)
+        self.prices = DemoPrices(self.paths)
+        keys = Keys.from_seed(self.seed)
+        from embit.networks import NETWORKS
+
+        zpub = NETWORKS["main"]["zpub"]
+        self.keys = {
+            "acme_btc": keys.account("m/84h/0h/0h", zpub),
+            "jane_btc": keys.account("m/84h/0h/1h", zpub),
+            "jane_ltc": keys.account("m/84h/2h/0h", LTUB),
+        }
+        self.eth = "0x" + self.ids.raw("eth")[:20].hex()
+        self.sol = base58.encode(self.ids.raw("sol-addr"))
+        self.xrp = xrp_address(self.ids.raw("xrp-addr")[:20])
+        # Addresses of "other people" (Coinbase's hot wallets, a vendor, a customer): valid, from a separate key.
+        other = keys.root.derive("m/84h/0h/9h").to_public()
+        from embit.networks import NETWORKS as N
+
+        ltc_net = {**N["main"], "bech32": "ltc"}
+        self.ext = {"BTC": [script.p2wpkh(other.derive([0, i]).key).address(N["main"]) for i in range(6)],
+                    "LTC": [script.p2wpkh(other.derive([1, i]).key).address(ltc_net) for i in range(3)]}
+        self.ledger = [
+            {"asset": "BTC", "key": self.keys["acme_btc"], "script_type": "p2wpkh", "label": "Acme Treasury"},
+            {"asset": "BTC", "key": self.keys["jane_btc"], "script_type": "p2wpkh", "label": "Cold Storage"},
+            {"asset": "ETH", "key": self.eth, "script_type": None, "label": "Ethereum"},
+            {"asset": "SOL", "key": self.sol, "script_type": None, "label": "Solana"},
+            {"asset": "XRP", "key": self.xrp, "script_type": None, "label": "XRP"},
+            {"asset": "LTC", "key": self.keys["jane_ltc"], "script_type": "p2wpkh", "label": "Litecoin"},
+        ]
+        self.btc, self.ltc = UtxoWorld("BTC", self.ids), UtxoWorld("LTC", self.ids)
+        self.btc.add_account("acme", self.keys["acme_btc"], "p2wpkh")
+        self.btc.add_account("jane", self.keys["jane_btc"], "p2wpkh")
+        self.ltc.add_account("jane", self.keys["jane_ltc"], "p2wpkh")
+        self.chains = {"ETH": AccountWorld("ETH"), "SOL": AccountWorld("SOL"), "XRP": AccountWorld("XRP")}
+        self.addr = {"ETH": self.eth, "SOL": self.sol, "XRP": self.xrp}
+        self.primary = CoinbaseWorld(self.ids, ["USD", "BTC", "ETH", "SOL", "XRP", "LTC", "USDC"])
+        self.acme = CoinbaseWorld(self.ids, ["USD", "BTC"])
+        self.orders: list[dict] = []  # TradeOrder rows for buys the app placed
+        self.sends: list[dict] = []  # SendRequest rows for sends made in the app
+        self.manual_basis: list[dict] = []
+        self.app_since = self.as_of - timedelta(days=150)  # when "Jane" started buying through the app
+        # "Last synced": a little before now when the demo is dated today, otherwise midday on its date.
+        self.synced_at = min(_utc(self.as_of, 13, 4), datetime.now(timezone.utc).replace(microsecond=0) - timedelta(minutes=7))
+
+    # -- building blocks --
+
+    def px(self, asset: str, ts: datetime) -> float:
+        return self.prices.day(asset, ts)
+
+    def fill(self, cb: CoinbaseWorld, asset: str, ts: datetime, usd: float, side: str = "BUY", plan: int | None = None,
+             portfolio: str = "primary") -> Decimal:
+        """An Advanced Trade fill (maker fee 0.4%), with its USD leg."""
+        price = self.px(asset, ts) * (0.9985 if side == "BUY" else 1.0012)
+        fee = round(usd * 0.004, 2)
+        qty = q((usd - fee) / price if side == "BUY" else usd / price, places(asset))
+        oid = self.ids.uuid("order")
+        sign = 1 if side == "BUY" else -1
+        fill = {"fill_price": f"{price:.2f}", "product_id": f"{asset}-USD", "order_side": side.lower(),
+                "commission": f"{fee:.2f}", "order_id": oid}
+        name = ASSETS[asset].name
+        cb.add(asset, ts, "advanced_trade_fill", sign * qty, Decimal(str(usd)) * sign,
+               f"{'Bought' if side == 'BUY' else 'Sold'} {name}", "Advanced Trade", advanced_trade_fill=fill)
+        net = -Decimal(str(usd)) if side == "BUY" else q(usd - fee, 2)
+        cb.add("USD", ts, "advanced_trade_fill", net, net, f"{'Bought' if side == 'BUY' else 'Sold'} {name}",
+               "Advanced Trade", advanced_trade_fill=fill)
+        if side == "BUY" and ts.date() >= self.app_since:
+            self.orders.append({"plan": plan, "asset": asset, "portfolio": portfolio, "usd": usd, "ts": ts, "oid": oid,
+                                "qty": qty, "price": price, "fee": fee})
+        return qty
+
+    def buy(self, cb: CoinbaseWorld, asset: str, ts: datetime, usd: float) -> Decimal:
+        """A simple Coinbase buy (spread and fee included in the price)."""
+        price = self.px(asset, ts) * 1.006
+        fee = round(max(0.99, usd * 0.0149), 2)
+        qty = q((usd - fee) / price, places(asset))
+        cb.add(asset, ts, "buy", qty, Decimal(str(usd)), f"Bought {ASSETS[asset].name}", "Using Cash (USD)")
+        cb.add("USD", ts, "buy", -Decimal(str(usd)), -Decimal(str(usd)), f"Bought {ASSETS[asset].name}")
+        return qty
+
+    def deposit(self, cb: CoinbaseWorld, ts: datetime, usd: float, frm: str) -> None:
+        cb.add("USD", ts, "fiat_deposit", Decimal(str(usd)), Decimal(str(usd)), "Deposited funds", frm)
+
+    def send_to_ledger(self, asset: str, ts: datetime, qty: Decimal, label: str, account: str | None = None,
+                       in_app: bool = False) -> None:
+        """Coinbase (Primary) -> a Ledger account. Same network hash on both sides, so they pair up."""
+        fees = {"BTC": Decimal("0.00004"), "LTC": Decimal("0.0002"), "ETH": Decimal("0.0006"),
+                "SOL": Decimal("0.00001"), "XRP": Decimal("0.0001")}
+        fee = fees[asset]
+        value = to_base(asset, qty)
+        if asset in ("BTC", "LTC"):
+            world = self.btc if asset == "BTC" else self.ltc
+            txid = world.receive(account or "jane", ts + timedelta(minutes=12), value, self.ext[asset][0])
+        else:
+            txid = self.ids.sol_sig() if asset == "SOL" else (
+                ("0x" + self.ids.txid("eth")) if asset == "ETH" else self.ids.txid("xrp").upper())
+            self.chains[asset].add(self.addr[asset], Movement(txid, ts + timedelta(minutes=2), value, 0))
+        usd = Decimal(str(self.px(asset, ts))) * (qty + fee)
+        tid = self.primary.add(asset, ts, "send", -(qty + fee), -usd, f"Sent {ASSETS[asset].name}", f"To {label}",
+                               network={"hash": txid, "transaction_fee": {"amount": str(fee), "currency": asset},
+                                        "status": "confirmed"})
+        if in_app:
+            self.sends.append({"asset": asset, "qty": qty, "usd": float(usd), "account": account, "ts": ts,
+                               "cb_tx": tid, "hash": txid, "entity": "me"})
+
+    # -- the story --
+
+    def build(self) -> None:
+        r, start, end = self.rng, self.start, self.as_of
+        # Jane: monthly deposits from her bank, weekly bitcoin, every other week some ether, monthly solana.
+        d = start + timedelta(days=3)
+        while d <= end:
+            self.deposit(self.primary, _utc(d, 15, 5), 1_200 if d.year < end.year - 1 else 1_600,
+                         "From First Harbor Checking ••4821")
+            d = (d.replace(day=1) + timedelta(days=32)).replace(day=3)
+        monday = start + timedelta(days=(7 - start.weekday()) % 7 + 5)
+        i = 0
+        while monday <= end:
+            ts = _utc(monday, 17, 2 + i % 7)
+            self.fill(self.primary, "BTC", ts, 100.0 if monday.year < end.year else 150.0, plan=1)
+            if i % 2 == 0:
+                self.fill(self.primary, "ETH", ts + timedelta(minutes=1), 75.0, plan=2)
+            if i % 4 == 1:
+                self.fill(self.primary, "SOL", ts + timedelta(minutes=2), 50.0, plan=3)
+            monday += timedelta(days=7)
+            i += 1
+        # A few one-off buys.
+        for frac, asset, usd in [(.03, "XRP", 1_500), (.05, "LTC", 2_000), (.18, "BTC", 2_500), (.40, "SOL", 1_000),
+                                 (.55, "LTC", 800), (.62, "XRP", 600), (.71, "ETH", 1_200), (.86, "BTC", 3_000)]:
+            ts = _utc(start + timedelta(days=int(365 * YEARS * frac)), 19, 41)
+            self.deposit(self.primary, ts - timedelta(hours=3), usd, "From First Harbor Checking ••4821")
+            self.buy(self.primary, asset, ts, usd)
+        self.primary.add("USD", _utc(start + timedelta(days=int(365 * YEARS * .78)), 16), "fiat_withdrawal",
+                         Decimal("-3000"), Decimal("-3000"), "Withdrew funds", "To First Harbor Checking ••4821")
+
+        # In date order: every quarter Jane moves most of her coins to the Ledger (the recent ones through the app's
+        # Send tab), and now and then she sells part of what is still on Coinbase.
+        events = [(start + timedelta(days=int(365 * YEARS * f)), "sweep", n)
+                  for n, f in enumerate((.08, .25, .41, .58, .74, .90, .985))]
+        events += [(start + timedelta(days=int(365 * YEARS * f)), "sell", (asset, share))
+                   for f, asset, share in [(.40, "ETH", Decimal("0.6")), (.73, "LTC", Decimal("0.5")),
+                                           (.77, "SOL", Decimal("0.7")), (.89, "ETH", Decimal("0.5"))]]
+        for d, kind, arg in sorted(events, key=lambda e: e[0]):
+            if kind == "sell":
+                asset, share = arg
+                ts = _utc(d, 20, 15)
+                qty = q(self._balance_at(self.primary, asset, ts) * share, places(asset))
+                if qty > 0:
+                    self.fill(self.primary, asset, ts, round(float(qty) * self.px(asset, ts) * 1.0012, 2), side="SELL")
+                continue
+            n, ts = arg, _utc(d, 18, 30)
+            in_app = d >= self.app_since
+            for asset, keep, label in [("BTC", Decimal("0.0025"), "Cold Storage"), ("ETH", Decimal("0.05"), "Ethereum"),
+                                       ("SOL", Decimal("0.5"), "Solana"), ("XRP", Decimal("20"), "XRP"),
+                                       ("LTC", Decimal("0.4"), "Litecoin")]:
+                if asset in ("XRP", "LTC") and n not in (0, 4):
+                    continue
+                at = ts + timedelta(minutes=5 * n)
+                amt = q((self._balance_at(self.primary, asset, at) - keep) * Decimal("0.8"), places(asset))
+                if amt > 0:
+                    self.send_to_ledger(asset, at, amt, label, "jane", in_app)
+
+        # On-chain spending from the Ledger: a car repair paid in bitcoin, an ether payment, gas fees.
+        t1 = _utc(start + timedelta(days=int(365 * YEARS * .60)), 21, 3)
+        self.btc.spend("jane", t1, to_base("BTC", q(1_850 / self.px("BTC", t1))), self.ext["BTC"][1], 2_350)
+        t2 = _utc(start + timedelta(days=int(365 * YEARS * .82)), 14, 22)
+        self.chains["ETH"].add(self.eth, Movement("0x" + self.ids.txid("eth"), t2, -to_base("ETH", Decimal("0.35")),
+                                                  to_base("ETH", Decimal("0.00042")), note="Paid to 0x5e1f…9a20"))
+
+        # Acme LLC: its own Coinbase portfolio (weekly bitcoin buys, one sale) and a Ledger treasury that is paid
+        # by a customer in bitcoin and pays a contractor.
+        acme_start = start + timedelta(days=int(365 * YEARS * .35))
+        d = acme_start
+        while d <= end:
+            self.acme.add("USD", _utc(d, 14), "fiat_deposit", Decimal("2500"), Decimal("2500"), "Deposited funds",
+                          "From Acme Operating ••7730")
+            d = (d.replace(day=1) + timedelta(days=32)).replace(day=10)
+        wd = acme_start + timedelta(days=(2 - acme_start.weekday()) % 7)
+        while wd <= end:
+            self.fill(self.acme, "BTC", _utc(wd, 16, 30), 500.0, plan=4, portfolio="personal")
+            wd += timedelta(days=7)
+        self.fill(self.acme, "BTC", _utc(start + timedelta(days=int(365 * YEARS * .80)), 15, 45), 6_000, side="SELL",
+                  portfolio="personal")
+        pay = _utc(start + timedelta(days=int(365 * YEARS * .48)), 22, 11)
+        pay_qty = q(24_000 / self.px("BTC", pay))
+        txid = self.btc.receive("acme", pay, to_base("BTC", pay_qty), self.ext["BTC"][2])
+        self.manual_basis.append({"event_key": f"ledger:BTC:{txid}", "qty": str(pay_qty), "acquired_on": pay,
+                                  "cost_usd": 24_000.0, "note": "Customer payment for invoice #1042 (income at receipt)"})
+        pay2 = _utc(start + timedelta(days=int(365 * YEARS * .91)), 18, 40)
+        pay2_qty = q(31_500 / self.px("BTC", pay2))
+        txid2 = self.btc.receive("acme", pay2, to_base("BTC", pay2_qty), self.ext["BTC"][3])
+        self.manual_basis.append({"event_key": f"ledger:BTC:{txid2}", "qty": str(pay2_qty), "acquired_on": pay2,
+                                  "cost_usd": 31_500.0, "note": "Customer payment for invoice #1187 (income at receipt)"})
+        t3 = _utc(start + timedelta(days=int(365 * YEARS * .70)), 17, 5)
+        self.btc.spend("acme", t3, to_base("BTC", q(4_200 / self.px("BTC", t3))), self.ext["BTC"][4], 3_100)
+
+    def _balance_at(self, cb: CoinbaseWorld, cur: str, ts: datetime) -> Decimal:
+        stamp = ts.isoformat().replace("+00:00", "Z")
+        return sum((Decimal(t["amount"]["amount"]) for t in cb.accts[cur]["txs"] if t["created_at"] <= stamp),
+                   Decimal(0))
+
+
+# ---------------------------------------------------------------------------
+# Writing the database
+# ---------------------------------------------------------------------------
+
+
+def demo_keychain(demo: Demo) -> dict:
+    """What demo mode's stand-in Keychain holds. Coinbase keys are placeholders created at runtime."""
+    return {"LEDGER_ACCOUNTS": demo.ledger}
+
+
+def build(path: Path, seed: int = DEFAULT_SEED, as_of: date | None = None) -> dict:
+    """Write a fresh demo database to `path` (replaced if it exists). Returns a short summary."""
+    from app import db
+    from app.models import (CopilotAccount, DcaPlan, ManualAccount, ManualBalance, ManualBasis, MetalItem,
+                            PriceCache, Property, PropertyEstimate, SendRequest, Setting, SyncState, TradeOrder)
+    from app.services import ownership
+    from app.services.sync import KeySpec, run_sync
+
+    as_of = as_of or datetime.now(timezone.utc).date()
+    demo = Demo(seed, as_of)
+    demo.build()
+
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_name(path.name + ".building")
+    for p in (tmp, Path(str(tmp) + "-wal"), Path(str(tmp) + "-shm")):
+        p.unlink(missing_ok=True)
+    engine = create_engine(f"sqlite:///{tmp}", connect_args={"check_same_thread": False})
+    old_engine = db._engine
+    db.set_engine(engine)  # the sync code and init_db use the app's engine
+    try:
+        db.init_db()
+        with Session(engine) as s:
+            def kv(key: str, value) -> None:
+                s.merge(Setting(key=key, value=value if isinstance(value, str) else json.dumps(value)))
+
+            kv("demo:info", {"seed": seed, "as_of": as_of.isoformat(), "built": datetime.now(timezone.utc).isoformat(),
+                             "owner": OWNER})
+            kv("demo:keychain", demo_keychain(demo))
+            kv("demo:prices", PRICES_NOW)
+            for asset, path_ in demo.paths.items():
+                for d, usd in path_.items():
+                    s.add(PriceCache(asset=asset, hour_utc=_utc(d), usd=round(usd, 6 if asset == "XRP" else 2)))
+            s.commit()
+
+            # Ownership and Coinbase portfolios (Primary = Jane's, the second portfolio = Acme LLC's).
+            kv("own:businesses", [BUSINESS])
+            specs = [KeySpec(a["key"], a["script_type"], a["asset"]) for a in demo.ledger]
+            from app.services.sync import account_id
+
+            acme_ledger = account_id(specs[0])
+            kv(f"own:acct:ledger:{acme_ledger}", {"include": True, "business": BUSINESS["id"]})
+            kv("own:acct:coinbase:personal", {"include": True, "business": BUSINESS["id"]})
+            kv("pref:cb_portfolio_name_primary", "Primary")
+            kv("pref:cb_portfolio_name_personal", "Acme LLC")
+            kv("pref:cb_portfolio_uuid_primary", demo.ids.uuid("portfolio"))
+            kv("pref:cb_portfolio_uuid_personal", demo.ids.uuid("portfolio"))
+            kv("tax:tz", "America/Chicago")
+            s.commit()
+
+            st = run_sync(s, clients={"BTC": demo.btc, "LTC": demo.ltc, **demo.chains,
+                                      "COINBASE": demo.primary, "COINBASE_PERSONAL": demo.acme},
+                          prices=demo.prices, specs=specs)
+            if st.status != "ok":
+                raise RuntimeError(f"Demo sync failed: {st.message}")
+            sync_at = demo.synced_at
+            st.last_started, st.last_finished, st.last_success = sync_at - timedelta(seconds=9), sync_at, sync_at
+            s.add(st)
+
+            for m in demo.manual_basis:
+                s.add(ManualBasis(**m))
+
+            # Recurring buys and the buys the app placed for them.
+            nxt = _utc(as_of + timedelta(days=(7 - as_of.weekday()) % 7 or 7), 17, 0)
+            plans = [
+                DcaPlan(id=1, asset="BTC", amount_usd=150.0, frequency="weekly", weekday=0, hour=11, portfolio="primary"),
+                DcaPlan(id=2, asset="ETH", amount_usd=75.0, frequency="biweekly", weekday=0, hour=11, portfolio="primary"),
+                DcaPlan(id=3, asset="SOL", amount_usd=50.0, frequency="monthly", day_of_month=8, hour=11,
+                        portfolio="primary", paused=True),
+                DcaPlan(id=4, asset="BTC", amount_usd=500.0, frequency="weekly", weekday=2, hour=10, portfolio="personal"),
+            ]
+            for p in plans:
+                p.next_run = None if p.paused else nxt + timedelta(days=p.weekday)
+                p.last_status = "filled"
+                p.created_at = _utc(demo.app_since)
+                s.add(p)
+            for n, o in enumerate(demo.orders, 1):
+                s.add(TradeOrder(
+                    client_order_id=f"demo-{n:04d}", plan_id=o["plan"], asset=o["asset"], portfolio=o["portfolio"],
+                    product_id=f"{o['asset']}-USD", amount_usd=o["usd"], status="filled",
+                    attempts=json.dumps([{"n": 1, "order_id": o["oid"], "mode": "maker", "status": "FILLED",
+                                          "price": f"{o['price']:.2f}"}]),
+                    filled_base=str(o["qty"]), filled_value=f"{o['usd'] - o['fee']:.2f}", fees=f"{o['fee']:.2f}",
+                    avg_price=round(o["price"], 2), created_at=o["ts"], updated_at=o["ts"]))
+            for n, sd in enumerate(demo.sends, 1):
+                acct = account_id(specs[1]) if sd["asset"] == "BTC" else next(
+                    account_id(sp) for sp in specs if sp.asset == sd["asset"])
+                s.add(SendRequest(idem=f"demo-send-{n}", asset=sd["asset"], amount=str(sd["qty"]), usd_value=round(sd["usd"], 2),
+                                  address="(Ledger receive address)", ledger_account=acct,
+                                  coinbase_account_id=demo.primary.accts[sd["asset"]]["id"], entity="me",
+                                  coinbase_tx_id=sd["cb_tx"], status="completed", network_hash=sd["hash"],
+                                  created_at=sd["ts"], updated_at=sd["ts"]))
+            kv("pref:trading_enabled", "1")
+            s.commit()
+
+            _other_assets(s, demo, kv)
+            kv("schema_version", str(db.SCHEMA_VERSION))
+            s.commit()
+            summary = {
+                "path": str(path), "seed": seed, "as_of": as_of.isoformat(),
+                "transactions": st.tx_found, "ledger_accounts": len(demo.ledger),
+                "btc": {"jane": demo.btc.balance("jane") / 1e8, "acme": demo.btc.balance("acme") / 1e8},
+            }
+        with engine.begin() as conn:
+            conn.exec_driver_sql("PRAGMA wal_checkpoint(TRUNCATE)")
+    finally:
+        engine.dispose()
+        db.set_engine(old_engine)
+    tmp.replace(path)
+    for p in (Path(str(tmp) + "-wal"), Path(str(tmp) + "-shm"), Path(str(path) + "-wal"), Path(str(path) + "-shm")):
+        p.unlink(missing_ok=True)
+    return summary
+
+
+def _other_assets(s: Session, demo: Demo, kv) -> None:
+    """Bank and card accounts (Copilot style), retirement, a pension, real estate and metals."""
+    from app.models import (CopilotAccount, ManualAccount, ManualBalance, MetalItem, Property, PropertyEstimate)
+
+    as_of = demo.as_of
+    when = demo.synced_at - timedelta(hours=1, minutes=44)
+    kv("plugin:copilot_money", "1")
+    kv("copilot_enabled", "1")
+    kv("copilot_as_of", when.isoformat())
+    copilot = [
+        ("cp-chk", "Everyday Checking", "First Harbor Bank", "depository / checking", "cash", 8_412.37),
+        ("cp-sav", "High-Yield Savings", "First Harbor Bank", "depository / savings", "cash", 32_150.00),
+        ("cp-acme", "Acme Operating ••7730", "Lakeside Business Bank", "depository / checking", "cash", 46_980.12),
+        ("cp-card", "Rewards Visa ••1187", "Summit Card Services", "credit / credit card", "credit", 2_318.45),
+        ("cp-brk", "Individual Brokerage", "Brightline Investing", "investment / brokerage", "investment", 84_220.60),
+        ("cp-401k", "Acme 401(k)", "Northwind Retirement", "investment / 401k", "retirement", 156_480.33),
+        ("cp-ira", "Roth IRA", "Brightline Investing", "investment / roth", "retirement", 61_905.10),
+        ("cp-mort", "Home Mortgage", "Harbor Home Lending", "loan / mortgage", "loan", 318_744.00),
+        ("cp-auto", "Auto Loan", "Summit Credit Union", "loan / auto", "loan", 14_210.88),
+        ("cp-cb", "Coinbase", "Coinbase", "investment / crypto exchange", "crypto", 0.0),
+    ]
+    for cid, name, inst, typ, cat, bal in copilot:
+        s.add(CopilotAccount(id=cid, name=name, institution=inst, type=typ, category=cat, balance=bal,
+                             excluded_reason="Tracked directly (Coinbase)" if cid == "cp-cb" else None,
+                             balance_as_of=when - timedelta(hours=demo.rng.randint(1, 30)), updated_at=when))
+    kv("own:acct:copilot:cp-acme", {"include": True, "business": BUSINESS["id"]})
+
+    pension = ManualAccount(name="State Pension (estimated value)", category="retirement", balance=187_400.0,
+                            as_of=as_of - timedelta(days=41), remind_days=90,
+                            notes="From the annual statement; update each spring")
+    hsa = ManualAccount(name="Health Savings Account", category="cash", balance=9_860.0,
+                        as_of=as_of - timedelta(days=38), remind_days=90)
+    s.add(pension)
+    s.add(hsa)
+    s.flush()
+    for k in range(8):
+        d = as_of - timedelta(days=41 + 91 * k)
+        s.add(ManualBalance(account_id=pension.id, balance=round(187_400 - 3_150 * k - demo.rng.uniform(0, 600), 2), as_of=d))
+    s.add(ManualBalance(account_id=hsa.id, balance=9_860.0, as_of=hsa.as_of))
+
+    home = Property(label="Home", address="1420 Maple Grove Ln, Springfield", purchase_price=468_000.0,
+                    purchase_date=date(2019, 6, 14), beds=4, baths=2.5, sqft=2_380,
+                    rentcast_value=712_000.0, rentcast_low=668_000.0, rentcast_high=756_000.0,
+                    rentcast_at=when - timedelta(days=12), copilot_account_id=None)
+    rental = Property(label="Elm Street Rental", address="88 Elm St, Springfield", purchase_price=255_000.0,
+                      purchase_date=date(2021, 9, 30), beds=3, baths=2, sqft=1_420,
+                      rentcast_value=338_000.0, rentcast_low=315_000.0, rentcast_high=361_000.0,
+                      rentcast_at=when - timedelta(days=12))
+    s.add(home)
+    s.add(rental)
+    s.flush()
+    s.add(PropertyEstimate(property_id=home.id, source="Appraisal", value=705_000.0, as_of=when - timedelta(days=200)))
+    s.add(PropertyEstimate(property_id=rental.id, source="Broker opinion", value=345_000.0, as_of=when - timedelta(days=60)))
+    kv(f"own:acct:property:{rental.id}", {"include": True, "business": BUSINESS["id"]})
+
+    metals = [
+        ("gold", "Gold Eagle 1 oz", "coin", 6, 1.0, "ozt", 0.9167, 2019),
+        ("gold", "Gold Maple Leaf 1 oz", "coin", 4, 1.0, "ozt", 0.9999, 2021),
+        ("gold", "Gold bar 10 g", "bar", 3, 10.0, "g", 0.9999, 2023),
+        ("silver", "Silver Eagle 1 oz", "coin", 120, 1.0, "ozt", 0.999, 2020),
+        ("silver", "Silver bar 10 oz", "bar", 8, 10.0, "ozt", 0.999, 2022),
+    ]
+    for metal, product, form, qty, w, unit, purity, year in metals:
+        oz = qty * (w / 31.1035 if unit == "g" else w) * purity
+        then = {"gold": 1_850.0, "silver": 23.5}[metal] * (1 + (year - 2019) * 0.06)
+        s.add(MetalItem(metal=metal, product=product, form=form, quantity=qty, weight=w, weight_unit=unit, purity=purity,
+                        purchase_date=date(year, demo.rng.randint(1, 12), demo.rng.randint(1, 28)),
+                        cost_usd=round(oz * then * 1.05, 2), location="Home safe"))
+    kv("metals:spot", {m: {"price": p, "as_of": when.isoformat(), "source": "Demo prices"} for m, p in METALS_NOW.items()})
+    kv("metals:spot_checked", "9999999999")  # never refreshed (demo mode makes no network calls anyway)
+    s.commit()

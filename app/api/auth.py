@@ -16,6 +16,7 @@ router = APIRouter()
 templates = Jinja2Templates(directory=str(ROOT / "app" / "templates"))
 templates.env.globals["P"] = PLATFORM_WORDS
 templates.env.globals["LEGAL"] = __import__("app.legal", fromlist=["legal"])
+templates.env.globals["DEMO"] = __import__("app.demo", fromlist=["demo"])
 
 
 # ---------------------------------------------------------------- helpers
@@ -76,6 +77,11 @@ def login_page(request: Request, next: str | None = None):
 @router.get("/api/auth/status")
 def status(request: Request):
     host = request.headers.get("host", "")
+    from app import demo
+
+    if demo.OPEN:  # screenshot run on sample data (COLDBOOK_DEMO_OPEN=1): no sign-in, no auto-lock
+        return {"setup": True, "signed_in": True, "open": True, "passkeys": 0, "passkey_host": False,
+                "retry_after": 0, "recovery": False, "prefs": {**auth.prefs(), "autolock": False}, "confirmed": True}
     signed_in = bool(auth.session(token_of(request)))
     out = {"setup": auth.is_setup(), "signed_in": signed_in, "passkeys": len(auth.passkeys()),
            "passkey_host": host.rsplit(":", 1)[0] == "localhost", "retry_after": auth.retry_after(),

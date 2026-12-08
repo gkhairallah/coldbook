@@ -32,6 +32,7 @@
           <div class="text-[15px] font-semibold tracking-tight">Taxes</div>
           <div class="text-[12px] text-fg-3">Cost basis and gains by tax year</div>
         </div>
+        {% if DEMO.ACTIVE %}<a class="demo-badge" href="/#settings/demo" title="You're looking at made-up sample data, not your own">Demo data</a>{% endif %}
       </div>
       <div class="flex flex-wrap items-center justify-end gap-1.5 enter" style="--i:1">
         <button type="button" class="btn btn-ghost !px-2.5 lock-btn" data-lock-now aria-label="Lock now" title="Lock now (L)">

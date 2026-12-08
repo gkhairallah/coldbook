@@ -4,14 +4,23 @@ A private, local-only dashboard for your crypto and the rest of your net worth. 
 
 > **Use at your own risk.** This is free software provided as is, without warranty. It is **not financial, investment, tax or legal advice**, and its tax features follow **US federal rules only**. Read [DISCLAIMER.md](DISCLAIMER.md) before you use it; the app asks you to accept it on first run.
 
+![Coldbook dashboard with made-up sample data](docs/screenshots/dashboard.png)
+
+_Screenshots use built-in sample data (Jane Doe, Acme LLC), never a real portfolio._
+
+**Try it without your data:** Settings → Demo data switches to made-up sample data (or run `scripts/demo.sh`). Demo mode never opens your database or keys, makes no network calls, and can't buy or send. Switching back asks for your password or passkey.
+
 ## What it does
 
 - **Hardware wallets, read-only.** Bitcoin and Litecoin from extended public keys (Legacy, SegWit, Native SegWit, Taproot, auto-detected), Ethereum, Solana and XRP by address. Public keys only: the app can see balances but can never move coins off your wallet.
 - **Coinbase.** Read-only sync of balances, purchases and activity with a View key. Optional buys, recurring buys, sends to your own hardware wallet and moves between Coinbase portfolios, each with its own narrowly scoped key.
 - **Cost basis and taxes (US only).** Per-wallet FIFO lots with optional HIFO standing orders, Form 8949 boxes, income, year-end lots and a ZIP to hand to your CPA. Missing basis is flagged, never guessed. Record keeping, not tax advice.
+
 - **Net worth.** Properties (your own estimates, RentCast, last sale plus a regional house-price index), manual accounts such as a pension, and a gold and silver inventory valued at spot.
 - **Ownership.** Assign accounts to yourself, a business you own part of, or someone else, then view everything, only your share, or one entity at a time. Taxes keep separate books per owner.
 - **Private by design.** Password or passkey lock, auto-lock, discreet mode, dark and light themes, and an in-app Help with release notes.
+
+![Taxes page with sample data](docs/screenshots/taxes.png)
 
 ## Safety defaults
 

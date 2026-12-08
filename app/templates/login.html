@@ -23,6 +23,7 @@
 
   <main class="login-wrap">
     <div class="login-card card" data-view="loading" aria-live="polite">
+      {% if DEMO.ACTIVE %}<div class="login-demo"><span class="demo-badge demo-badge-static" title="This app is showing made-up sample data">Demo data</span></div>{% endif %}
       <div class="login-mark">
         <img src="/static/icons/icon.svg" alt="" class="login-icon">
         <span class="login-lock" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="4.5" y="10.5" width="15" height="10" rx="2.5"/><path d="M8 10.5V7.5a4 4 0 0 1 8 0v3"/></svg></span>

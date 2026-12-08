@@ -21,6 +21,8 @@ RELEASES: list[dict] = [
             ("New name", "The app is now Coldbook. Your data and settings carry over, and keys saved in the "
                          "Keychain or Credential Manager are copied to the new name automatically. Run the installer "
                          "once to replace the old app icon and login agent."),
+            ("Demo data", "Settings → Demo data shows the app with made-up sample data, without opening your own "
+                          "data or keys. Switching back asks for your password or passkey."),
             ("Before you start", "A one-time welcome page explains that the app is free software used at your own "
                                  "risk and gives no financial, tax or legal advice. The app opens once you accept it."),
             ("Trading switch", "Buys, recurring buys, sends and moves now have a master switch in Settings → Coinbase. "

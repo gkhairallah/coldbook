@@ -74,4 +74,12 @@ class Settings(BaseSettings):
 
 @lru_cache
 def get_settings() -> Settings:
-    return Settings()
+    settings = Settings()
+    from app import demo
+
+    if demo.ACTIVE:
+        # Demo mode (app/demo.py): the sample database, and no keys from .env.
+        empty = SecretStr("")
+        settings = settings.model_copy(update={"DATABASE_PATH": demo.DEMO_DB, "LEDGER_BTC_XPUB": empty,
+                                               "COINBASE_API_KEY_NAME": empty, "COINBASE_API_PRIVATE_KEY": empty})
+    return settings

@@ -58,6 +58,7 @@
       ...(window.OwnershipMixin ? window.OwnershipMixin() : {}), // ownership.js: businesses, All / Mine view
       ...(window.HelpMixin ? window.HelpMixin() : {}), // help.js: Help and What's New page
       ...(window.SecurityMixin ? window.SecurityMixin() : {}), // security.js: Settings → Security (login lock)
+      ...(window.DemoMixin ? window.DemoMixin() : {}), // demo.js: Settings → Demo data (sample data switch)
       loaded: false,
       p: { configured: { ledger: true }, assets: [], total_usd: null, prices: {}, prices_complete: true },
       anim: { total: 0, nw: 0 },
@@ -101,6 +102,7 @@
         { id: "sync", label: "Sync and data", sub: "Refresh and data source", icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M20 12a8 8 0 1 1-2.34-5.66"/><path d="M20 4v5h-5"/></svg>' },
         { id: "plugins", label: "Plugins", sub: "Optional extras, off by default", icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M9 3v4M15 3v4"/><rect x="6" y="7" width="12" height="7" rx="2"/><path d="M12 14v3a3 3 0 0 1-3 3H8"/></svg>' },
         { id: "appearance", label: "Appearance", sub: "Theme, discreet view, empty accounts", icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>' },
+        { id: "demo", label: "Demo data", sub: "Sample data for showing the app", icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="4.5" width="17" height="12" rx="2"/><path d="M8 20.5h8M12 16.5v4"/><path d="m10 8.5 4 2-4 2z"/></svg>' },
       ],
       theme: window.CDTheme ? window.CDTheme.get() : "dark",
       stopAsk: null, stopBusy: false, stopErr: "", srvLaunchd: false, serverStopped: false,

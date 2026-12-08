@@ -23,6 +23,7 @@ router = APIRouter()
 templates = Jinja2Templates(directory=ROOT / "app" / "templates")
 templates.env.globals["P"] = PLATFORM_WORDS
 templates.env.globals["LEGAL"] = __import__("app.legal", fromlist=["legal"])
+templates.env.globals["DEMO"] = __import__("app.demo", fromlist=["demo"])
 _prices = PriceService()
 
 

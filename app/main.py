@@ -25,6 +25,7 @@ from app.api.assets import router as assets_router
 from app.api.data import router as data_router
 from app.api.ownership import router as ownership_router
 from app.api.auth import router as auth_router
+from app.api.demo import router as demo_router
 from app.api import terms as terms_api
 from app.api import auth as auth_api
 from app.services import auth
@@ -43,6 +44,10 @@ _fh.setFormatter(logging.Formatter(_fmt))
 logging.getLogger().addHandler(_fh)
 logging.getLogger("httpx").setLevel(logging.WARNING)  # don't log every address lookup
 STATIC = ROOT / "app" / "static"
+
+from app import demo  # noqa: E402
+
+demo.activate()  # demo mode (sample data): keys, network, scheduler and Copilot are blocked before anything runs
 
 CSP = (
     "default-src 'self'; "
@@ -80,8 +85,9 @@ async def lifespan(_: FastAPI):
     _reset_stale_sync()
     from app.services.accounts import migrate_keychain_service, migrate_legacy_keychain_item
 
-    migrate_keychain_service()
-    migrate_legacy_keychain_item()
+    if not demo.ACTIVE:  # demo mode never touches the Keychain
+        migrate_keychain_service()
+        migrate_legacy_keychain_item()
     auth.ensure_launcher_token()
     auth.start_sleep_watch()
     scheduler.start()
@@ -112,7 +118,9 @@ async def security(request: Request, call_next):
             return JSONResponse({"detail": "Forbidden"}, status_code=403)
     if (blocked := _gate(request)) is not None:
         return _harden(request, blocked)
-    if (blocked := terms_api.gate(request)) is not None:  # first-run disclaimer (app/legal.py)
+    if (blocked := demo.gate(request)) is not None:  # demo mode: no trading, sending, syncing or key changes
+        return _harden(request, blocked)
+    if not demo.ACTIVE and (blocked := terms_api.gate(request)) is not None:  # first-run disclaimer (app/legal.py)
         return _harden(request, blocked)
     t0 = time.perf_counter()
     response = await call_next(request)
@@ -125,7 +133,7 @@ async def security(request: Request, call_next):
 def _gate(request: Request):
     """Login lock: every route needs a signed-in session except the login page, its endpoints and
     static files. Returns a response to send instead, or None to let the request through."""
-    if auth.BYPASS:
+    if auth.BYPASS or demo.OPEN:  # OPEN: a screenshot run on sample data only (COLDBOOK_DEMO=1 COLDBOOK_DEMO_OPEN=1)
         return None
     path, method = request.url.path, request.method
     host = (request.url.hostname or "").strip("[]")
@@ -179,6 +187,7 @@ app.include_router(assets_router)
 app.include_router(trading_router)
 app.include_router(data_router)
 app.include_router(ownership_router)
+app.include_router(demo_router)
 
 
 @app.exception_handler(RequestValidationError)
