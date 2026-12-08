@@ -17,6 +17,7 @@ VERSION=$(sed -n 's/^version *= *"\(.*\)"/\1/p' pyproject.toml | head -1)
 . scripts/app.conf
 NAME="$APP_NAME"
 OUTDIR="${1:-$ROOT/dist}"
+mkdir -p "$OUTDIR" && OUTDIR="$(cd "$OUTDIR" && pwd)"   # absolute: zip runs from a temp folder
 # Build number and version of the newest release notes entry (the first in RELEASES).
 BUILD=$(sed -n 's/^ *"build": *\([0-9][0-9]*\).*/\1/p' app/release_notes.py | head -1)
 NOTES_VERSION=$(sed -n 's/^ *"version": *"\([^"]*\)".*/\1/p' app/release_notes.py | head -1)
