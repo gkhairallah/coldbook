@@ -1,0 +1,13 @@
+// Cloudflare Worker that serves the static coldbook.app site (no server code).
+// Deploy from this folder:  npx wrangler deploy
+{
+  "name": "coldbook-site",
+  "compatibility_date": "2026-12-01",
+  "assets": {
+    "directory": "./public",
+    "not_found_handling": "404-page"
+  },
+  "routes": [
+    { "pattern": "coldbook.app", "custom_domain": true }
+  ]
+}
