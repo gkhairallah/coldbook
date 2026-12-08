@@ -1,0 +1,2019 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Coldbook</title>
+  <meta name="theme-color" content="#0a0a0c">
+  <meta name="color-scheme" content="dark">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="Coldbook">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <link rel="manifest" href="/manifest.json">
+  <link rel="icon" href="/static/icons/icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="/static/icons/apple-touch-icon.png">
+  <link rel="stylesheet" href="/static/css/app.css?v={{ v }}">
+  <script src="/static/js/theme.js?v={{ v }}"></script>
+  <script src="/static/js/webauthn.js?v={{ v }}" defer></script>
+  <script src="/static/js/lock.js?v={{ v }}" defer></script>
+  <script src="/static/vendor/htmx.min.js" defer></script>
+  <script src="/static/js/security.js?v={{ v }}" defer></script>
+  <script src="/static/js/trade.js?v={{ v }}" defer></script>
+  <script src="/static/js/assets.js?v={{ v }}" defer></script>
+  <script src="/static/js/ownership.js?v={{ v }}" defer></script>
+  <script src="/static/js/help.js?v={{ v }}" defer></script>
+  <script src="/static/js/motion.js?v={{ v }}" defer></script>
+  <script src="/static/js/app.js?v={{ v }}" defer></script>
+  <script src="/static/vendor/alpine.min.js" defer></script>
+</head>
+<body class="antialiased" x-data="dash" x-init="init()" hx-headers='{"X-Requested-With": "coldbook"}'>
+  <div class="glow-bg"></div>
+
+  <div class="relative z-10 mx-auto max-w-[1120px] px-5 sm:px-8 pb-24">
+
+    <!-- Top bar -->
+    <header class="app-top pt-6 pb-8">
+      <div class="flex flex-wrap items-center justify-between gap-4">
+      <div class="app-brand flex items-center gap-3 enter" style="--i:0">
+        <img src="/static/icons/icon.svg" alt="" class="size-8 rounded-[9px] shadow-lg shadow-black/40">
+        <div class="leading-tight">
+          <div class="text-[15px] font-semibold tracking-tight">Coldbook</div>
+          <div class="text-[12px] text-fg-3">Local portfolio · {{ P.this_machine }}</div>
+        </div>
+      </div>
+      <div class="app-actions enter flex flex-wrap items-center justify-end gap-1.5" style="--i:1">
+        <button type="button" class="btn btn-ghost !px-2.5 theme-toggle" data-theme-toggle aria-label="Switch between dark and light" title="Switch between dark and light">
+          <svg class="size-[18px] ico-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M20.5 14.2A8.5 8.5 0 1 1 9.8 3.5a6.8 6.8 0 0 0 10.7 10.7z"/></svg>
+          <svg class="size-[18px] ico-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2.5v2M12 19.5v2M4.6 4.6l1.4 1.4M18 18l1.4 1.4M2.5 12h2M19.5 12h2M4.6 19.4 6 18M18 6l1.4-1.4"/></svg>
+        </button>
+        <button class="btn btn-ghost !px-2.5" :class="discreet && '!text-btc'" @click="toggleDiscreet()" :aria-pressed="discreet ? 'true' : 'false'" aria-label="Discreet view" :title="discreet ? 'Discreet view is on: amounts hidden (press D)' : 'Discreet view: hide amounts (press D)'">
+          <svg class="size-[18px]" x-show="!discreet" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>
+          <svg class="size-[18px]" x-show="discreet" x-cloak viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M10.6 5.1A10.8 10.8 0 0 1 12 5c6.5 0 10 7 10 7a17.6 17.6 0 0 1-2.6 3.6M6.6 6.6A17.4 17.4 0 0 0 2 12s3.5 7 10 7a10.6 10.6 0 0 0 5.4-1.5"/><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2"/><path d="m3 3 18 18"/></svg>
+          <span class="hidden sm:inline" x-show="discreet" x-cloak>Discreet</span>
+        </button>
+        <button class="btn btn-ghost" x-show="p.configured.coinbase" x-cloak @click="openTrade()" title="Buy, recurring buys and transfers on Coinbase">
+          <svg class="size-[17px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M7 7h11l-3-3"/><path d="M17 17H6l3 3"/></svg>
+          <span class="hidden sm:inline">Trade</span>
+        </button>
+                <a class="btn btn-ghost" href="/tax" title="Cost basis and tax reports">
+          <svg class="size-[17px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M7 3h7l5 5v13H7z"/><path d="M14 3v5h5"/><path d="M10 13h6M10 17h4"/></svg>
+          <span class="hidden sm:inline">Taxes</span>
+        </a>
+        <button class="btn btn-ghost !px-2.5 help-btn" @click="openHelp()" aria-label="Help and What's New" :title="helpUnseen() ? 'Help · see what\'s new in this version' : 'Help and What\'s New'">
+          <svg class="size-[18px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M9.5 9a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .9-1 1.6v.6"/><path d="M12 17h.01"/></svg>
+          <span class="help-dot" x-show="helpUnseen()" x-cloak></span>
+        </button>
+        <button type="button" class="btn btn-ghost !px-2.5 lock-btn" data-lock-now aria-label="Lock now" title="Lock now (L)">
+          <svg class="size-[18px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="4.5" y="10.5" width="15" height="10" rx="2.5"/><path class="lock-shackle" d="M8 10.5V7.5a4 4 0 0 1 8 0v3"/></svg>
+        </button>
+        <button class="btn btn-ghost !px-2.5" @click="openSettings()" aria-label="Settings" title="Settings">
+          <svg class="size-[18px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></svg>
+        </button>
+        <button class="btn btn-primary" hx-post="/ui/sync" hx-target="#sync-status" hx-swap="outerHTML"
+                :disabled="syncing || !(p.configured.ledger || p.configured.coinbase || p.configured.copilot)" {% if st.status == "running" or not configured %}disabled{% endif %}>
+          <svg class="size-4 transition-transform" :class="syncing && 'spin'" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 12a8 8 0 1 1-2.34-5.66"/><path d="M20 4v5h-5"/></svg>
+          <span x-text="syncing ? 'Syncing' : 'Sync now'">Sync now</span>
+        </button>
+      </div>
+      </div>
+      <div class="app-subbar enter flex flex-wrap items-center justify-between gap-3" style="--i:2">
+        <div class="view-seg" role="group" aria-label="Whose totals to show" @click.outside="entMenu = false" @keydown.escape="entMenu = false">
+          <button type="button" :aria-pressed="view === 'all' ? 'true' : 'false'" @click="setView('all')" title="Full balances of every account">All</button>
+          <button type="button" :aria-pressed="view === 'mine' ? 'true' : 'false'" @click="setView('mine')" title="Only your share (Settings → Ownership)">Mine</button>
+          <button type="button" class="view-ent" :aria-pressed="view === 'entity' ? 'true' : 'false'" :aria-expanded="entMenu ? 'true' : 'false'" aria-haspopup="true"
+                  @click="setView('entity')" title="One or more entities alone, each account in full">
+            <span class="view-ent-label" x-text="view === 'entity' ? entLabel() : 'Entity'">Entity</span>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>
+          </button>
+          <div class="ent-menu" x-show="entMenu" x-cloak role="menu" style="transform-origin: top right"
+               x-transition:enter="pop-enter" x-transition:enter-start="pop-from" x-transition:enter-end="pop-to"
+               x-transition:leave="pop-leave" x-transition:leave-start="pop-to" x-transition:leave-end="pop-from">
+            <div class="ent-menu-h">Show these entities</div>
+            <template x-for="e in entList()" :key="e.id">
+              <button type="button" class="ent-opt" role="menuitemcheckbox" :aria-checked="entOn(e.id) ? 'true' : 'false'" @click="toggleEnt(e.id)">
+                <span class="ent-check"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12 5 5 9-10"/></svg></span>
+                <span x-text="e.name"></span>
+              </button>
+            </template>
+            <button type="button" class="ent-foot" @click="entMenu = false; openSettings('ownership')" x-show="entList().length < 2">Add a business in Settings →</button>
+          </div>
+        </div>
+        {% include "_sync.html" %}
+      </div>
+    </header>
+
+    <!-- Coinbase balance over your limits -->
+    <template x-if="loaded && p.coinbase && p.coinbase.alerts && p.coinbase.alerts.length">
+      <div class="ex-alert enter mb-5" role="alert" style="--i:1">
+        <svg class="size-5 shrink-0 text-amber-300" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3 2 21h20z"/><path d="M12 10v4M12 18h.01"/></svg>
+        <div class="flex-1 min-w-0">
+          <div class="text-[13.5px] font-semibold">More than you allow is sitting on Coinbase</div>
+          <template x-for="a in p.coinbase.alerts" :key="a.kind"><div class="text-[12.5px] text-fg-2" x-text="exAlertText(a)"></div></template>
+        </div>
+        <button class="btn btn-ghost !h-8 shrink-0" @click="openTrade('send')" x-show="p.coinbase.alerts.some(a => a.kind === 'crypto')">Send to Ledger</button>
+      </div>
+    </template>
+
+    <!-- Not configured -->
+    <template x-if="loaded && !p.configured.ledger">
+      <section class="card p-8 mb-6 enter" style="--i:2">
+        <div class="eyebrow mb-3">Get started</div>
+        <h2 class="text-2xl font-semibold tracking-tight mb-2">Connect your Ledger, read-only</h2>
+        <p class="text-fg-2 max-w-xl text-[14px] leading-relaxed mb-6">Add a Bitcoin or Litecoin account's public key (xpub), or an Ethereum, Solana or XRP address. Keys are saved to {{ P.your_keystore }} and never shown again.</p>
+        <button class="btn btn-primary" @click="openSettings('ledger'); adding = true">Add a Ledger account</button>
+      </section>
+    </template>
+
+    <!-- Hero: total value + allocation -->
+    <section class="card p-7 sm:p-8 mb-5 enter overflow-hidden" style="--i:2">
+      <div class="grid gap-8 lg:grid-cols-[1.15fr_1fr] lg:items-end">
+        <div>
+          <div class="eyebrow mb-6" x-text="heroLabel('total')">Total value</div>
+          <template x-if="!loaded"><div><div class="skeleton h-14 w-72 mb-4"></div><div class="skeleton h-5 w-56"></div></div></template>
+          <template x-if="loaded">
+            <div>
+              <div class="font-display font-semibold tracking-[-0.035em] leading-none num">
+                <span class="text-[clamp(44px,7vw,68px)]" x-text="p.total_usd != null ? usdMain(anim.total) : '—'"></span><span class="text-[clamp(28px,4vw,40px)] text-fg-3" x-show="p.total_usd != null" x-text="usdCents(anim.total)"></span>
+              </div>
+              <div class="mt-4 text-[13px] text-fg-3 num" x-text="summary"></div>
+              <button type="button" class="own-note" x-show="view !== 'all'" x-cloak @click="openSettings('ownership')" x-text="ownNote()"></button>
+              <div class="mt-1 text-[12px] text-fg-3" x-show="!p.prices_complete" x-cloak>Fetching prices…</div>
+            </div>
+          </template>
+        </div>
+        <div x-show="loaded && allocation.length" x-cloak>
+          <div class="eyebrow mb-3">Allocation</div>
+          <div class="flex h-2.5 gap-[2px] rounded-full overflow-hidden" role="img" :aria-label="allocation.map((a) => a.name + ' ' + pct(a.share)).join(', ')">
+            <template x-for="a in allocation" :key="a.code">
+              <div class="h-full transition-[width] duration-1000 ease-out-expo" :style="`width:${a.share * 100}%;background:${a.color}`"></div>
+            </template>
+          </div>
+          <div class="mt-4 grid gap-2">
+            <template x-for="a in allocation" :key="a.code">
+              <button type="button" class="flex items-center gap-2.5 text-[13px] rounded-lg -mx-2 px-2 py-1 hover:bg-white/[0.03] transition-colors" @click="selectCoin(a.code)">
+                <span class="size-2.5 rounded-full shrink-0" :style="`background:${a.color}`"></span>
+                <span class="text-fg" x-text="a.name"></span>
+                <span class="text-fg-3 num ml-auto" x-text="pct(a.share)"></span>
+                <span class="num text-fg-2 w-[110px] text-right" x-text="usd(a.usd, 0)"></span>
+              </button>
+            </template>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Net worth: crypto from this app + Copilot Money accounts (Coinbase never counted twice) -->
+    <template x-if="loaded && nw && (nw.copilot.connected || (nw.manual || []).length || ((nw.metals || {}).by_metal || []).length)">
+    <section class="card p-7 sm:p-8 mb-5 enter overflow-hidden" style="--i:3">
+      <div class="nw-grid">
+        <div>
+          <div class="flex items-center justify-between mb-6">
+            <div class="eyebrow" x-text="heroLabel('nw')">Net worth</div>
+            <span class="pill bg-white/5 text-fg-3" x-text="nw.copilot.connected ? 'Crypto + Copilot Money' : 'Crypto + your entries'"></span>
+          </div>
+          <div class="font-display font-semibold tracking-[-0.035em] leading-none num">
+            <span class="nw-big" x-text="usdMain(anim.nw)"></span><span class="nw-cents text-fg-3" x-text="usdCents(anim.nw)"></span>
+          </div>
+          <div class="nw-stats">
+            <div class="nw-stat"><div class="nw-stat-label">Assets</div><div class="nw-stat-value num" x-text="usd(nw.assets_usd, 0)"></div></div>
+            <div class="nw-stat"><div class="nw-stat-label">Debts</div><div class="nw-stat-value num" x-text="usd(nw.liabilities_usd ? -nw.liabilities_usd : 0, 0)"></div></div>
+          </div>
+          <div class="mt-4 flex items-center gap-2 text-[12px]" x-show="(nw.stale_manual || []).length">
+            <span class="pill bg-amber-400/10 text-amber-300 shrink-0">Needs updating</span>
+            <button class="text-fg-2 hover:text-fg truncate text-left" @click="openSettings('networth')" x-text="nw.stale_manual.join(', ') + ': enter the latest balance'"></button>
+          </div>
+          <div class="mt-4 text-[12px] text-fg-3 leading-relaxed" x-show="nw.copilot.excluded.length" x-text="excludedNote"></div>
+          <div class="mt-1 text-[12px] text-fg-3" x-show="nw.copilot.connected && !nw.accounts.length && !nw.copilot.error">Copilot accounts appear after the next sync.</div>
+          <div class="mt-1 text-[12px] text-fg-3" x-show="nw.copilot.data_as_of">Copilot balances as of <time :data-rel="nw.copilot.data_as_of" x-text="relTime(nw.copilot.data_as_of)"></time>, from the Copilot app on {{ P.this_machine }}.</div>
+          <div class="mt-3 flex items-center gap-2 text-[11.5px] min-w-0" x-show="nw.copilot.error">
+            <span class="pill bg-red-400/10 text-red-300 shrink-0">Copilot sync failed</span>
+            <span class="text-fg-3 truncate" :title="nw.copilot.error" x-text="nw.copilot.error"></span>
+          </div>
+        </div>
+        <div>
+          <div class="eyebrow mb-3">Breakdown</div>
+          <div class="nw-bar" role="img" :aria-label="nwAssets.map((b) => b.label + ' ' + pct(b.share)).join(', ')">
+            <template x-for="b in nwAssets" :key="b.id">
+              <div :style="`width:${b.share * 100}%;background:${b.color}`"></div>
+            </template>
+          </div>
+          <div class="mt-4">
+            <template x-for="b in nw.breakdown" :key="b.id">
+              <div>
+                <button type="button" class="nw-cat" @click="nwOpen = nwOpen === b.id ? null : b.id" :aria-expanded="nwOpen === b.id">
+                  <svg class="nw-chev" :class="nwOpen === b.id && 'open'" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m9 6 6 6-6 6"/></svg>
+                  <span class="nw-dot" :style="`background:${b.color}`"></span>
+                  <span class="text-fg" x-text="b.label"></span>
+                  <span class="text-fg-3 text-[12px]" x-text="b.from_app ? 'Ledger + Coinbase' : b.id === 'metals' ? 'Gold, silver & more' : b.accounts + (b.id === 'property' ? (b.accounts === 1 ? ' property' : ' properties') : (b.accounts === 1 ? ' account' : ' accounts'))"></span>
+                  <span class="num ml-auto" :class="b.usd < 0 ? 'text-danger' : 'text-fg-2'" x-text="usd(b.usd, 0)"></span>
+                </button>
+                <div class="nw-accts" x-show="nwOpen === b.id" x-transition.opacity.duration.250ms>
+                  <template x-for="a in nwAccounts(b.id)" :key="a.id">
+                    <div class="nw-acct" :class="!a.included && 'is-off'" :title="a.excluded_reason || ''">
+                      <span class="text-fg-2" x-text="a.name"></span>
+                      <span :class="a.stale ? 'text-amber-300' : 'text-fg-3'" x-text="a.excluded_reason || a.institution || ''"></span>
+                      <span class="own-tag" x-show="view === 'mine' && shareTag(a.own)" x-text="shareTag(a.own)"></span>
+                      <span class="num text-fg-2 ml-auto shrink-0" x-text="usd(a.value)"></span>
+                    </div>
+                  </template>
+                </div>
+              </div>
+            </template>
+          </div>
+        </div>
+      </div>
+    </section>
+    </template>
+    <template x-if="loaded && nw && nw.copilot.plugin && !nw.copilot.connected && nw.copilot.available && !nwDismissed">
+    <section class="card p-6 mb-5 enter border-dashed !bg-transparent" style="--i:3">
+      <div class="flex flex-wrap items-center gap-4">
+        <div class="flex-1 min-w-[240px]">
+          <div class="text-[14px] font-semibold">See your full net worth</div>
+          <div class="text-[13px] text-fg-3 mt-1 leading-relaxed">Add your bank, investment, credit card, loan and home balances from the Copilot Money app on {{ P.this_machine }}. It's read-only, and Coinbase and crypto wallets are skipped so nothing is counted twice.</div>
+        </div>
+        <div class="flex gap-2">
+          <button class="btn btn-ghost" @click="dismissNw()">Not now</button>
+          <button class="btn btn-primary" @click="enableCopilot()" :disabled="busy">Use Copilot data</button>
+        </div>
+      </div>
+    </section>
+    </template>
+
+    <!-- One card per coin -->
+    <section class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 mb-5">
+      <template x-if="!loaded">
+        <div class="card p-5"><div class="skeleton h-5 w-28 mb-5"></div><div class="skeleton h-7 w-40 mb-2"></div><div class="skeleton h-4 w-24"></div></div>
+      </template>
+      <template x-for="(a, i) in cardAssets" :key="a.code">
+        <div role="button" tabindex="0" class="card card-hover coin-card p-5 text-left enter flex flex-col" :style="`--i:${3 + i}; --coin:${a.color}`"
+                :data-active="coinFilter === a.code" :data-editing="cardEdit === a.code" @click="cardEdit !== a.code && selectCoin(a.code)"
+                @keydown.enter.self="selectCoin(a.code)" @keydown.space.self.prevent="selectCoin(a.code)" :aria-pressed="coinFilter === a.code">
+          <div class="flex items-center justify-between mb-4">
+            <div class="flex items-center gap-2.5 min-w-0">
+              <span class="coin-mark" x-text="a.code"></span>
+              <div class="min-w-0">
+                <div class="text-[14px] font-semibold" x-text="a.name"></div>
+                <div class="text-[12px] text-fg-3 num" x-text="a.price_usd != null ? price(a.price_usd) + ' per ' + a.code : 'Price loading'"></div>
+              </div>
+            </div>
+            <div class="flex items-center gap-2">
+              <div class="text-[12px] text-fg-3 num" x-show="a.share != null && cardEdit !== a.code" x-text="pct(a.share)"></div>
+              <button type="button" class="card-edit" x-show="acctRows(a).length > 1 || cardEdit === a.code" @click.stop="cardEdit = cardEdit === a.code ? null : a.code"
+                      :aria-pressed="cardEdit === a.code" :title="cardEdit === a.code ? 'Done arranging' : 'Arrange accounts'"
+                      x-text="cardEdit === a.code ? 'Done' : 'Edit'"></button>
+            </div>
+          </div>
+          <div class="num text-[22px] font-semibold tracking-tight truncate"><span x-text="coinAmt(a.amount, a.code)"></span> <span class="text-[14px] text-fg-3 font-medium" x-text="a.code"></span></div>
+          <div class="num text-[13px] text-fg-2 mt-0.5" x-text="usd(a.usd)"></div>
+          <div class="mt-3 flex items-center gap-2 text-[11.5px] min-w-0" x-show="a.error">
+            <span class="pill bg-red-400/10 text-red-300 shrink-0">Sync failed</span>
+            <span class="text-fg-3 truncate" :title="a.error" x-text="a.error"></span>
+          </div>
+          <div class="mt-auto"></div>
+          <div class="mt-3 border-t border-line pt-1 acct-list">
+            <div class="acct-hint" x-show="cardEdit === a.code">Use the arrows to set the order. It's saved right away. <button type="button" class="underline" @click.stop="resetAcctOrder(a)">Reset</button></div>
+            <template x-for="(r, k) in acctRows(a)" :key="a.code + r.rk">
+              <div class="acct-row" :title="r.title">
+                <div class="acct-top">
+                  <span class="acct-name" x-text="r.name"></span>
+                  <span class="num acct-amt" x-text="coinAmt(r.amount, a.code)"></span>
+                </div>
+                <div class="acct-sub">
+                  <span class="acct-chip" x-show="r.chip" x-text="r.chip"></span>
+                  <span class="acct-own" :class="ownerClass(r.own)" x-text="ownerTag(r.own)"></span>
+                  <span class="num acct-usd" x-show="cardEdit !== a.code" x-text="acctUsd(r.amount, a) + (r.full != null && Math.abs(r.full - r.amount) > 1e-12 ? ' · of ' + coinAmt(r.full, a.code) : '')"></span>
+                  <span class="acct-move" x-show="cardEdit === a.code">
+                    <button type="button" @click.stop="moveAcct(a, k, -1)" :disabled="k === 0" aria-label="Move up">↑</button>
+                    <button type="button" @click.stop="moveAcct(a, k, 1)" :disabled="k === acctRows(a).length - 1" aria-label="Move down">↓</button>
+                  </span>
+                </div>
+              </div>
+            </template>
+            <div class="text-[12px] text-fg-3 pt-2" x-show="!a.accounts.length && !a.coinbase_amount">Not synced yet</div>
+          </div>
+        </div>
+      </template>
+      <template x-if="loaded && p.coinbase && (view === 'all' || (p.coinbase.portfolios || []).some((x) => x.shown) || p.coinbase.ownership?.shown !== false)">
+      <div class="card p-5 enter coin-card" :style="`--i:${3 + (p.assets || []).length}; --coin:#5b7cfa`">
+        <div class="flex items-center justify-between mb-4">
+          <div class="flex items-center gap-2.5">
+            <span class="coin-mark"><svg class="size-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="8.5"/><path d="M14.8 9.6a3.6 3.6 0 1 0 0 4.8" stroke-linecap="round"/></svg></span>
+            <div><div class="text-[14px] font-semibold">Coinbase</div><div class="text-[12px] text-fg-3"><span x-text="view === 'mine' && shareTag(p.coinbase?.ownership) ? 'Your share · ' + shareTag(p.coinbase.ownership) : 'Exchange · read-only'">Exchange · read-only</span></div></div>
+          </div>
+          <div class="text-[12px] text-fg-3 num" x-show="p.total_usd" x-text="p.coinbase && p.total_usd ? pct(p.coinbase.total_usd / p.total_usd) : ''"></div>
+        </div>
+        <div class="num text-[22px] font-semibold tracking-tight" x-text="usd(p.coinbase?.total_usd)"></div>
+        <div class="num text-[13px] text-fg-2 mt-0.5"><span x-text="usd(p.coinbase?.cash_usd)"></span> <span class="text-fg-3">cash</span></div>
+        <div class="mt-3 space-y-1.5 border-t border-line pt-3">
+          <template x-for="c in (p.coinbase?.cash_detail || [])" :key="c.code">
+            <div class="flex items-center gap-2 text-[12px]">
+              <span class="text-fg-2" x-text="c.code === 'USD' ? 'US dollars' : 'USDC'"></span>
+              <span class="num text-fg-3 ml-auto" x-text="c.code === 'USD' ? usd(c.amount) : usd(c.amount).replace('$', '') + ' USDC'"></span>
+            </div>
+          </template>
+        </div>
+        <!-- Coinbase portfolios (each held by one entity) -->
+        <div class="mt-3 space-y-1.5 border-t border-line pt-3" x-show="(p.coinbase?.portfolios || []).length > 1">
+          <template x-for="pf in (p.coinbase?.portfolios || []).filter((x) => view === 'all' || x.shown)" :key="pf.id">
+            <div class="text-[12px]">
+              <div class="flex items-center gap-2">
+                <span class="text-fg-2" x-text="pf.name + ' portfolio'"></span>
+                <span class="own-tag" x-text="pf.business_name || (pf.include === false ? 'Not mine' : 'Personal')"></span>
+                <span class="num text-fg-3 ml-auto" x-text="usd(pf.total_usd)"></span>
+              </div>
+              <div class="pf-coins" x-show="pf.coins.length || pf.cash_usd">
+                <span class="num" x-show="pf.cash_usd" x-text="usd(pf.cash_usd) + ' cash'"></span>
+                <template x-for="c in [...pf.coins].sort((a, b) => (b.usd || 0) - (a.usd || 0)).slice(0, 4)" :key="c.code">
+                  <span class="num" :title="c.usd != null ? usd(c.usd) : ''" x-text="coinAmt(c.amount, c.code) + ' ' + c.code"></span>
+                </template>
+                <span x-show="pf.coins.length > 4" x-text="'+' + (pf.coins.length - 4) + ' more'"></span>
+              </div>
+            </div>
+          </template>
+        </div>
+        <div class="mt-3 flex flex-wrap gap-1.5" x-show="!p.coinbase?.error">
+          <template x-for="h in (p.coinbase?.holdings || []).filter((h) => !h.fiat).slice(0, 5)" :key="h.code">
+            <span class="coin-tag" :style="`--coin:${h.color || '#8b8f98'}`" x-text="h.code + ' ' + usd(h.usd, 0)"></span>
+          </template>
+        </div>
+        <div class="mt-3 flex items-center gap-2 text-[11.5px] min-w-0" x-show="p.coinbase?.error">
+          <span class="pill bg-red-400/10 text-red-300 shrink-0">Sync failed</span>
+          <span class="text-fg-3 truncate" :title="p.coinbase?.error" x-text="p.coinbase?.error"></span>
+        </div>
+      </div>
+      </template>
+      <template x-if="loaded && !p.coinbase">
+      <button type="button" class="card card-hover p-5 enter border-dashed !bg-transparent text-left" :style="`--i:${3 + (p.assets || []).length}`" @click="openSettings()">
+        <div class="flex items-center gap-2.5 mb-4">
+          <span class="badge bg-white/5 text-fg-3"><svg class="size-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="8.5"/><path d="M14.8 9.6a3.6 3.6 0 1 0 0 4.8" stroke-linecap="round"/></svg></span>
+          <div><div class="text-[14px] font-semibold text-fg-2">Coinbase</div><div class="text-[12px] text-fg-3">Exchange · read-only</div></div>
+        </div>
+        <div class="text-[13px] text-fg-3">Add a View-only API key in Settings to see your Coinbase balances and history.</div>
+      </button>
+      </template>
+    </section>
+
+    <!-- Holdings chart -->
+    <section class="card p-6 sm:p-7 mb-5 enter" style="--i:8">
+      <div class="flex flex-wrap items-start justify-between gap-3 mb-5">
+        <div>
+          <div class="text-[15px] font-semibold tracking-tight">Holdings over time</div>
+          <div class="text-[12.5px] text-fg-3" x-text="coin ? coinName(coin) + ' balance after each transaction' : 'Balance after each transaction'"></div>
+        </div>
+        <div class="flex items-center gap-4">
+          <div class="text-right" x-show="hover" x-cloak>
+            <div class="num text-[15px] font-semibold" x-text="hover && coinAmt(hover.v, coin) + ' ' + coin"></div>
+            <div class="text-[12px] text-fg-3" x-text="hover && fmtDate(hover.t)"></div>
+          </div>
+          <div class="seg" x-show="chartCoins.length > 1" x-cloak>
+            <template x-for="c in chartCoins" :key="c">
+              <button type="button" class="!px-3 flex items-center gap-1.5 rounded-[9px]" :class="coin === c && '!text-fg bg-ink-3 shadow'" :aria-pressed="coin === c" @click="setChartCoin(c)">
+                <span class="size-2 rounded-full" :style="`background:${colorOf(c)}`"></span><span x-text="c"></span>
+              </button>
+            </template>
+          </div>
+        </div>
+      </div>
+      <div class="relative h-[220px]" x-ref="chart" @mousemove="chartMove($event)" @mouseleave="hover = null">
+        <template x-if="!loaded"><div class="skeleton absolute inset-0"></div></template>
+        <template x-if="loaded && series.length < 1">
+          <div class="absolute inset-0 grid place-items-center text-[13px] text-fg-3">No history yet. Run a sync to draw your holdings.</div>
+        </template>
+        <svg x-show="loaded && series.length > 0" class="absolute inset-0 overflow-visible" :viewBox="`0 0 ${cw} ${ch}`" preserveAspectRatio="none" width="100%" height="100%">
+          <defs>
+            <linearGradient id="area" x1="0" x2="0" y1="0" y2="1">
+              <stop offset="0%" :stop-color="chartColor" stop-opacity="0.26"/>
+              <stop offset="100%" :stop-color="chartColor" stop-opacity="0"/>
+            </linearGradient>
+          </defs>
+          <g x-html="gridSvg" class="money"></g>
+          <path :d="areaPath" fill="url(#area)" class="chart-draw"/>
+          <path :d="linePath" fill="none" :stroke="chartColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" class="chart-line" :style="`stroke-dasharray:${lineLen};stroke-dashoffset:${drawn ? 0 : lineLen}`"/>
+          <g x-show="hover" x-cloak>
+            <line :x1="hover?.x" :x2="hover?.x" y1="0" :y2="ch" stroke="rgba(255,255,255,0.18)"/>
+            <circle :cx="hover?.x" :cy="hover?.y" r="5" :fill="chartColor" stroke="#0a0a0c" stroke-width="2"/>
+          </g>
+        </svg>
+      </div>
+      <div class="flex justify-between mt-3 text-[11px] text-fg-3 num" x-show="series.length > 0" x-cloak>
+        <span x-text="series.length && fmtDate(series[0].t)"></span><span>Today</span>
+      </div>
+    </section>
+
+    <!-- Coinbase: purchases and activity -->
+    <section class="card p-3 sm:p-4 mb-5 enter" style="--i:9" x-show="loaded && p.coinbase && (cb.items.length || cbAct.length)" x-cloak>
+      <div class="flex flex-wrap items-center gap-3 justify-between px-3 pt-3 pb-4">
+        <div>
+          <div class="text-[15px] font-semibold tracking-tight">Coinbase</div>
+          <div class="text-[12.5px] text-fg-3" x-text="cbTab === 'purchases' ? cb.items.length + ' buys and sells' : cbAct.length + ' transactions, all currencies'"></div>
+        </div>
+        <div class="seg">
+          <button type="button" class="rounded-[9px]" :class="cbTab === 'purchases' && '!text-fg bg-ink-3 shadow'" :aria-pressed="cbTab === 'purchases'" @click="setCbTab('purchases')">Purchases</button>
+          <button type="button" class="rounded-[9px]" :class="cbTab === 'activity' && '!text-fg bg-ink-3 shadow'" :aria-pressed="cbTab === 'activity'" @click="setCbTab('activity')">All activity</button>
+        </div>
+      </div>
+
+      <!-- Per-coin purchase summary -->
+      <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 px-3 pb-4" x-show="cbTab === 'purchases' && cb.summary.length">
+        <template x-for="c in cb.summary" :key="c.code">
+          <div class="rounded-2xl border border-line bg-white/[0.02] p-4" :style="`--coin:${c.color || '#8b8f98'}`">
+            <div class="flex items-center justify-between mb-3">
+              <div class="flex items-center gap-2"><span class="coin-tag" x-text="c.code"></span><span class="text-[13px] font-semibold" x-text="c.name"></span></div>
+              <span class="text-[11.5px] text-fg-3 num" x-text="c.buys + (c.buys === 1 ? ' buy' : ' buys') + (c.sells ? ' · ' + c.sells + (c.sells === 1 ? ' sell' : ' sells') : '')"></span>
+            </div>
+            <div class="grid grid-cols-2 gap-y-2 gap-x-4 text-[12px]">
+              <div><div class="text-fg-3">Bought</div><div class="num text-[13.5px] font-semibold" x-text="coinAmt(c.bought, c.code) + ' ' + c.code"></div></div>
+              <div><div class="text-fg-3">Spent</div><div class="num text-[13.5px] font-semibold" x-text="usd(c.spent_usd)"></div></div>
+              <div><div class="text-fg-3">Average cost</div><div class="num" x-text="price(c.avg_buy_usd)"></div></div>
+              <div><div class="text-fg-3">Price now</div><div class="num"><span x-text="price(c.price_usd)"></span>
+                <span class="text-[11.5px]" :class="gain(c) >= 0 ? 'text-in' : 'text-danger'" x-show="gain(c) !== null" x-text="(gain(c) >= 0 ? '+' : '−') + Math.abs(Math.round(gain(c) * 100)) + '%'"></span></div></div>
+              <div x-show="c.sold"><div class="text-fg-3">Sold</div><div class="num" x-text="coinAmt(c.sold, c.code) + ' for ' + usd(c.proceeds_usd)"></div></div>
+              <div x-show="c.fees_usd"><div class="text-fg-3">Trading fees</div><div class="num" x-text="usd(c.fees_usd)"></div></div>
+            </div>
+          </div>
+        </template>
+      </div>
+
+      <div class="hidden sm:grid grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)_minmax(0,1fr)_minmax(0,0.8fr)] gap-4 px-4 pb-2 border-b border-line">
+        <div class="th">Date</div><div class="th text-right">Amount</div><div class="th text-right">Value</div>
+        <div class="th text-right" x-text="cbTab === 'purchases' ? 'Price' : 'Status'"></div>
+      </div>
+      <div class="mt-1">
+        <template x-for="(r, i) in cbItems" :key="cbTab + r.id">
+          <div>
+          <div class="row enter-row grid grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)] sm:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)_minmax(0,1fr)_minmax(0,0.8fr)] gap-4 items-center px-4 py-3" :style="`--i:${i}`"
+               :class="r.fills && r.fills.length && 'cursor-pointer'" @click="r.fills && r.fills.length && (cbOpen = cbOpen === r.id ? null : r.id)">
+            <div class="flex items-center gap-3 min-w-0">
+              <span class="badge" :class="cbBadge(r)" x-html="cbIcon(r)"></span>
+              <div class="min-w-0">
+                <div class="text-[14px] font-medium flex items-center gap-2">
+                  <span x-text="cbLabel(r)"></span>
+                  <span class="coin-tag" :style="`--coin:${r.color || '#8b8f98'}`" x-text="r.currency"></span>
+                  <span class="pill bg-amber-400/10 text-amber-300" x-show="r.status !== 'completed'" x-text="r.status"></span>
+                </div>
+                <div class="text-[12.5px] text-fg-3 num truncate">
+                  <span x-text="fmtDate(r.timestamp_utc)"></span><span x-show="r.subtitle" x-text="' · ' + r.subtitle"></span>
+                  <span x-show="r.fills && r.fills.length" class="text-fg-2" x-text="' · 1 order, ' + (r.fills || []).length + ' fills ' + (cbOpen === r.id ? '▴' : '▾')"></span>
+                  <template x-if="r.explorer"><a class="hover:text-fg-2 transition-colors" :href="r.explorer" target="_blank" rel="noopener noreferrer"> · on-chain ↗</a></template>
+                </div>
+              </div>
+            </div>
+            <div class="text-right num text-[14px] font-semibold" :class="r.amount > 0 ? 'text-in' : ''"><span x-text="cbAmt(r)"></span> <span class="text-fg-3 font-medium text-[12px]" x-text="r.currency"></span></div>
+            <div class="hidden sm:block text-right num text-[13.5px] text-fg-2" x-text="r.usd != null && r.currency !== 'USD' ? usd(Math.abs(r.usd)) : '—'"></div>
+            <div class="hidden sm:block text-right num text-[13px] text-fg-3" x-text="cbTab === 'purchases' ? price(r.price_usd) + (r.fee_usd ? ' · fee ' + usd(r.fee_usd) : '') : (r.status === 'completed' ? 'Completed' : r.status)"></div>
+          </div>
+          <div class="fills" x-show="cbOpen === r.id && r.fills && r.fills.length" x-transition.opacity.duration.200ms x-cloak>
+            <template x-for="f in (r.fills || [])" :key="f.id">
+              <div class="grid grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)] sm:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)_minmax(0,1fr)_minmax(0,0.8fr)] gap-4 items-center px-4 py-1.5 text-[12.5px]">
+                <div class="pl-12 text-fg-3 num">Fill · <span x-text="fmtDate(f.timestamp_utc)"></span></div>
+                <div class="text-right num text-fg-2"><span x-text="cbAmt(f)"></span> <span class="text-fg-3" x-text="f.currency"></span></div>
+                <div class="hidden sm:block text-right num text-fg-3" x-text="f.usd != null ? usd(Math.abs(f.usd)) : '—'"></div>
+                <div class="hidden sm:block text-right num text-fg-3" x-text="price(f.price_usd) + (f.fee_usd ? ' · fee ' + usd(f.fee_usd) : '')"></div>
+              </div>
+            </template>
+          </div>
+          </div>
+        </template>
+      </div>
+      <div class="flex justify-center pt-3 pb-2" x-show="cbCount > cbLimit">
+        <button class="btn btn-ghost" @click="cbLimit += 50">Show more</button>
+      </div>
+    </section>
+
+    <!-- Transactions -->
+    <section class="card p-3 sm:p-4 enter" style="--i:9">
+      <div class="flex flex-wrap items-center gap-3 justify-between px-3 pt-3 pb-4">
+        <div>
+          <div class="text-[15px] font-semibold tracking-tight">Transactions</div>
+          <div class="text-[12.5px] text-fg-3" x-text="rows.length + (rows.length === 1 ? ' transaction' : ' transactions') + (coinFilter !== 'all' ? ' · ' + coinName(coinFilter) : '')"></div>
+        </div>
+        <div class="flex flex-wrap items-center gap-2.5">
+          <div class="seg" x-show="hasSources" x-cloak>
+            <template x-for="o in [['all','All'],['ledger','Ledger'],['coinbase','Coinbase']]" :key="o[0]">
+              <button type="button" class="rounded-[9px]" :class="srcFilter === o[0] && '!text-fg bg-ink-3 shadow'" :aria-pressed="srcFilter === o[0]" @click="setSrc(o[0])" x-text="o[1]"></button>
+            </template>
+          </div>
+          <div class="seg" x-show="txCoins.length > 1" x-cloak>
+            <button type="button" class="!px-3 rounded-[9px]" :class="coinFilter === 'all' && '!text-fg bg-ink-3 shadow'" :aria-pressed="coinFilter === 'all'" @click="coinFilter !== 'all' && selectCoin(coinFilter)">All coins</button>
+            <template x-for="c in txCoins" :key="c">
+              <button type="button" class="!px-3 flex items-center gap-1.5 rounded-[9px]" :class="coinFilter === c && '!text-fg bg-ink-3 shadow'" :aria-pressed="coinFilter === c" @click="coinFilter !== c && selectCoin(c)">
+                <span class="size-2 rounded-full" :style="`background:${colorOf(c)}`"></span><span x-text="c"></span>
+              </button>
+            </template>
+          </div>
+          <div class="seg" x-ref="seg">
+            <span class="seg-pill" :style="pillStyle"></span>
+            <template x-for="f in filters" :key="f.id">
+              <button type="button" :aria-pressed="filter === f.id" @click="setFilter(f.id)" :data-f="f.id" x-text="f.label"></button>
+            </template>
+          </div>
+          <label class="relative w-[220px]">
+            <svg class="absolute left-2.5 top-1/2 -translate-y-1/2 size-4 text-fg-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+            <input class="input" type="search" placeholder="Search hash, note, amount" x-model.debounce.150ms="q" aria-label="Search transactions">
+          </label>
+        </div>
+      </div>
+
+      <div class="hidden sm:grid grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)_minmax(0,1fr)_minmax(0,0.8fr)] gap-4 px-4 pb-2 border-b border-line">
+        <button class="th th-sort text-left" @click="sortBy('timestamp_utc')">Date <span x-text="arrow('timestamp_utc')"></span></button>
+        <div class="th text-right">Amount</div>
+        <button class="th th-sort justify-end" @click="sortBy('delta_usd')">Value <span x-text="arrow('delta_usd')"></span></button>
+        <div class="th text-right">Fee</div>
+      </div>
+
+      <template x-if="!loaded">
+        <div class="p-4 space-y-3"><div class="skeleton h-12"></div><div class="skeleton h-12"></div><div class="skeleton h-12"></div></div>
+      </template>
+      <template x-if="loaded && rows.length === 0">
+        <div class="py-16 text-center">
+          <div class="text-[14px] text-fg-2" x-text="txs.length ? 'Nothing matches that filter.' : 'No transactions yet.'"></div>
+          <div class="text-[12.5px] text-fg-3 mt-1" x-show="!txs.length">Press Sync now to read your Ledger accounts.</div>
+        </div>
+      </template>
+
+      <div class="mt-1">
+        <template x-for="(t, i) in visible" :key="t.source + t.asset + t.tx_hash">
+          <div class="row enter-row" :style="`--i:${i}; view-transition-name: tx-${t.id}`">
+            <button type="button" class="w-full grid grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)] sm:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)_minmax(0,1fr)_minmax(0,0.8fr)] gap-4 items-center px-4 py-3 text-left" @click="expanded = expanded === t.id ? null : t.id" :aria-expanded="expanded === t.id">
+              <div class="flex items-center gap-3 min-w-0">
+                <span class="badge" :class="badgeClass(t)" x-html="icon(t)"></span>
+                <div class="min-w-0">
+                  <div class="text-[14px] font-medium flex items-center gap-2">
+                    <span x-text="label(t)"></span>
+                    <span class="coin-tag" :style="`--coin:${colorOf(t.asset)}`" x-text="t.asset"></span>
+                    <span class="pill bg-amber-400/10 text-amber-300" x-show="!t.confirmed">Pending</span>
+                  </div>
+                  <div class="text-[12.5px] text-fg-3 num truncate" x-text="fmtDate(t.timestamp_utc) + ' · ' + sourceLabel(t.source)"></div>
+                </div>
+              </div>
+              <div class="text-right num">
+                <div class="text-[14px] font-semibold" :class="t.delta > 0 ? 'text-in' : ''"><span x-text="signedAmt(t)"></span> <span class="text-fg-3 font-medium text-[12px]" x-text="t.asset"></span></div>
+                <div class="sm:hidden text-[12px] text-fg-3" x-text="t.delta_usd != null ? usdSigned(t.delta_usd) : ''"></div>
+              </div>
+              <div class="hidden sm:block text-right num text-[13.5px] text-fg-2" x-text="t.delta_usd != null ? usdSigned(t.delta_usd) : '—'"></div>
+              <div class="hidden sm:block text-right num text-[13px] text-fg-3" x-text="fee(t)"></div>
+            </button>
+            <div class="expand" :data-open="expanded === t.id">
+              <div>
+                <div class="mx-4 mb-3 grid sm:grid-cols-4 gap-4 rounded-xl bg-ink-2 border border-line p-4 text-[12.5px]">
+                  <div class="sm:col-span-2 min-w-0">
+                    <div class="eyebrow mb-1">Transaction</div>
+                    <template x-if="t.explorer"><a class="font-mono text-[12px] text-fg-2 hover:text-btc break-all transition-colors" :href="t.explorer" target="_blank" rel="noopener noreferrer" x-text="t.tx_hash"></a></template>
+                    <template x-if="!t.explorer"><div class="text-fg-2">Inside Coinbase (no on-chain transaction)</div></template>
+                  </div>
+                  <div><div class="eyebrow mb-1" x-text="t.asset + ' price'"></div><div class="num" x-text="t.usd_price ? price(t.usd_price) : '—'"></div></div>
+                  <div><div class="eyebrow mb-1" x-text="t.asset === 'SOL' ? 'Slot' : t.asset === 'XRP' ? 'Ledger' : 'Block'"></div><div class="num" x-text="t.block_height ? fmtSats(t.block_height) : (t.confirmed ? '—' : 'Unconfirmed')"></div></div>
+                  <div class="sm:col-span-4 text-fg-3" x-show="t.notes" x-text="t.notes"></div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </template>
+      </div>
+      <div class="flex justify-center pt-3 pb-2" x-show="rows.length > limit" x-cloak>
+        <button class="btn btn-ghost" @click="limit += 50">Show more</button>
+      </div>
+    </section>
+
+    <footer class="app-foot">
+      <span>Read-only · public keys only · data stays on {{ P.this_machine }}</span>
+      <button type="button" class="ver-link" x-show="about" x-cloak @click="openHelp('whatsnew')" title="What's New in this version">
+        <span x-text="about ? `Version ${about.version} · build ${about.build}` : ''"></span>
+        <span class="ver-new" x-show="helpUnseen()">New</span>
+      </button>
+    </footer>
+  </div>
+
+  {% include "_help.html" %}
+
+  <!-- Settings page (full screen, own sections; #settings/<section>) -->
+  <div x-show="settingsOpen" x-cloak class="settings-page fixed inset-0 z-40 overflow-y-auto" role="dialog" aria-modal="true" aria-label="Settings"
+       @keydown.escape.window="settingsOpen && !trOpen && closeSettings()"
+       x-transition:enter="settings-enter" x-transition:enter-start="settings-from" x-transition:enter-end="settings-to"
+       x-transition:leave="settings-leave" x-transition:leave-start="settings-to" x-transition:leave-end="settings-from">
+    <div class="glow-bg"></div>
+    <div class="relative z-10 mx-auto max-w-[1120px] px-5 sm:px-8 pb-24">
+      <header class="app-top flex items-center justify-between pt-6 pb-8">
+        <button class="btn btn-ghost !px-2.5 -ml-2.5" @click="closeSettings()" aria-label="Back to portfolio">
+          <svg class="size-[18px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></svg>
+          <span>Portfolio</span>
+        </button>
+        <div class="text-[12px] text-fg-3 hidden sm:block">Keys are kept in {{ P.your_keystore }} and never shown again</div>
+      </header>
+
+      <div class="settings-grid">
+        <nav class="settings-nav" aria-label="Settings sections">
+          <div class="text-[26px] font-semibold tracking-tight mb-5 settings-title">Settings</div>
+          <template x-for="t in setTabs" :key="t.id">
+            <button type="button" class="settings-link" :aria-current="setTab === t.id ? 'page' : 'false'" @click="goSettings(t.id)">
+              <span class="settings-ico" x-html="t.icon"></span>
+              <span class="flex-1 text-left">
+                <span class="block text-[13.5px] font-semibold" x-text="t.label"></span>
+                <span class="block text-[11.5px] text-fg-3 settings-sub" x-text="t.sub"></span>
+              </span>
+            </button>
+          </template>
+        </nav>
+
+        <div class="settings-body">
+          <template x-if="!cfg"><div class="space-y-3"><div class="skeleton h-20"></div><div class="skeleton h-20"></div></div></template>
+
+          <template x-if="cfg">
+          <div>
+            <div x-show="setTab === 'ledger'" class="space-y-8 settings-pane">
+              <div><div class="settings-h">Ledger accounts</div><p class="settings-p">Public keys and addresses of your hardware wallet. Read-only: the app can see balances but never move coins.</p></div>
+            <!-- Ledger accounts -->
+            <section>
+              <div class="flex items-center justify-between mb-3">
+                <div class="eyebrow">Ledger accounts</div>
+                <button class="text-[12.5px] font-semibold text-btc hover:opacity-80 transition-opacity" x-show="!adding" @click="adding = true; $nextTick(() => $refs.newKey.focus())">+ Add account</button>
+              </div>
+              <div class="space-y-2.5">
+                <template x-for="a in cfg.ledger.accounts" :key="a.id || a.label">
+                  <div class="rounded-2xl border border-line bg-white/[0.02] p-4 enter-row">
+                    <div class="flex items-start gap-3">
+                      <span class="coin-mark shrink-0" :style="`--coin:${colorOf(a.asset)}`" x-text="a.asset"></span>
+                      <div class="min-w-0 flex-1">
+                        <template x-if="editing !== a.id">
+                          <button class="text-[14px] font-semibold text-left hover:text-btc transition-colors" :disabled="a.source !== 'keychain'" @click="editing = a.id; editLabel = a.label" x-text="a.label" :title="a.source === 'keychain' ? 'Rename' : ''"></button>
+                        </template>
+                        <template x-if="editing === a.id">
+                          <input class="input !pl-3 !h-8" x-init="$nextTick(() => { $el.focus(); $el.select() })" x-model="editLabel" maxlength="60" @keydown.enter="renameAccount(a)" @keydown.escape.stop="editing = null" @blur="renameAccount(a)">
+                        </template>
+                        <div class="flex flex-wrap items-center gap-1.5 mt-1.5">
+                          <span class="pill bg-white/5 text-fg-2" x-text="a.asset_name"></span>
+                          <span class="pill bg-white/5 text-fg-2" x-show="a.account_type !== 'Address'" x-text="a.account_type || 'Type detected on next sync'"></span>
+                          <span class="pill bg-white/5 text-fg-3" x-show="a.type_mode === 'auto' && a.account_type">auto-detected</span>
+                          <span class="pill bg-amber-400/10 text-amber-300" x-show="a.source === 'env'">from .env</span>
+                          <span class="pill bg-red-400/10 text-red-300" x-show="a.error" x-text="a.error"></span>
+                        </div>
+                        <div class="font-mono text-[11.5px] text-fg-3 mt-2 truncate" x-show="a.first_address" :title="(a.account_type === 'Address' ? 'Address: ' : 'First receive address: ') + a.first_address" x-text="a.first_address"></div>
+                      </div>
+                      <div class="text-right shrink-0">
+                        <div class="num text-[13px] font-semibold" x-show="a.amount != null" x-text="coinAmt(a.amount, a.asset)"></div>
+                        <div class="text-[11px] text-fg-3" x-show="a.amount != null" x-text="a.asset"></div>
+                      </div>
+                    </div>
+                    <div class="flex justify-end mt-3" x-show="a.source === 'keychain'">
+                      <button class="text-[12px] font-semibold transition-colors" :class="confirmRemove === a.id ? 'text-danger' : 'text-fg-3 hover:text-fg-2'"
+                              @click="confirmRemove === a.id ? removeAccount(a) : (confirmRemove = a.id, setTimeout(() => confirmRemove === a.id && (confirmRemove = null), 4000))"
+                              x-text="confirmRemove === a.id ? 'Click again to remove' : 'Remove'"></button>
+                    </div>
+                  </div>
+                </template>
+                <div class="rounded-2xl border border-dashed border-line-strong p-5 text-center text-[13px] text-fg-3" x-show="!cfg.ledger.accounts.length && !adding">No accounts yet. Add your first Ledger account.</div>
+              </div>
+
+              <!-- Add account form -->
+              <div class="expand mt-3" :data-open="adding">
+                <div>
+                  <form class="rounded-2xl border border-line bg-ink-2 p-4 space-y-3" @submit.prevent="addAccount()" autocomplete="off">
+                    <div>
+                      <span class="text-[12px] font-semibold text-fg-2">Coin</span>
+                      <div class="flex flex-wrap gap-1.5 mt-1.5">
+                        <button type="button" class="chip" :aria-pressed="newAsset === 'auto'" @click="newAsset = 'auto'; newType = 'auto'">Detect</button>
+                        <template x-for="c in cfg.assets" :key="c.code">
+                          <button type="button" class="chip" :style="`--coin:${c.color}`" :aria-pressed="newAsset === c.code" @click="newAsset = c.code; newType = 'auto'">
+                            <span class="size-2 rounded-full" :style="`background:${c.color}`"></span><span x-text="c.name"></span>
+                          </button>
+                        </template>
+                      </div>
+                    </div>
+                    <label class="block">
+                      <span class="text-[12px] font-semibold text-fg-2" x-text="newKind === 'address' ? 'Address' : newKind === 'xpub' ? 'Public key (xpub) or Ledger account id' : 'Public key, address or Ledger account id'"></span>
+                      <textarea x-ref="newKey" rows="3" spellcheck="false" autocapitalize="off" autocomplete="off" :placeholder="newPlaceholder"
+                                class="input !h-auto !py-2.5 !pl-3 mt-1.5 font-mono !text-[12px] resize-none"></textarea>
+                      <span class="block text-[11.5px] text-fg-3 mt-1.5" x-text="newHint"></span>
+                    </label>
+                    <div class="grid gap-3" :class="newKind === 'address' ? 'grid-cols-1' : 'grid-cols-2'">
+                      <label class="block"><span class="text-[12px] font-semibold text-fg-2">Name</span>
+                        <input class="input !pl-3 mt-1.5" x-model="newLabel" maxlength="60" placeholder="e.g. Cold storage"></label>
+                      <label class="block" x-show="newKind !== 'address'"><span class="text-[12px] font-semibold text-fg-2">Type</span>
+                        <select class="input !pl-3 mt-1.5" x-model="newType">
+                          <template x-for="c in newScriptChoices" :key="c.id"><option :value="c.id" x-text="c.label"></option></template>
+                        </select></label>
+                    </div>
+                    <div class="text-[12.5px] text-danger" x-show="formError" x-text="formError"></div>
+                    <div class="flex justify-end gap-2 pt-1">
+                      <button type="button" class="btn btn-ghost" @click="cancelAdd()">Cancel</button>
+                      <button type="submit" class="btn btn-primary" :disabled="busy"><span x-text="busy ? 'Adding…' : 'Add account'"></span></button>
+                    </div>
+                  </form>
+                </div>
+              </div>
+            </section>
+
+            </div>
+
+            <div x-show="setTab === 'coinbase'" class="space-y-8 settings-pane">
+              <div><div class="settings-h">Coinbase</div><p class="settings-p">Three separate keys, so each can only do its own job: read for the sync, trade for buys, transfer for addresses and sends to your Ledger.</p></div>
+            <!-- Coinbase -->
+            <section>
+              <div class="flex items-center justify-between mb-3">
+                <div class="eyebrow">Coinbase keys</div>
+                <span class="pill bg-white/5 text-fg-3">Three separate keys</span>
+              </div>
+              <template x-if="cfg.coinbase.configured && !cbEditing">
+                <div class="rounded-2xl border border-line bg-white/[0.02] p-4 flex items-center gap-3">
+                  <span class="badge badge-in"><svg class="size-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12 5 5 9-10"/></svg></span>
+                  <div class="flex-1 min-w-0">
+                    <div class="text-[14px] font-semibold" x-text="cfg.coinbase.issue ? 'Read-only key needs replacing' : 'Read-only key (sync)'">Read-only key (sync)</div>
+                    <div class="text-[12px] text-fg-3"><span x-text="'Name ending ' + cfg.coinbase.hint"></span><span x-show="cfg.coinbase.source === 'env'"> · from .env</span></div>
+                    <div class="text-[12px] text-danger mt-1 leading-relaxed" x-show="cfg.coinbase.issue" x-text="cfg.coinbase.issue"></div>
+                  </div>
+                  <template x-if="cfg.coinbase.source === 'keychain'">
+                    <div class="flex gap-1">
+                      <button class="btn btn-ghost !h-8" @click="cbEditing = true">Replace</button>
+                      <button class="btn btn-ghost !h-8" :class="confirmRemove === 'cb' && '!text-danger'" @click="confirmRemove === 'cb' ? removeCoinbase() : (confirmRemove = 'cb', setTimeout(() => confirmRemove === 'cb' && (confirmRemove = null), 4000))" x-text="confirmRemove === 'cb' ? 'Confirm' : 'Remove'"></button>
+                    </div>
+                  </template>
+                </div>
+              </template>
+              <template x-if="!cfg.coinbase.configured || cbEditing">
+                <form class="rounded-2xl border border-line bg-ink-2 p-4 space-y-3" @submit.prevent="saveCoinbase()" autocomplete="off">
+                  <p class="text-[12px] text-fg-3 leading-relaxed">On coinbase.com, go to your profile → <span class="text-fg-2">Settings → API</span> and create a key with <span class="text-fg-2">View</span> permission only (no Trade or Transfer) for the read-only sync. Under <span class="text-fg-2">Advanced Settings</span>, set the signature algorithm to <span class="text-fg-2">ECDSA</span>: the default Ed25519 key doesn't work with Advanced Trade.</p>
+                  <label class="block"><span class="text-[12px] font-semibold text-fg-2">API key name</span>
+                    <input x-ref="cbName" type="password" class="input !pl-3 mt-1.5 font-mono !text-[12px]" placeholder="organizations/…/apiKeys/…" autocomplete="off"></label>
+                  <label class="block"><span class="text-[12px] font-semibold text-fg-2">Private key</span>
+                    <textarea x-ref="cbKey" rows="4" spellcheck="false" autocomplete="off" class="input !h-auto !py-2.5 !pl-3 mt-1.5 font-mono !text-[12px] resize-none [-webkit-text-security:disc]" placeholder="-----BEGIN EC PRIVATE KEY-----"></textarea></label>
+                  <div class="text-[12.5px] text-danger" x-show="cbError" x-text="cbError"></div>
+                  <div class="flex justify-end gap-2">
+                    <button type="button" class="btn btn-ghost" x-show="cbEditing" @click="cbEditing = false; cbError = ''">Cancel</button>
+                    <button type="submit" class="btn btn-primary" :disabled="busy"><span x-text="busy ? 'Saving…' : 'Save key'"></span></button>
+                  </div>
+                </form>
+              </template>
+            </section>
+
+            <!-- Coinbase write keys (Trade, Transfer): each its own security domain -->
+            <section class="-mt-4 space-y-2.5">
+              <template x-for="role in ['trade', 'transfer', 'personal_view', 'personal_trade', 'personal_transfer']" :key="role">
+                <div>
+                  <template x-if="trKey(role).configured && !keyEdit[role]">
+                    <div class="rounded-2xl border border-line bg-white/[0.02] p-4 flex items-center gap-3">
+                      <span class="badge" :class="role === 'trade' ? 'badge-buy' : 'badge-out'">
+                        <svg class="size-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12 5 5 9-10"/></svg>
+                      </span>
+                      <div class="flex-1 min-w-0">
+                        <div class="text-[14px] font-semibold" x-text="keyTitle(role)"></div>
+                        <div class="text-[12px] text-fg-3"><span x-text="'Name ending ' + trKey(role).hint"></span><span x-show="trKey(role).permissions" x-text="' · ' + trKey(role).permissions"></span></div>
+                      </div>
+                      <div class="flex gap-1">
+                        <button class="btn btn-ghost !h-8" @click="keyEdit[role] = true">Replace</button>
+                        <button class="btn btn-ghost !h-8" :class="confirmRemove === 'wk' + role && '!text-danger'" @click="confirmRemove === 'wk' + role ? removeWriteKey(role) : (confirmRemove = 'wk' + role, setTimeout(() => confirmRemove === 'wk' + role && (confirmRemove = null), 4000))" x-text="confirmRemove === 'wk' + role ? 'Confirm' : 'Remove'"></button>
+                      </div>
+                    </div>
+                  </template>
+                  <template x-if="!trKey(role).configured && !keyEdit[role]">
+                    <button type="button" class="w-full rounded-2xl border border-dashed border-line-strong p-4 text-left hover:bg-white/[0.02] transition-colors" @click="keyEdit[role] = true">
+                      <div class="text-[13.5px] font-semibold" x-text="'+ Add a ' + keyTitle(role)"></div>
+                      <div class="text-[12px] text-fg-3 mt-0.5" x-text="keyBlurb(role)"></div>
+                    </button>
+                  </template>
+                  <div class="expand" :data-open="keyEdit[role]">
+                    <div>
+                      <form class="rounded-2xl border border-line bg-ink-2 p-4 space-y-3" @submit.prevent="saveWriteKey(role)" autocomplete="off">
+                        <div class="text-[13.5px] font-semibold" x-text="keyTitle(role)"></div>
+                        <p class="text-[12px] text-fg-3 leading-relaxed" x-show="role.startsWith('personal')">In Coinbase Advanced on the web, open <span class="text-fg-2">Portfolio → Spot</span> and switch the portfolio menu to <span class="text-fg-2">Personal</span>. Then create the key at <span class="text-fg-2">Settings → API</span> while Personal is selected, signature algorithm <span class="text-fg-2">ECDSA</span>, with <span class="text-fg-2" x-text="role === 'personal_view' ? 'View only' : role === 'personal_transfer' ? 'View and Transfer (Trade unchecked)' : 'View and Trade (Transfer unchecked)'"></span>. Coinbase ties every key to one portfolio, so this key can only see and spend Personal's money. The app checks that with Coinbase before saving.</p>
+                        <p class="text-[12px] text-fg-3 leading-relaxed" x-show="role === 'trade'">With the Primary portfolio selected on coinbase.com (profile → <span class="text-fg-2">Settings → API</span>), create a new key with <span class="text-fg-2">View</span> and <span class="text-fg-2">Trade</span> checked and <span class="text-fg-2">Transfer unchecked</span>, signature algorithm <span class="text-fg-2">ECDSA</span>. It can buy, but can never move coins off Coinbase. The app checks this with Coinbase before saving.</p>
+                        <p class="text-[12px] text-fg-3 leading-relaxed" x-show="role === 'transfer'">Create another key with <span class="text-fg-2">View</span> and <span class="text-fg-2">Transfer</span> checked and <span class="text-fg-2">Trade unchecked</span>, signature algorithm <span class="text-fg-2">ECDSA</span>. The app only ever sends to your own Ledger addresses. Tip: add your home IP in the key's IP allowlist.</p>
+                        <label class="block"><span class="text-[12px] font-semibold text-fg-2">API key name</span>
+                          <input :id="'wkName_' + role" type="password" class="input !pl-3 mt-1.5 font-mono !text-[12px]" placeholder="organizations/…/apiKeys/…" autocomplete="off"></label>
+                        <label class="block"><span class="text-[12px] font-semibold text-fg-2">Private key</span>
+                          <textarea :id="'wkKey_' + role" rows="4" spellcheck="false" autocomplete="off" class="input !h-auto !py-2.5 !pl-3 mt-1.5 font-mono !text-[12px] resize-none [-webkit-text-security:disc]" placeholder="-----BEGIN EC PRIVATE KEY-----"></textarea></label>
+                        <div class="text-[12.5px] text-danger" x-show="keyErr[role]" x-text="keyErr[role]"></div>
+                        <div class="flex justify-end gap-2">
+                          <button type="button" class="btn btn-ghost" @click="keyEdit[role] = false; keyErr[role] = ''">Cancel</button>
+                          <button type="submit" class="btn btn-primary" :disabled="busy"><span x-text="busy ? 'Checking with Coinbase…' : 'Check and save'"></span></button>
+                        </div>
+                      </form>
+                    </div>
+                  </div>
+                </div>
+              </template>
+            </section>
+
+            <!-- Trading limits and the stop switch -->
+            <section x-show="tr && (trCanTrade() || trCanTransfer())" x-cloak>
+              <div class="flex items-center justify-between mb-3">
+                <div class="eyebrow">Coinbase trading</div>
+                <span class="pill" :class="!tr?.limits.enabled ? 'bg-white/5 text-fg-3' : tr?.limits.paused ? 'bg-red-400/10 text-red-300' : 'bg-white/5 text-fg-3'" x-text="!tr?.limits.enabled ? 'Off' : tr?.limits.paused ? 'Stopped' : 'On'"></span>
+              </div>
+              <!-- Master switch: off on a new install; turning it on needs the warning ticked and a password or passkey -->
+              <div class="rounded-2xl border border-line bg-ink-2 p-4 space-y-3 mb-3" x-show="tr && !tr.limits.enabled">
+                <div class="text-[13.5px] font-semibold">Trading and sending are off</div>
+                <p class="legal-note warn"><span><strong>Use at your own risk.</strong> {{ LEGAL.TRADING_NOTICE }}</span></p>
+                <p class="text-[12px] text-fg-3 leading-relaxed">Set your limits below first. You can turn this off again at any time.</p>
+                <label class="terms-ack"><input type="checkbox" x-model="trAck"> <span>I understand that buys, recurring buys, sends and moves use real money and can't be undone, and that I use them at my own risk.</span></label>
+                <div class="flex justify-end"><button class="btn btn-primary" :disabled="!trAck || trBusy" @click="enableTrading()">Turn on trading and sending</button></div>
+              </div>
+              <div class="rounded-2xl border border-line bg-white/[0.02] p-4 space-y-4" x-show="limLoaded">
+                <div class="flex items-center gap-3" x-show="tr && tr.limits.enabled">
+                  <div class="flex-1">
+                    <div class="text-[13.5px] font-semibold">Allow buys and sends</div>
+                    <div class="text-[12px] text-fg-3">Turning this off cancels open orders and pauses recurring buys.</div>
+                  </div>
+                  <button type="button" role="switch" class="switch" :aria-checked="tr && !tr.limits.paused ? 'true' : 'false'" aria-label="Allow buys and sends" @click="toggleTrading()"></button>
+                </div>
+                <div class="grid grid-cols-2 gap-3 border-t border-line pt-4">
+                  <label class="block"><span class="text-[12px] font-semibold text-fg-2">Max per buy (USD)</span>
+                    <input class="input !pl-3 mt-1.5 num" inputmode="decimal" x-model="limForm.max_order_usd"></label>
+                  <label class="block"><span class="text-[12px] font-semibold text-fg-2">Max buys per day</span>
+                    <input class="input !pl-3 mt-1.5 num" inputmode="decimal" x-model="limForm.max_day_usd"></label>
+                  <label class="block"><span class="text-[12px] font-semibold text-fg-2">Max per send (USD)</span>
+                    <input class="input !pl-3 mt-1.5 num" inputmode="decimal" x-model="limForm.max_send_usd"></label>
+                  <label class="block"><span class="text-[12px] font-semibold text-fg-2">Max sends per 24 h</span>
+                    <input class="input !pl-3 mt-1.5 num" inputmode="decimal" x-model="limForm.max_send_day_usd"></label>
+                  <label class="block col-span-2"><span class="text-[12px] font-semibold text-fg-2">Wait for a maker fill (minutes)</span>
+                    <input class="input !pl-3 mt-1.5 num" inputmode="numeric" x-model="limForm.maker_window_min"></label>
+                </div>
+                <div class="text-[12.5px] text-danger" x-show="limErr" x-text="limErr"></div>
+                <div class="flex items-center justify-between">
+                  <span class="text-[11.5px] text-fg-3" x-text="tr ? 'Bought today: ' + usd(tr.spent_today) + ' · Sent in 24 h: ' + usd(tr.sent_today) : ''"></span>
+                  <button class="btn btn-primary !h-8" @click="saveLimits()">Save limits</button>
+                </div>
+                <div class="border-t border-line pt-3 flex justify-end" x-show="tr && tr.limits.enabled">
+                  <button type="button" class="text-[12px] text-fg-3 hover:text-danger transition-colors" @click="disableTrading()">Turn trading and sending off completely</button>
+                </div>
+              </div>
+            </section>
+
+            <!-- Exchange balance limits -->
+            <section x-show="cfg.coinbase.configured" x-cloak>
+              <div class="flex items-center justify-between mb-3">
+                <div class="eyebrow">Coinbase balance limits</div>
+                <span class="pill bg-white/5 text-fg-3">Warnings</span>
+              </div>
+              <div class="rounded-2xl border border-line bg-white/[0.02] p-4 space-y-3">
+                <p class="text-[12px] text-fg-3 leading-relaxed">Warns you on the dashboard when more than this is left on Coinbase. Leave a box empty to turn that warning off.</p>
+                <div class="grid grid-cols-2 gap-3">
+                  <label class="block"><span class="text-[12px] font-semibold text-fg-2">Cash (USD + USDC)</span>
+                    <input class="input !pl-3 mt-1.5 num" inputmode="decimal" placeholder="Off" x-model="exForm.cash_usd"></label>
+                  <label class="block"><span class="text-[12px] font-semibold text-fg-2">Crypto (USD value)</span>
+                    <input class="input !pl-3 mt-1.5 num" inputmode="decimal" placeholder="Off" x-model="exForm.crypto_usd"></label>
+                </div>
+                <div class="flex justify-end"><button class="btn btn-primary !h-8" @click="saveExLimits()">Save</button></div>
+              </div>
+            </section>
+
+            </div>
+
+            <div x-show="setTab === 'networth'" class="space-y-8 settings-pane">
+              <div><div class="settings-h">Net worth</div><p class="settings-p">Your properties, plus accounts from plugins you turn on in Settings → Plugins.</p></div>
+            <!-- Copilot Money (plugin: hidden until it's turned on in Settings → Plugins) -->
+            <section x-show="cp.plugin" x-cloak>
+              <div class="flex items-center justify-between mb-3">
+                <div class="eyebrow">Copilot Money</div>
+                <span class="pill bg-white/5 text-fg-3">Read-only</span>
+              </div>
+              <template x-if="!cp.connected">
+                <div class="rounded-2xl border border-line bg-ink-2 p-4 space-y-3">
+                  <p class="text-[12px] text-fg-3 leading-relaxed">Adds your bank, investment, credit card, loan and home balances to a Net worth view, read from the Copilot Money app on {{ P.this_machine }}. Nothing is sent anywhere, and nothing in Copilot is changed. Coinbase and crypto wallets are skipped because this app already tracks them directly.</p>
+                  <p class="text-[12px] text-fg-3 leading-relaxed" x-show="!cp.available">{{ P.copilot_missing }}</p>
+                  <div class="flex justify-end"><button class="btn btn-primary" @click="enableCopilot()" :disabled="busy || !cp.available">Use Copilot data</button></div>
+                </div>
+              </template>
+              <template x-if="cp.connected">
+                <div class="rounded-2xl border border-line bg-white/[0.02] p-4">
+                  <div class="flex items-center gap-3">
+                    <span class="badge badge-in"><svg class="size-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12 5 5 9-10"/></svg></span>
+                    <div class="flex-1 min-w-0">
+                      <div class="text-[14px] font-semibold">Reading the Copilot app</div>
+                      <div class="text-[12px] text-fg-3" x-text="cpSummary"></div>
+                    </div>
+                    <div class="flex gap-1">
+                      <button class="btn btn-ghost !h-8" :class="confirmRemove === 'cp' && '!text-danger'" @click="confirmRemove === 'cp' ? disconnectCopilot() : (confirmRemove = 'cp', setTimeout(() => confirmRemove === 'cp' && (confirmRemove = null), 4000))" x-text="confirmRemove === 'cp' ? 'Confirm' : 'Turn off'"></button>
+                    </div>
+                  </div>
+                  <div class="text-[12px] text-danger mt-2 leading-relaxed" x-show="cp.error" x-text="cp.error"></div>
+                  <div class="mt-3 border-t border-line pt-3" x-show="cp.accounts.length">
+                    <div class="text-[12px] text-fg-3 mb-1.5">Count in net worth</div>
+                    <template x-for="a in cp.accounts" :key="a.id">
+                      <div class="flex items-center gap-3 py-1.5">
+                        <span class="nw-dot" :style="`background:${a.color}`"></span>
+                        <div class="flex-1 min-w-0">
+                          <div class="text-[13px] truncate" x-text="a.name"></div>
+                          <div class="text-[11.5px] text-fg-3 truncate" x-text="[a.institution, a.category_label, a.excluded_reason].filter(Boolean).join(' · ')"></div>
+                        </div>
+                        <span class="num text-[12.5px] text-fg-2 shrink-0" x-text="usd(a.value)"></span>
+                        <button type="button" role="switch" class="switch" x-show="!a.linked_property" :aria-checked="a.included ? 'true' : 'false'" :aria-label="'Count ' + a.name + ' in net worth'" @click="toggleCopilot(a)"></button>
+                        <span class="pill bg-white/5 text-fg-3 shrink-0" x-show="a.linked_property" title="Counted through Properties, using the median of its estimates">In Properties</span>
+                      </div>
+                    </template>
+                  </div>
+                  <button type="button" class="text-[11.5px] text-fg-3 hover:text-fg-2 transition-colors mt-3" @click="toggleCpDetails()" x-text="cpDetails ? 'Hide details' : 'Details'"></button>
+                  <pre class="nw-pre" x-show="cpDetails" x-text="cpDetails"></pre>
+                </div>
+              </template>
+            </section>
+
+            <!-- Properties -->
+            <section>
+              <div class="flex items-center justify-between mb-3">
+                <div class="eyebrow">Properties</div>
+                <button class="text-[12.5px] font-semibold text-btc hover:opacity-80 transition-opacity" @click="propAdding = !propAdding" x-text="propAdding ? 'Cancel' : '+ Add property'"></button>
+              </div>
+              <form class="rounded-2xl border border-line bg-ink-2 p-4 space-y-3 mb-3" x-show="propAdding" x-cloak @submit.prevent="addProperty()" autocomplete="off">
+                <label class="block"><span class="text-[12px] font-semibold text-fg-2">Name</span>
+                  <input class="input !pl-3 mt-1.5" x-model="propNew.label" placeholder="Home, Rental, Cabin…" maxlength="80"></label>
+                <label class="block"><span class="text-[12px] font-semibold text-fg-2">Address</span>
+                  <input class="input !pl-3 mt-1.5" x-model="propNew.address" placeholder="Street, city, state ZIP" maxlength="200"></label>
+                <div class="text-[12.5px] text-danger" x-show="propError" x-text="propError"></div>
+                <div class="flex justify-end"><button type="submit" class="btn btn-primary" :disabled="busy">Add property</button></div>
+              </form>
+              <div class="rounded-2xl border border-dashed border-line p-4 text-[12.5px] text-fg-3 text-center" x-show="!propData.properties.length && !propAdding">No properties yet. Copilot's Zillow homes appear here after a sync, or add one yourself.</div>
+              <div class="space-y-3">
+                <template x-for="h in propData.properties" :key="h.id">
+                  <div class="rounded-2xl border border-line bg-white/[0.02] p-4">
+                    <button type="button" class="w-full flex items-center gap-3 text-left" @click="propOpen = propOpen === h.id ? null : h.id">
+                      <span class="nw-dot" style="background:#a78bfa"></span>
+                      <div class="flex-1 min-w-0">
+                        <div class="text-[14px] font-semibold truncate" x-text="h.label"></div>
+                        <div class="text-[11.5px] text-fg-3 truncate" x-text="h.address || 'No address yet'"></div>
+                      </div>
+                      <div class="text-right shrink-0">
+                        <div class="num text-[14px] font-semibold" x-text="usd(h.value, 0)"></div>
+                        <div class="text-[11px] text-fg-3" x-text="h.method"></div>
+                      </div>
+                      <svg class="nw-chev" :class="propOpen === h.id && 'open'" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m9 6 6 6-6 6"/></svg>
+                    </button>
+                    <div class="mt-3 border-t border-line pt-3 space-y-3" x-show="propOpen === h.id" x-transition.opacity.duration.200ms>
+                      <div>
+                        <div class="text-[12px] text-fg-3 mb-1">Estimates</div>
+                        <template x-for="e in h.estimates" :key="e.kind + (e.id || '')">
+                          <div class="flex items-center gap-2 py-1 text-[12.5px] transition-opacity" :style="!e.counted && 'opacity:.45'" :title="e.counted ? '' : 'Shown, but left out of the value'">
+                            <span class="text-fg-2" x-text="e.source + (e.via ? ' (via ' + e.via + ')' : '')"></span>
+                            <span class="text-fg-3 text-[11.5px]" x-show="e.note" x-text="e.note"></span>
+                            <span class="text-fg-3 text-[11.5px]" x-show="e.low && e.high" x-text="usdShort(e.low) + '–' + usdShort(e.high)"></span>
+                            <span class="text-fg-3 text-[11.5px]" x-show="e.as_of" x-text="relTime(e.as_of)"></span>
+                            <span class="num text-fg ml-auto" x-text="usd(e.value, 0)"></span>
+                            <button type="button" role="switch" class="switch" style="transform:scale(.8)" :aria-checked="e.counted ? 'true' : 'false'" :aria-label="'Count ' + e.source + ' in the value'" @click="setCounted(h, e)"></button>
+                            <button type="button" class="text-fg-3 hover:text-danger transition-colors px-1" x-show="e.kind === 'yours'" @click="deleteEstimate(h, e)" :aria-label="'Remove ' + e.source + ' estimate'">×</button>
+                            <span class="px-1" style="visibility:hidden" x-show="e.kind !== 'yours'" aria-hidden="true">×</span>
+                          </div>
+                        </template>
+                        <div class="text-[12px] text-fg-3" x-show="!h.estimates.length">No estimates yet.</div>
+                        <div class="text-[11.5px] text-fg-3 mt-1" x-show="h.spread" x-text="'Counted estimates differ by ' + usd(h.spread, 0) + '. Switch one off to leave it out of the value.'"></div>
+                        <form class="flex gap-2 mt-2" @submit.prevent="addEstimate(h)">
+                          <select class="input !pl-3 !w-[130px]" x-model="estNew.source">
+                            <option>Redfin</option><option>Realtor.com</option><option>Appraisal</option><option>Agent</option><option>Other</option>
+                          </select>
+                          <input class="input !pl-3 num" x-model="estNew.value" inputmode="decimal" placeholder="Value, e.g. 2,024,000">
+                          <button class="btn btn-ghost !h-[34px] shrink-0" type="submit">Add</button>
+                        </form>
+                      </div>
+                      <div class="flex items-center gap-2 text-[12px]">
+                        <span class="text-fg-3 flex-1" x-text="propData.rentcast.configured ? (h.rentcast_error ? 'RentCast: ' + h.rentcast_error : (h.rentcast_at ? 'RentCast checked ' + relTime(h.rentcast_at) + ', refreshes monthly' : 'RentCast checks after the address is saved')) : 'Add a RentCast key below for an independent estimate'"></span>
+                        <button class="btn btn-ghost !h-8" x-show="propData.rentcast.configured && h.address" @click="refreshRentcast(h)">Check now</button>
+                      </div>
+                      <div class="flex items-center gap-2 text-[12px] rounded-xl border border-btc/30 bg-btc/5 px-3 py-2" x-show="h.details_pending && propData.rentcast.configured">
+                        <span class="flex-1 text-fg-2">You changed the home details. RentCast hasn't seen them yet.</span>
+                        <button class="btn btn-primary !h-8" @click="refreshRentcast(h)" x-text="'Check with these details (1 call)'"></button>
+                      </div>
+                      <div class="text-[12px] leading-relaxed rounded-xl border border-line px-3 py-2" x-show="h.rentcast_subject" :class="rcMismatch(h) ? 'text-danger' : 'text-fg-3'">
+                        <span x-text="rcSubjectText(h)"></span>
+                        <span x-show="rcMismatch(h)"> That's well below the size you entered, which explains a low estimate.</span>
+                      </div>
+                      <div>
+                        <span class="block text-[12px] font-semibold text-fg-2">Home details <span class="font-normal text-fg-3">(optional, corrects RentCast's public records)</span></span>
+                        <div class="grid grid-cols-3 gap-2 mt-1.5">
+                          <input class="input !pl-3 num" inputmode="decimal" placeholder="Beds" :value="h.beds ?? ''" @change="editProperty(h, { beds: parseMoney($event.target.value) })" aria-label="Bedrooms">
+                          <input class="input !pl-3 num" inputmode="decimal" placeholder="Baths" :value="h.baths ?? ''" @change="editProperty(h, { baths: parseMoney($event.target.value) })" aria-label="Bathrooms">
+                          <input class="input !pl-3 num" inputmode="numeric" placeholder="Sq ft" :value="h.sqft ?? ''" @change="editProperty(h, { sqft: parseMoney($event.target.value) && Math.round(parseMoney($event.target.value)) })" aria-label="Square feet">
+                        </div>
+                      </div>
+                      <div>
+                        <span class="block text-[12px] font-semibold text-fg-2">Last sale <span class="font-normal text-fg-3">(carried forward with FHFA's house price index)</span></span>
+                        <div class="grid grid-cols-2 gap-2 mt-1.5">
+                          <input class="input !pl-3 num" inputmode="decimal" placeholder="Price paid" :value="h.purchase_price ?? ''" @change="editProperty(h, { purchase_price: parseMoney($event.target.value) })" aria-label="Purchase price">
+                          <input class="input !pl-3" type="date" :value="h.purchase_date || ''" @change="editProperty(h, { purchase_date: $event.target.value || null })" aria-label="Purchase date">
+                        </div>
+                        <select class="input !pl-3 mt-2" x-show="h.purchase_price && h.purchase_date" @focus="loadMetros()" @change="editProperty(h, { hpi_cbsa: $event.target.value || null })" aria-label="Metro area for the index">
+                          <option value="" :selected="!h.hpi_cbsa">Choose the metro area…</option>
+                          <template x-if="h.hpi_cbsa && !metros.length"><option :value="h.hpi_cbsa" selected x-text="h.hpi?.metro || h.hpi_cbsa"></option></template>
+                          <template x-for="m in metros" :key="m.id"><option :value="m.id" :selected="h.hpi_cbsa === m.id" x-text="m.name"></option></template>
+                        </select>
+                        <div class="text-[11.5px] mt-1.5" :class="h.hpi?.error ? 'text-danger' : 'text-fg-3'" x-show="h.hpi" x-text="h.hpi?.error || (h.hpi ? h.hpi.metro + ': home prices ' + ((h.hpi.factor - 1) * 100).toFixed(1) + '% from ' + h.hpi.from + ' to ' + h.hpi.to : '')"></div>
+                      </div>
+                      <label class="block"><span class="text-[12px] font-semibold text-fg-2">Address</span>
+                        <input class="input !pl-3 mt-1.5" :value="h.address || ''" @change="editProperty(h, { address: $event.target.value })" placeholder="Street, city, state ZIP"></label>
+                      <label class="block"><span class="text-[12px] font-semibold text-fg-2">Name</span>
+                        <input class="input !pl-3 mt-1.5" :value="h.label" @change="$event.target.value.trim() && editProperty(h, { label: $event.target.value })"></label>
+                      <label class="block" x-show="propData.copilot_candidates.length"><span class="text-[12px] font-semibold text-fg-2">Copilot account (Zillow estimate)</span>
+                        <select class="input !pl-3 mt-1.5" @change="editProperty(h, { copilot_account_id: $event.target.value || null })">
+                          <option value="" :selected="!h.copilot_account_id">None</option>
+                          <template x-for="c in propData.copilot_candidates" :key="c.id">
+                            <option :value="c.id" :selected="h.copilot_account_id === c.id" x-text="c.name + (c.institution ? ' · ' + c.institution : '')"></option>
+                          </template>
+                        </select></label>
+                      <label class="block"><span class="text-[12px] font-semibold text-fg-2">Your value <span class="font-normal text-fg-3">(optional, replaces the median)</span></span>
+                        <input class="input !pl-3 mt-1.5 num" :value="h.override_value ?? ''" inputmode="decimal" placeholder="Leave empty to use the median" @change="editProperty(h, { override_value: parseMoney($event.target.value) })"></label>
+                      <div class="flex justify-end">
+                        <button class="btn btn-ghost !h-8" :class="confirmRemove === 'p' + h.id && '!text-danger'" @click="confirmRemove === 'p' + h.id ? deleteProperty(h) : (confirmRemove = 'p' + h.id, setTimeout(() => confirmRemove === 'p' + h.id && (confirmRemove = null), 4000))" x-text="confirmRemove === 'p' + h.id ? 'Confirm' : 'Remove property'"></button>
+                      </div>
+                    </div>
+                  </div>
+                </template>
+              </div>
+              <div class="rounded-2xl border border-line bg-white/[0.02] p-4 mt-3">
+                <template x-if="propData.rentcast.configured">
+                  <div class="flex items-center gap-3">
+                    <div class="flex-1 min-w-0"><div class="text-[13.5px] font-semibold">RentCast key saved</div><div class="text-[12px] text-fg-3" x-text="'Ending ' + propData.rentcast.hint + ' · ' + (propData.rentcast.calls_this_month || 0) + ' of ' + propData.rentcast.limit + ' calls used this month · runs on its own, not with Sync'"></div></div>
+                    <button class="btn btn-ghost !h-8" :class="confirmRemove === 'rc' && '!text-danger'" @click="confirmRemove === 'rc' ? removeRentcast() : (confirmRemove = 'rc', setTimeout(() => confirmRemove === 'rc' && (confirmRemove = null), 4000))" x-text="confirmRemove === 'rc' ? 'Confirm' : 'Remove'"></button>
+                  </div>
+                </template>
+                <template x-if="!propData.rentcast.configured">
+                  <form class="space-y-2.5" @submit.prevent="saveRentcast()" autocomplete="off">
+                    <p class="text-[12px] text-fg-3 leading-relaxed">Optional: an independent automated estimate from RentCast. Create a free key at app.rentcast.io (API dashboard). The free plan covers 50 lookups a month; the app uses about one per property per month. The key is saved to {{ P.your_keystore }}.</p>
+                    <div class="flex gap-2">
+                      <input x-ref="rcKey" type="password" class="input !pl-3 font-mono !text-[12px]" placeholder="RentCast API key" autocomplete="off">
+                      <button type="submit" class="btn btn-primary !h-[34px] shrink-0" :disabled="busy">Save</button>
+                    </div>
+                    <div class="text-[12.5px] text-danger" x-show="rcError" x-text="rcError"></div>
+                  </form>
+                </template>
+              </div>
+            </section>
+
+            <!-- Manual accounts (e.g. a pension) -->
+            <section>
+              <div class="flex items-center justify-between mb-3">
+                <div class="eyebrow">Manual accounts</div>
+                <button class="btn btn-ghost !h-8" x-show="!manForm" @click="newManual()">+ Add account</button>
+              </div>
+              <div class="rounded-2xl border border-line bg-white/[0.02] p-4 space-y-3">
+                <p class="text-[12px] text-fg-3 leading-relaxed" x-show="!man.length && !manForm">For balances nothing can read automatically, like a pension. Enter the balance and its date; you'll get a reminder when it's due for an update.</p>
+                <template x-for="a in man" :key="a.id">
+                  <div class="flex items-center gap-3 py-1.5" x-show="!manForm || manForm.id !== a.id">
+                    <div class="min-w-0 flex-1">
+                      <div class="flex items-center gap-2 min-w-0">
+                        <span class="text-[13.5px] font-semibold truncate" x-text="a.name"></span>
+                        <span class="pill bg-white/[0.06] text-fg-3 shrink-0" x-text="manCatLabel(a.category)"></span>
+                        <span class="pill bg-amber-400/10 text-amber-300 shrink-0" x-show="a.stale">Needs updating</span>
+                      </div>
+                      <div class="text-[12px] text-fg-3 mt-0.5" x-text="manAge(a) + (a.counted ? '' : ' · not counted in net worth')"></div>
+                    </div>
+                    <span class="num text-[13.5px] font-semibold shrink-0" :class="a.value < 0 && 'text-danger'" x-text="usd(a.value)"></span>
+                    <button class="btn btn-ghost !h-8 shrink-0" @click="editManual(a)" x-text="a.stale ? 'Update' : 'Edit'"></button>
+                    <button type="button" role="switch" class="switch shrink-0" :aria-checked="a.counted ? 'true' : 'false'" :aria-label="'Count ' + a.name + ' in net worth'" @click="toggleManualCounted(a)"></button>
+                  </div>
+                </template>
+                <template x-if="manForm">
+                  <form class="rounded-xl border border-line bg-white/[0.03] p-3.5 space-y-3" @submit.prevent="saveManual()">
+                    <div class="text-[13px] font-semibold" x-text="manForm.id ? 'Update ' + manForm.name : 'New manual account'"></div>
+                    <div class="form-2">
+                      <label class="block"><span class="text-[12px] font-semibold text-fg-2">Name</span>
+                        <input class="input !pl-3 mt-1.5" x-model="manForm.name" placeholder="State pension" maxlength="80"></label>
+                      <label class="block"><span class="text-[12px] font-semibold text-fg-2">Type</span>
+                        <select class="input !pl-3 mt-1.5" x-model="manForm.category">
+                          <template x-for="c in manCats" :key="c[0]"><option :value="c[0]" x-text="c[1]" :selected="manForm.category === c[0]"></option></template>
+                        </select></label>
+                      <label class="block"><span class="text-[12px] font-semibold text-fg-2">Balance (USD)</span>
+                        <input class="input !pl-3 mt-1.5 num" inputmode="decimal" x-model="manForm.balance" placeholder="0.00"></label>
+                      <label class="block"><span class="text-[12px] font-semibold text-fg-2">Balance as of</span>
+                        <input type="date" class="input !pl-3 mt-1.5" x-model="manForm.as_of"></label>
+                      <label class="block"><span class="text-[12px] font-semibold text-fg-2">Remind me to update it</span>
+                        <select class="input !pl-3 mt-1.5" x-model.number="manForm.remind_days">
+                          <template x-for="o in remindOpts" :key="o[0]"><option :value="o[0]" x-text="o[1]" :selected="+manForm.remind_days === o[0]"></option></template>
+                        </select></label>
+                      <label class="block"><span class="text-[12px] font-semibold text-fg-2">Notes</span>
+                        <input class="input !pl-3 mt-1.5" x-model="manForm.notes" placeholder="e.g. balance from your pension statement" maxlength="500"></label>
+                    </div>
+                    <label class="flex items-center gap-2.5 text-[12.5px] cursor-pointer"><input type="checkbox" x-model="manForm.counted"> Count it in the net worth total</label>
+                    <template x-if="manForm.id && manForm.history && manForm.history.length > 1">
+                      <div class="text-[12px] text-fg-3">History: <span x-text="manForm.history.slice(0, 6).map((h) => usd(h.balance, 0) + ' (' + dOnly(h.as_of) + ')').join(' · ')"></span></div>
+                    </template>
+                    <div class="text-[12.5px] text-danger" x-show="manErr" x-text="manErr"></div>
+                    <div class="flex gap-2 justify-end">
+                      <button type="button" class="btn btn-ghost !h-[32px] !text-danger mr-auto" x-show="manForm.id" @click="deleteManual(manForm)">Remove</button>
+                      <button type="button" class="btn btn-ghost !h-[32px]" @click="manForm = null">Cancel</button>
+                      <button type="submit" class="btn btn-primary !h-[32px]" :disabled="manBusy">Save</button>
+                    </div>
+                  </form>
+                </template>
+              </div>
+            </section>
+
+            </div>
+
+            <div x-show="setTab === 'ownership'" class="space-y-8 settings-pane">
+              <div><div class="settings-h">Ownership</div><p class="settings-p">Mark which accounts are yours. Accounts you hold through a business count at your share of that business. The <b>Mine</b> view in the header uses this; <b>All</b> always shows the full balances.</p></div>
+              <section>
+                <div class="flex items-center justify-between mb-3">
+                  <div class="eyebrow">Businesses</div>
+                  <button class="btn btn-ghost !h-8" x-show="!bizForm" @click="newBusiness()">+ Add business</button>
+                </div>
+                <div class="rounded-2xl border border-line bg-white/[0.02] p-4 space-y-3">
+                  <p class="text-[12px] text-fg-3 leading-relaxed" x-show="!own.businesses.length && !bizForm">Add a business you co-own, e.g. Acme LLC at 50%. Then assign its accounts below. Change the % here once and every account of that business follows.</p>
+                  <template x-for="b in own.businesses" :key="b.id">
+                    <div class="flex items-center gap-3 py-1.5" x-show="!bizForm || bizForm.id !== b.id">
+                      <div class="min-w-0 flex-1">
+                        <div class="text-[13.5px] font-semibold truncate" x-text="b.name"></div>
+                        <div class="text-[12px] text-fg-3" x-text="bizCount(b) + (bizCount(b) === 1 ? ' account' : ' accounts')"></div>
+                      </div>
+                      <span class="num text-[13.5px] font-semibold shrink-0" x-text="'You own ' + pctTxt(b.pct)"></span>
+                      <button class="btn btn-ghost !h-8 shrink-0" @click="editBusiness(b)">Edit</button>
+                      <button class="btn btn-ghost !h-8 shrink-0" x-show="bizConfirm !== b.id" @click="bizConfirm = b.id">Remove</button>
+                      <button class="btn btn-ghost !h-8 shrink-0 !text-danger" x-show="bizConfirm === b.id" x-cloak @click="deleteBusiness(b)">Confirm remove</button>
+                    </div>
+                  </template>
+                  <template x-if="bizForm">
+                    <form class="rounded-xl border border-line bg-white/[0.03] p-3.5 space-y-3" @submit.prevent="saveBusiness()">
+                      <div class="text-[13px] font-semibold" x-text="bizForm.id ? 'Edit ' + bizForm.name : 'New business'"></div>
+                      <div class="form-2">
+                        <label class="block"><span class="text-[12px] font-semibold text-fg-2">Name</span>
+                          <input class="input !pl-3 mt-1.5" x-model="bizForm.name" placeholder="Acme LLC" maxlength="60"></label>
+                        <label class="block"><span class="text-[12px] font-semibold text-fg-2">Your ownership (%)</span>
+                          <input class="input !pl-3 mt-1.5" x-model="bizForm.pct" inputmode="decimal" placeholder="50"></label>
+                      </div>
+                      <div class="text-[12px] text-danger" x-show="bizErr" x-text="bizErr"></div>
+                      <div class="flex gap-2 justify-end">
+                        <button type="button" class="btn btn-ghost !h-8" @click="bizForm = null">Cancel</button>
+                        <button class="btn btn-primary !h-8" :disabled="bizBusy" x-text="bizForm.id ? 'Save' : 'Add business'"></button>
+                      </div>
+                    </form>
+                  </template>
+                </div>
+              </section>
+              <section>
+                <div class="flex items-center justify-between mb-3">
+                  <div class="eyebrow">Accounts</div>
+                  <div class="text-[12px] text-fg-3 num" x-show="own.accounts.length">Yours <span class="text-fg-2" x-text="usd(ownTotals().mine, 0)"></span> of <span x-text="usd(ownTotals().all, 0)"></span></div>
+                </div>
+                <div class="rounded-2xl border border-line bg-white/[0.02] p-4 space-y-4">
+                  <p class="text-[12px] text-fg-3" x-show="ownLoaded && !own.accounts.length">Accounts appear here once they've synced.</p>
+                  <template x-for="g in ownGroups()" :key="g.name">
+                    <div>
+                      <div class="own-group" x-text="g.name"></div>
+                      <template x-for="a in g.items" :key="a.key">
+                        <div class="own-row" :class="!a.include && 'is-off'">
+                          <span class="nw-dot shrink-0" :style="`background:${a.color || 'var(--color-fg-3)'}`"></span>
+                          <div class="min-w-0 flex-1">
+                            <div class="text-[13px] font-semibold truncate" x-text="a.name"></div>
+                            <div class="text-[11.5px] text-fg-3 truncate num" x-text="a.detail"></div>
+                          </div>
+                          <div class="text-right shrink-0">
+                            <div class="num text-[13px]" x-text="usd(a.usd == null ? null : a.usd * a.share_pct / 100, 0)"></div>
+                            <div class="num text-[11px] text-fg-3" x-show="a.share_pct !== 100" x-text="'of ' + usd(a.usd, 0)"></div>
+                          </div>
+                          <select class="input !pl-3 own-select" :aria-label="'Who owns ' + a.name"
+                                  :value="ownChoice(a)" @change="assignAccount(a, $event.target.value)">
+                            <option value="me" :selected="ownChoice(a) === 'me'">Mine (100%)</option>
+                            <template x-for="b in own.businesses" :key="b.id">
+                              <option :value="b.id" :selected="a.business === b.id" x-text="b.name + ' (' + pctTxt(b.pct) + ')'"></option>
+                            </template>
+                            <option value="none" :selected="ownChoice(a) === 'none'">Not mine (0%)</option>
+                          </select>
+                        </div>
+                      </template>
+                    </div>
+                  </template>
+                </div>
+                <p class="text-[12px] text-fg-3 mt-3 leading-relaxed">Transactions, Taxes and the holdings chart always show the real balances. Copilot accounts already left out of net worth (e.g. duplicates of Coinbase) aren't listed.</p>
+              </section>
+            </div>
+            <div x-show="setTab === 'metals'" class="space-y-8 settings-pane">
+              <div><div class="settings-h">Precious metals</div><p class="settings-p">Coins and bars you keep yourself, valued at today's spot price for the pure metal they contain.</p></div>
+              <template x-if="met">
+              <div class="space-y-8">
+              <section>
+                <div class="eyebrow mb-3">Value</div>
+                <div class="rounded-2xl border border-line bg-white/[0.02] p-4">
+                  <div class="flex flex-wrap items-end gap-x-8 gap-y-3">
+                    <div><div class="text-[12px] text-fg-3">Total value</div><div class="text-[24px] font-semibold tracking-tight num" x-text="usd(met.total_usd)"></div></div>
+                    <div x-show="met.gain_usd != null"><div class="text-[12px] text-fg-3">Gain vs. what you paid</div><div class="text-[15px] font-semibold num" :class="met.gain_usd < 0 ? 'text-danger' : 'text-in'" x-text="(met.gain_usd >= 0 ? '+' : '') + usd(met.gain_usd)"></div></div>
+                    <template x-for="b in met.by_metal" :key="b.metal">
+                      <div><div class="text-[12px] text-fg-3 flex items-center gap-1.5"><span class="nw-dot" :style="`background:${b.color}`"></span><span x-text="b.label"></span></div><div class="text-[13.5px] num money" x-text="oz(b.fine_oz) + ' · ' + usd(b.value_usd, 0)"></div></div>
+                    </template>
+                  </div>
+                  <div class="mt-4 pt-3 border-t border-line flex flex-wrap items-center gap-x-5 gap-y-2 text-[12px] text-fg-3">
+                    <template x-for="k in ['gold', 'silver']" :key="k">
+                      <span x-show="met.spot[k]"><span class="capitalize" x-text="k"></span> <span class="num text-fg-2" x-text="met.spot[k] ? usd(met.spot[k].price) + '/oz' : ''"></span> <span x-text="met.spot[k] && met.spot[k].as_of ? '· ' + relTime(met.spot[k].as_of) : ''"></span></span>
+                    </template>
+                    <span x-show="!met.spot.gold" class="text-amber-300">No gold price yet</span>
+                    <button class="text-fg-2 hover:text-fg font-semibold ml-auto" :disabled="metBusy" @click="refreshMetals()" x-text="metBusy ? 'Updating…' : 'Update prices'"></button>
+                  </div>
+                  <div class="mt-2 text-[12px] text-amber-300" x-show="met.unpriced.length" x-text="'No price for ' + met.unpriced.join(', ') + ' yet: enter one below.'"></div>
+                </div>
+              </section>
+
+              <section>
+                <div class="flex items-center justify-between mb-3">
+                  <div class="eyebrow">Inventory</div>
+                  <button class="btn btn-ghost !h-8" x-show="!metForm" @click="newMetal()">+ Add item</button>
+                </div>
+                <div class="rounded-2xl border border-line bg-white/[0.02] p-4 space-y-1">
+                  <p class="text-[12px] text-fg-3 leading-relaxed" x-show="!met.items.length && !metForm">Add each kind of coin or bar once, with how many you have. Pick a common product and the weight and purity fill in.</p>
+                  <template x-for="i in met.items" :key="i.id">
+                    <div class="metal-row" x-show="!metForm || metForm.id !== i.id">
+                      <span class="nw-dot mt-1.5" :style="`background:${(met.by_metal.find((b) => b.metal === i.metal) || {}).color}`"></span>
+                      <div class="min-w-0 flex-1">
+                        <div class="text-[13.5px] font-semibold"><span class="num money" x-text="(+i.quantity).toLocaleString() + ' ×'"></span> <span x-text="i.product"></span></div>
+                        <div class="text-[12px] text-fg-3 mt-0.5"><span class="money" x-text="oz(i.fine_oz) + ' pure'"></span><span x-text="(i.location ? ' · ' + i.location : '') + (i.held ? ' · ' + heldText(i.held) : '') + (i.premium_pct ? ' · +' + i.premium_pct + '% premium' : '')"></span></div>
+                      </div>
+                      <div class="text-right shrink-0">
+                        <div class="num text-[13.5px] font-semibold" x-text="i.value_usd == null ? '—' : usd(i.value_usd)"></div>
+                        <div class="num text-[11.5px]" x-show="i.gain_usd != null" :class="i.gain_usd < 0 ? 'text-danger' : 'text-in'" x-text="(i.gain_usd >= 0 ? '+' : '') + usd(i.gain_usd, 0)"></div>
+                      </div>
+                      <button class="btn btn-ghost !h-8 shrink-0" @click="editMetal(i)">Edit</button>
+                    </div>
+                  </template>
+                  <template x-if="metForm">
+                    <form class="rounded-xl border border-line bg-white/[0.03] p-3.5 space-y-3" @submit.prevent="saveMetal()">
+                      <div class="text-[13px] font-semibold" x-text="metForm.id ? 'Edit ' + metForm.product : 'New item'"></div>
+                      <label class="block" x-show="!metForm.id"><span class="text-[12px] font-semibold text-fg-2">Common product</span>
+                        <select class="input !pl-3 mt-1.5" x-model="metForm.preset" @change="pickPreset(metForm.preset)">
+                          <option value="">Choose, or fill in below…</option>
+                          <template x-for="p in met.presets" :key="p.id"><option :value="p.id" x-text="p.label"></option></template>
+                        </select></label>
+                      <div class="form-3">
+                        <label class="block"><span class="text-[12px] font-semibold text-fg-2">Metal</span>
+                          <select class="input !pl-3 mt-1.5" x-model="metForm.metal">
+                            <template x-for="m in ['gold','silver','platinum','palladium']" :key="m"><option :value="m" x-text="m[0].toUpperCase() + m.slice(1)" :selected="metForm.metal === m"></option></template>
+                          </select></label>
+                        <label class="block"><span class="text-[12px] font-semibold text-fg-2">Type</span>
+                          <select class="input !pl-3 mt-1.5" x-model="metForm.form">
+                            <template x-for="m in [['coin','Coin'],['bar','Bar'],['round','Round'],['other','Other']]" :key="m[0]"><option :value="m[0]" x-text="m[1]" :selected="metForm.form === m[0]"></option></template>
+                          </select></label>
+                        <label class="block"><span class="text-[12px] font-semibold text-fg-2">How many</span>
+                          <input class="input !pl-3 mt-1.5 num" inputmode="decimal" x-model="metForm.quantity"></label>
+                      </div>
+                      <label class="block"><span class="text-[12px] font-semibold text-fg-2">Name</span>
+                        <input class="input !pl-3 mt-1.5" x-model="metForm.product" placeholder="e.g. American Gold Eagle 1 oz" maxlength="120"></label>
+                      <div class="form-3">
+                        <label class="block"><span class="text-[12px] font-semibold text-fg-2">Weight of one</span>
+                          <div class="flex gap-1.5 mt-1.5"><input class="input !pl-3 num" inputmode="decimal" x-model="metForm.weight">
+                          <select class="input !pl-2 !w-[78px] shrink-0" x-model="metForm.weight_unit"><option value="ozt" :selected="metForm.weight_unit === 'ozt'">oz t</option><option value="g" :selected="metForm.weight_unit === 'g'">g</option><option value="kg" :selected="metForm.weight_unit === 'kg'">kg</option></select></div></label>
+                        <label class="block"><span class="text-[12px] font-semibold text-fg-2">Purity</span>
+                          <input class="input !pl-3 mt-1.5 num" inputmode="decimal" x-model="metForm.purity" placeholder="0.9999"></label>
+                        <div class="block"><span class="text-[12px] font-semibold text-fg-2">Pure metal</span>
+                          <div class="text-[13.5px] num mt-3" x-text="metFineOz() ? oz(metFineOz()) : '—'"></div></div>
+                      </div>
+                      <div class="form-3">
+                        <label class="block"><span class="text-[12px] font-semibold text-fg-2">Bought on</span>
+                          <input type="date" class="input !pl-3 mt-1.5" x-model="metForm.purchase_date"></label>
+                        <label class="block"><span class="text-[12px] font-semibold text-fg-2">Paid in total (USD)</span>
+                          <input class="input !pl-3 mt-1.5 num" inputmode="decimal" x-model="metForm.cost_usd" placeholder="optional"></label>
+                        <label class="block"><span class="text-[12px] font-semibold text-fg-2">Premium over melt (%)</span>
+                          <input class="input !pl-3 mt-1.5 num" inputmode="decimal" x-model="metForm.premium_pct" placeholder="0"></label>
+                      </div>
+                      <div class="form-2">
+                        <label class="block"><span class="text-[12px] font-semibold text-fg-2">Kept in</span>
+                          <input class="input !pl-3 mt-1.5" x-model="metForm.location" placeholder="e.g. Home safe" maxlength="80"></label>
+                        <label class="block"><span class="text-[12px] font-semibold text-fg-2">Notes</span>
+                          <input class="input !pl-3 mt-1.5" x-model="metForm.notes" placeholder="e.g. year, mint, in original tube" maxlength="500"></label>
+                      </div>
+                      <div class="text-[12.5px] text-danger" x-show="metErr" x-text="metErr"></div>
+                      <div class="flex gap-2 justify-end">
+                        <button type="button" class="btn btn-ghost !h-[32px] !text-danger mr-auto" x-show="metForm.id" @click="deleteMetal(metForm)">Remove</button>
+                        <button type="button" class="btn btn-ghost !h-[32px]" @click="metForm = null">Cancel</button>
+                        <button type="submit" class="btn btn-primary !h-[32px]" :disabled="metBusy">Save</button>
+                      </div>
+                    </form>
+                  </template>
+                </div>
+              </section>
+
+              <section>
+                <div class="eyebrow mb-3">Count and print</div>
+                <div class="rounded-2xl border border-line bg-white/[0.02] p-4 flex flex-wrap items-center gap-3">
+                  <div class="flex-1 min-w-[220px]">
+                    <div class="text-[13.5px] font-semibold">Physical count</div>
+                    <div class="text-[12px] text-fg-3" x-text="met.last_counted ? 'Last counted ' + dOnly(met.last_counted) : 'Not counted yet. Print the list, check each item at the safe, then mark it counted.'"></div>
+                  </div>
+                  <a class="btn btn-ghost !h-[34px]" href="/metals/print" target="_blank" rel="noopener">Print inventory</a>
+                  <button class="btn btn-primary !h-[34px]" @click="markCounted()">Mark counted today</button>
+                </div>
+              </section>
+
+              <section>
+                <div class="eyebrow mb-3">Platinum and palladium prices</div>
+                <div class="rounded-2xl border border-line bg-white/[0.02] p-4 space-y-3">
+                  <p class="text-[12px] text-fg-3">The free price feed covers gold and silver. For platinum or palladium, enter a price per troy ounce and update it now and then.</p>
+                  <div class="flex flex-wrap items-end gap-3">
+                    <label class="block"><span class="block text-[12px] font-semibold text-fg-2">Platinum ($/oz)</span><input class="input !pl-3 mt-1.5 num !w-[150px]" inputmode="decimal" x-model="metPrices.platinum"></label>
+                    <label class="block"><span class="block text-[12px] font-semibold text-fg-2">Palladium ($/oz)</span><input class="input !pl-3 mt-1.5 num !w-[150px]" inputmode="decimal" x-model="metPrices.palladium"></label>
+                    <button class="btn btn-ghost !h-[38px]" @click="saveMetalPrices()">Save prices</button>
+                  </div>
+                </div>
+              </section>
+
+              <p class="text-[11.5px] text-fg-3 leading-relaxed">Taxes: in the US, gains on metals held over a year are taxed as collectibles, at up to 28%, not the usual long-term rates. Each item shows how long you've held it. Prices are reference spot prices from xaus.com (gold falls back to PAX Gold on Coinbase); dealers pay somewhat less than spot when you sell.</p>
+              </div>
+              </template>
+            </div>
+
+            <div x-show="setTab === 'sync'" class="space-y-8 settings-pane">
+              <div><div class="settings-h">Sync and data</div><p class="settings-p">How often balances refresh, and where blockchain data comes from.</p></div>
+            <!-- Sync -->
+            <section>
+              <div class="eyebrow mb-3">Sync</div>
+              <div class="rounded-2xl border border-line bg-white/[0.02] p-4 space-y-4">
+                <label class="flex items-center justify-between gap-4">
+                  <span><span class="block text-[13.5px] font-semibold">Automatic sync</span><span class="block text-[12px] text-fg-3">Runs in the background while the app is open</span></span>
+                  <select class="input !pl-3 !w-[130px]" x-model.number="syncPrefs.interval_minutes" @change="saveSync()">
+                    <option :value="0">Off</option><option :value="15">Every 15 min</option><option :value="30">Every 30 min</option>
+                    <option :value="60">Hourly</option><option :value="360">Every 6 h</option><option :value="1440">Daily</option>
+                  </select>
+                </label>
+                <div>
+                  <span class="block text-[13.5px] font-semibold">Blockchain data source</span>
+                  <span class="block text-[12px] text-fg-3 mb-2.5">The service sees which addresses are looked up. Your own node is the private option.</span>
+                  <div class="seg w-full">
+                    <template x-for="o in [['mempool','mempool.space'],['blockstream','Blockstream'],['custom','My node']]" :key="o[0]">
+                      <button type="button" class="flex-1 rounded-[9px]" :class="syncPrefs.indexer === o[0] && '!text-fg bg-ink-3 shadow'" :aria-pressed="syncPrefs.indexer === o[0]" @click="syncPrefs.indexer = o[0]; o[0] !== 'custom' && saveSync()" x-text="o[1]"></button>
+                    </template>
+                  </div>
+                  <div class="flex gap-2 mt-2.5" x-show="syncPrefs.indexer === 'custom'" x-cloak>
+                    <input class="input !pl-3 font-mono !text-[12px]" x-model="syncPrefs.indexer_url" placeholder="http://192.168.1.10:3002/api">
+                    <button class="btn btn-primary !h-[34px]" @click="saveSync()">Save</button>
+                  </div>
+                  <div class="text-[12.5px] text-danger mt-2" x-show="syncError" x-text="syncError"></div>
+                </div>
+              </div>
+            </section>
+
+            <!-- Server -->
+            <section>
+              <div class="eyebrow mb-3">Server</div>
+              <div class="rounded-2xl border border-line bg-white/[0.02] p-4 space-y-3">
+                <div class="flex items-center justify-between gap-4">
+                  <span><span class="block text-[13.5px] font-semibold">Local server</span><span class="block text-[12px] text-fg-3">Keeps running after you close the tab, so recurring buys and syncs happen on time. {{ P.launcher_cap }} starts it again.</span></span>
+                  <button class="btn btn-ghost !h-[34px] !text-danger shrink-0" x-show="stopAsk === null" @click="askStopServer()">Stop server</button>
+                </div>
+                <div class="rounded-xl border border-line bg-white/[0.03] p-3.5 space-y-2.5" x-show="stopAsk !== null" x-cloak>
+                  <template x-if="stopAsk && stopAsk.length">
+                    <div class="space-y-1.5">
+                      <div class="text-[13px] font-semibold text-amber-300">Before you stop it</div>
+                      <template x-for="w in stopAsk" :key="w.kind + (w.at || '')">
+                        <p class="text-[12.5px] text-fg-2 leading-relaxed"><span x-text="w.text"></span><span x-show="w.at" x-text="' Due ' + fmtDate(w.at) + '.'"></span></p>
+                      </template>
+                    </div>
+                  </template>
+                  <p class="text-[12.5px] text-fg-2" x-show="stopAsk && !stopAsk.length">Stop the server now? This page will stop updating until you open it from {{ P.launcher }} again.</p>
+                  <p class="text-[12px] text-fg-3" x-show="srvLaunchd">It's running as a login item, so it will also start again the next time you log in.</p>
+                  <div class="flex gap-2 justify-end">
+                    <button class="btn btn-ghost !h-[32px]" @click="stopAsk = null">Keep running</button>
+                    <button class="btn btn-primary !h-[32px] stop-btn" :disabled="stopBusy" @click="stopServer()" x-text="stopAsk && stopAsk.length ? 'Stop anyway' : 'Stop server'"></button>
+                  </div>
+                </div>
+                <div class="text-[12.5px] text-danger" x-show="stopErr" x-text="stopErr"></div>
+              </div>
+            </section>
+
+            <!-- Danger zone: backup + reset (app/api/data.py) -->
+            <section>
+              <div class="eyebrow mb-3 !text-danger">Danger zone</div>
+              <div class="rounded-2xl danger-zone p-4 space-y-3">
+                <div class="flex items-center justify-between gap-4">
+                  <span><span class="block text-[13.5px] font-semibold">Back up the database</span><span class="block text-[12px] text-fg-3">Downloads a copy of everything this app has stored: history, manual accounts, properties, metals, tax imports.</span></span>
+                  <a class="btn btn-ghost !h-[34px] shrink-0" href="/api/data/backup" download>Download backup</a>
+                </div>
+                <div class="border-t border-line"></div>
+                <div class="flex items-center justify-between gap-4">
+                  <span><span class="block text-[13.5px] font-semibold">Reset database</span><span class="block text-[12px] text-fg-3">Erases all data and starts from a clean slate, for example before handing the app to someone else.</span></span>
+                  <button class="btn btn-ghost !h-[34px] !text-danger shrink-0" x-show="!resetOpen" @click="openReset()">Reset database…</button>
+                </div>
+                <div class="rounded-xl danger-zone-inner p-3.5 space-y-3" x-show="resetOpen" x-cloak>
+                  <div class="text-[13px] font-semibold text-danger">This erases everything in the app</div>
+                  <ul class="text-[12.5px] text-fg-2 leading-relaxed list-disc pl-5 space-y-0.5">
+                    <li>Transactions, balances and Coinbase history (these come back on the next sync if the keys stay).</li>
+                    <li>Things only you entered: manual accounts, properties, metals, cost basis and tax imports. These do not come back.</li>
+                    <li>Preferences and the app's logs.</li>
+                  </ul>
+                  <p class="text-[12.5px] text-fg-2">A backup is saved to <span class="font-mono text-[12px]">data/backups/</span> first. For a copy outside this folder, <a class="underline" href="/api/data/backup" download>download a backup</a> now.</p>
+                  <label class="flex items-start gap-2.5 text-[12.5px] text-fg-2 cursor-pointer">
+                    <input type="checkbox" class="mt-0.5" x-model="resetKeys">
+                    <span>Also remove saved keys from the {{ P.keystore_short }}: Ledger accounts, Coinbase keys (read, trade, send) and the RentCast key, plus this app's password, passkeys and recovery code (it then asks for a new password). <span class="text-fg-3">Keys aren't in the backup; you'd have to paste them in again.</span></span>
+                  </label>
+                  <label class="block text-[12.5px] text-fg-2">Type <span class="font-mono font-semibold">RESET</span> to confirm
+                    <input class="input !pl-3 mt-1.5 font-mono" x-model="resetWord" autocomplete="off" spellcheck="false" placeholder="RESET" @keydown.enter="resetWord === 'RESET' && doReset()"></label>
+                  <div class="text-[12.5px] text-danger" x-show="resetErr" x-text="resetErr"></div>
+                  <div class="flex gap-2 justify-end">
+                    <button class="btn btn-ghost !h-[32px]" @click="resetOpen = false">Cancel</button>
+                    <button class="btn btn-primary !h-[32px] reset-btn" :disabled="resetWord !== 'RESET' || resetBusy" @click="doReset()" x-text="resetBusy ? 'Resetting…' : (resetKeys ? 'Erase data and keys' : 'Erase all data')"></button>
+                  </div>
+                </div>
+                <p class="text-[12px] text-fg-3" x-show="resetDone" x-text="resetDone"></p>
+              </div>
+            </section>
+
+              <p class="text-[11.5px] text-fg-3 leading-relaxed">Keys are saved to {{ P.keystore }} and can be replaced or removed here, but this page can never display them again. Everything stays on {{ P.this_machine }}.</p>
+            </div>
+
+            <div x-show="setTab === 'security'" class="space-y-8 settings-pane">
+              <div><div class="settings-h">Security</div><p class="settings-p">The app opens only after you unlock it with your password or a passkey. Buys, sends and key changes ask again if you last confirmed more than <span x-text="sec ? sec.step_up_minutes : 5"></span> minutes ago.</p></div>
+              <template x-if="!sec"><div class="skeleton h-20"></div></template>
+              <template x-if="sec">
+              <div class="space-y-8">
+              <section>
+                <div class="eyebrow mb-3">Auto-lock</div>
+                <div class="rounded-2xl border border-line bg-white/[0.02] divide-line">
+                  <div class="p-4 flex items-center gap-3">
+                    <div class="flex-1">
+                      <div class="text-[13.5px] font-semibold">Lock when I'm away</div>
+                      <div class="text-[12px] text-fg-3">Locks after no mouse or keyboard activity in any of the app's windows.</div>
+                    </div>
+                    <button type="button" role="switch" class="switch" :aria-checked="sec.prefs.autolock ? 'true' : 'false'" aria-label="Auto-lock" @click="savePrefs({ autolock: !sec.prefs.autolock })"></button>
+                  </div>
+                  <div class="p-4 flex flex-wrap items-center gap-3 sec-row" :class="!sec.prefs.autolock && 'sec-off'">
+                    <div class="flex-1 min-w-[180px]">
+                      <div class="text-[13.5px] font-semibold">Lock after</div>
+                      <div class="text-[12px] text-fg-3" x-show="sec.prefs.autolock">You also sign in again at least every 12 hours.</div>
+                      <div class="text-[12px] text-fg-3" x-show="!sec.prefs.autolock" x-cloak>Off: the app stays unlocked until you lock it or the {{ P.machine }} sleeps (if that's on), for up to 30 days.</div>
+                    </div>
+                    <div class="seg" role="group" aria-label="Lock after">
+                      <template x-for="m in sec.idle_choices" :key="m">
+                        <button type="button" :aria-pressed="sec.prefs.idle_minutes === m ? 'true' : 'false'" :disabled="!sec.prefs.autolock" @click="savePrefs({ idle_minutes: m })" x-text="idleLabel(m)"></button>
+                      </template>
+                    </div>
+                  </div>
+                  <div class="p-4 flex items-center gap-3">
+                    <div class="flex-1">
+                      <div class="text-[13.5px] font-semibold">Lock when the {{ P.machine }} sleeps</div>
+                      <div class="text-[12px] text-fg-3">Closing the lid or putting the {{ P.machine }} to sleep locks the app.</div>
+                    </div>
+                    <button type="button" role="switch" class="switch" :aria-checked="sec.prefs.lock_on_sleep ? 'true' : 'false'" aria-label="Lock when the {{ P.machine }} sleeps" @click="savePrefs({ lock_on_sleep: !sec.prefs.lock_on_sleep })"></button>
+                  </div>
+                  <div class="p-4 flex items-center gap-3">
+                    <div class="flex-1">
+                      <div class="text-[13.5px] font-semibold">Lock now</div>
+                      <div class="text-[12px] text-fg-3">Also the lock button at the top of the dashboard, or press L.</div>
+                    </div>
+                    <button type="button" class="btn btn-ghost !h-[34px]" @click="lockNow()">Lock now</button>
+                  </div>
+                </div>
+              </section>
+
+              <section>
+                <div class="eyebrow mb-3">Passkeys</div>
+                <div class="rounded-2xl border border-line bg-white/[0.02] p-4 space-y-3">
+                  <p class="text-[12.5px] text-fg-2">Unlock with {{ P.unlock }} instead of typing your password. Passkeys are kept in {{ P.passkey_store }} and only work for this app.</p>
+                  <template x-for="k in sec.passkeys" :key="k.id">
+                    <div class="pk-row enter-row">
+                      <span class="pk-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 11c0 3.5-1 6.5-3 9"/><path d="M8.5 7.8A4 4 0 0 1 16 10c0 2-.2 4-.8 6"/><path d="M5.3 9.5A7 7 0 0 1 19 10c0 1.1 0 2.2-.2 3.3"/><path d="M12 11c0 2-.3 4-1 6"/></svg></span>
+                      <div class="flex-1 min-w-0">
+                        <div class="text-[13.5px] font-semibold" x-text="k.name"></div>
+                        <div class="text-[11.5px] text-fg-3" x-text="'Added ' + pkWhen(k.created) + ' · last used ' + pkWhen(k.last_used)"></div>
+                      </div>
+                      <button type="button" class="btn btn-ghost !h-[30px] !text-danger" x-show="pkRemove !== k.id" @click="pkRemove = k.id">Remove</button>
+                      <span class="flex gap-1.5" x-show="pkRemove === k.id" x-cloak>
+                        <button type="button" class="btn btn-ghost !h-[30px]" @click="pkRemove = null">Keep</button>
+                        <button type="button" class="btn btn-primary !h-[30px] reset-btn" @click="removePasskey(k)">Remove</button>
+                      </span>
+                    </div>
+                  </template>
+                  <div class="flex flex-wrap items-center gap-2" x-show="passkeyOk()">
+                    <input class="input !pl-3 !h-[34px] flex-1 min-w-[180px]" x-model="pkName" maxlength="60" aria-label="Passkey name" placeholder="Name, e.g. {{ P.unlock }} on {{ P.this_machine }}">
+                    <button type="button" class="btn btn-primary !h-[34px]" :disabled="pkBusy" @click="addPasskey()" x-text="pkBusy ? 'Waiting for {{ P.unlock }}…' : (sec.passkeys.length ? 'Add another passkey' : 'Add a passkey')"></button>
+                  </div>
+                  <p class="text-[12px] text-fg-3" x-show="!passkeyOk()" x-cloak>Passkeys need the app at <span class="font-mono">http://localhost</span> in a browser that supports them. Open it from {{ P.launcher }}.</p>
+                  <div class="text-[12.5px] text-danger" x-show="pkErr" x-text="pkErr"></div>
+                </div>
+              </section>
+
+              <section>
+                <div class="eyebrow mb-3">Password</div>
+                <div class="rounded-2xl border border-line bg-white/[0.02] p-4 space-y-3">
+                  <div class="flex items-center justify-between gap-4">
+                    <span><span class="block text-[13.5px] font-semibold">Change password</span><span class="block text-[12px] text-fg-3">At least 12 characters. Other open windows are signed out.</span></span>
+                    <button type="button" class="btn btn-ghost !h-[34px]" x-show="!pwOpen" @click="pwOpen = true; pwErr = ''; $nextTick(() => $refs.pwNew.focus())">Change…</button>
+                  </div>
+                  <form class="space-y-2.5" x-show="pwOpen" x-cloak @submit.prevent="changePassword()" autocomplete="on">
+                    <input type="text" name="username" value="Coldbook" autocomplete="username" hidden>
+                    <input class="input !pl-3" type="password" x-ref="pwNew" x-model="pwNew" autocomplete="new-password" placeholder="New password" aria-label="New password">
+                    <input class="input !pl-3" type="password" x-model="pwConfirm" autocomplete="new-password" placeholder="Type it again" aria-label="Confirm new password">
+                    <div class="text-[12.5px] text-danger" x-show="pwErr" x-text="pwErr"></div>
+                    <div class="flex gap-2 justify-end">
+                      <button type="button" class="btn btn-ghost !h-[32px]" @click="pwOpen = false; pwNew = pwConfirm = ''">Cancel</button>
+                      <button type="submit" class="btn btn-primary !h-[32px]" :disabled="secBusy" x-text="secBusy ? 'Saving…' : 'Save password'"></button>
+                    </div>
+                  </form>
+                </div>
+              </section>
+
+              <section>
+                <div class="eyebrow mb-3">If you forget your password</div>
+                <div class="rounded-2xl border border-line bg-white/[0.02] p-4 space-y-3">
+                  <ol class="text-[12.5px] text-fg-2 leading-relaxed list-decimal pl-5 space-y-0.5">
+                    <li><span class="text-fg font-semibold">Passkey:</span> unlock with {{ P.unlock }}, then change the password here.</li>
+                    <li><span class="text-fg font-semibold">Recovery code:</span> on the lock screen, choose Forgot password? and enter it. It works once.</li>
+                    <li><span class="text-fg font-semibold">{{ P.shell }}:</span> <span class="font-mono text-[12px]">{{ P.reset_cmd }}</span> in the app folder clears only the login. Your data and keys stay.</li>
+                  </ol>
+                  <div class="border-t border-line"></div>
+                  <div class="flex items-center justify-between gap-4">
+                    <span><span class="block text-[13.5px] font-semibold">Recovery code</span><span class="block text-[12px] text-fg-3" x-text="sec.recovery ? 'Set. Lost it? Make a new one; the old one stops working.' : 'Not set. Make one and keep it somewhere safe.'"></span></span>
+                    <button type="button" class="btn btn-ghost !h-[34px]" x-show="!recCode" @click="newRecoveryCode()">New recovery code</button>
+                  </div>
+                  <div class="rec-box" x-show="recCode" x-cloak>
+                    <div class="rec-code mono" x-text="recCode"></div>
+                    <p class="text-[12px] text-fg-3 text-center">Shown only now. Print it or keep it in your password manager.</p>
+                    <div class="flex gap-2 justify-center">
+                      <button type="button" class="btn btn-ghost !h-[32px]" @click="copyRecovery()" x-text="recCopied ? 'Copied' : 'Copy'"></button>
+                      <button type="button" class="btn btn-ghost !h-[32px]" @click="downloadRecovery()">Download .txt</button>
+                      <button type="button" class="btn btn-primary !h-[32px]" @click="recCode = ''; loadSecurity()">I've saved it</button>
+                    </div>
+                  </div>
+                </div>
+              </section>
+              </div>
+              </template>
+            </div>
+
+            <div x-show="setTab === 'plugins'" class="space-y-8 settings-pane">
+              <div><div class="settings-h">Plugins</div><p class="settings-p">Optional extras, all off until you turn them on. They may depend on other companies' apps that can change at any time.</p></div>
+              <template x-for="pl in plugins" :key="pl.id">
+                <section class="rounded-2xl border border-line bg-white/[0.02] p-4 space-y-3">
+                  <div class="flex items-center gap-3">
+                    <div class="flex-1 min-w-0">
+                      <div class="text-[14px] font-semibold flex items-center gap-2"><span x-text="pl.name"></span><span class="pill bg-white/5 text-fg-3">Experimental</span></div>
+                      <div class="text-[12px] text-fg-3 leading-relaxed mt-0.5" x-text="pl.summary"></div>
+                    </div>
+                    <span class="pill shrink-0" :class="pl.enabled ? 'bg-white/5 text-in' : 'bg-white/5 text-fg-3'" x-text="pl.enabled ? 'On' : 'Off'"></span>
+                  </div>
+                  <p class="legal-note warn"><span x-text="pl.warning"></span></p>
+                  <template x-if="!pl.enabled">
+                    <div class="space-y-3">
+                      <label class="terms-ack"><input type="checkbox" x-model="pluginAck[pl.id]"> <span>I've read this and accept the risk.</span></label>
+                      <div class="flex justify-end"><button class="btn btn-primary" :disabled="!pluginAck[pl.id] || busy" @click="setPlugin(pl, true)">Turn on</button></div>
+                    </div>
+                  </template>
+                  <template x-if="pl.enabled">
+                    <div class="flex items-center justify-between gap-3">
+                      <span class="text-[12px] text-fg-3">Set it up in Settings → Net worth. Turning it off removes everything it read.</span>
+                      <button class="btn btn-ghost !h-8 shrink-0" @click="setPlugin(pl, false)">Turn off</button>
+                    </div>
+                  </template>
+                </section>
+              </template>
+            </div>
+
+            <div x-show="setTab === 'appearance'" class="space-y-8 settings-pane">
+              <div><div class="settings-h">Appearance</div><p class="settings-p">How the app looks on {{ P.this_machine }}.</p></div>
+              <section>
+                <div class="eyebrow mb-3">Theme</div>
+                <div class="theme-grid">
+                  <template x-for="o in [['dark','Dark'],['light','Light'],['system','{{ P.match_system }}']]" :key="o[0]">
+                    <button type="button" class="theme-opt" :aria-pressed="theme === o[0]" @click="setTheme(o[0])">
+                      <span class="theme-swatch" :data-kind="o[0]"><span></span><span></span><span></span></span>
+                      <span class="text-[13px] font-semibold" x-text="o[1]"></span>
+                    </button>
+                  </template>
+                </div>
+              </section>
+              <section>
+                <div class="eyebrow mb-3">Privacy</div>
+                <div class="rounded-2xl border border-line bg-white/[0.02] p-4 flex items-center gap-3">
+                  <div class="flex-1">
+                    <div class="text-[13.5px] font-semibold">Discreet view</div>
+                    <div class="text-[12px] text-fg-3">Hide every amount, for showing the app to someone. Shortcut: D</div>
+                  </div>
+                  <button type="button" role="switch" class="switch" :aria-checked="discreet ? 'true' : 'false'" aria-label="Discreet view" @click="toggleDiscreet()"></button>
+                </div>
+              </section>
+              <section>
+                <div class="eyebrow mb-3">Accounts</div>
+                <div class="rounded-2xl border border-line bg-white/[0.02] p-4 flex items-center gap-3">
+                  <div class="flex-1">
+                    <div class="text-[13.5px] font-semibold">Hide empty accounts</div>
+                    <div class="text-[12px] text-fg-3">Hide accounts with a 0 balance, and coin cards where every account is 0. Anything that gets a balance shows up again by itself.</div>
+                    <div class="text-[12px] text-fg-2 mt-1.5" x-show="hideZero && (hiddenEmpty.coins || hiddenEmpty.accounts)" x-cloak
+                         x-text="'Hidden now: ' + [hiddenEmpty.coins ? hiddenEmpty.coins + (hiddenEmpty.coins === 1 ? ' coin' : ' coins') : '', hiddenEmpty.accounts ? hiddenEmpty.accounts + (hiddenEmpty.accounts === 1 ? ' account' : ' accounts') : ''].filter(Boolean).join(', ')"></div>
+                  </div>
+                  <button type="button" role="switch" class="switch" :aria-checked="hideZero ? 'true' : 'false'" aria-label="Hide empty accounts" @click="setHideZero(!hideZero)"></button>
+                </div>
+              </section>
+            </div>
+          </div>
+          </template>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Trade slide-over: buy, recurring buys, receive, send, activity -->
+  <div x-show="trOpen" x-cloak class="fixed inset-0 z-40" @keydown.escape.window="trOpen && closeTrade()">
+    <div class="absolute inset-0 bg-black/55 backdrop-blur-[6px]" @click="closeTrade()"
+         x-show="trOpen" x-transition:enter="transition-opacity duration-300" x-transition:enter-start="opacity-0" x-transition:enter-end="opacity-100"
+         x-transition:leave="transition-opacity duration-200" x-transition:leave-start="opacity-100" x-transition:leave-end="opacity-0"></div>
+    <aside class="sheet absolute right-0 top-0 h-full w-full sm:w-[460px] overflow-y-auto" role="dialog" aria-modal="true" aria-label="Trade"
+           x-show="trOpen" x-transition:enter="sheet-enter" x-transition:enter-start="sheet-from" x-transition:enter-end="sheet-to"
+           x-transition:leave="sheet-leave" x-transition:leave-start="sheet-to" x-transition:leave-end="sheet-from">
+      <div class="sticky top-0 z-10 px-6 pt-6 pb-4 bg-ink-1/80 backdrop-blur-xl border-b border-line">
+        <div class="flex items-center justify-between">
+          <div>
+            <div class="text-[17px] font-semibold tracking-tight">Coinbase</div>
+            <div class="text-[12px] text-fg-3" x-text="tr && !tr.limits.enabled ? 'Trading and sending are off (Settings → Coinbase)' : tr && tr.limits.paused ? 'Trading is stopped (Settings → Coinbase trading)' : 'Buys use the Trade key, transfers the Transfer key'"></div>
+          </div>
+          <button class="btn btn-ghost !px-2.5" @click="closeTrade()" aria-label="Close">
+            <svg class="size-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg>
+          </button>
+        </div>
+        <div class="seg w-full mt-4">
+          <template x-for="t in trTabs()" :key="t[0]">
+            <button type="button" class="flex-1 rounded-[9px] !px-1" :class="trTab === t[0] && '!text-fg bg-ink-3 shadow'" :aria-pressed="trTab === t[0]"
+                    @click="trTab = t[0]; trErr = ''; t[0] === 'send' && loadDest()" x-text="t[1]"></button>
+          </template>
+        </div>
+      </div>
+
+      <div class="px-6 py-6 space-y-5">
+        <template x-if="!tr"><div class="space-y-3"><div class="skeleton h-20"></div><div class="skeleton h-20"></div></div></template>
+        <div class="text-[12.5px] text-danger rounded-xl border border-red-400/20 bg-red-400/5 px-3 py-2" x-show="trErr" x-text="trErr"></div>
+        <div class="rounded-2xl border border-dashed border-line-strong p-5 text-[13px] text-fg-3" x-show="tr && !tr.limits.enabled && (trCanTrade() || trCanTransfer())">Trading and sending are off. Turn them on in Settings → Coinbase after reading the warning there. <button class="text-btc font-semibold" @click="closeTrade(); openSettings('coinbase')">Open Settings</button></div>
+        <p class="legal-note" x-show="tr && tr.limits.enabled"><span><strong>Use at your own risk.</strong> {{ LEGAL.TRADING_NOTICE }}</span></p>
+
+        <!-- Buy -->
+        <template x-if="tr && trTab === 'buy'">
+          <div class="space-y-4">
+            <template x-if="!trCanTrade()">
+              <div class="rounded-2xl border border-dashed border-line-strong p-5 text-[13px] text-fg-3">Add a Coinbase <span class="text-fg-2">Trade key</span> in Settings → Coinbase keys to buy from here. <button class="text-btc font-semibold" @click="closeTrade(); openSettings('coinbase')">Open Settings</button></div>
+            </template>
+            <template x-if="trCanTrade()">
+              <div class="space-y-4">
+                <div x-show="trMulti()">
+                  <span class="text-[12px] font-semibold text-fg-2">Buy in portfolio</span>
+                  <div class="seg w-full mt-1.5">
+                    <template x-for="pf in trPorts()" :key="pf.id">
+                      <button type="button" class="flex-1 rounded-[9px]" :class="buy.portfolio === pf.id && '!text-fg bg-ink-3 shadow'" :aria-pressed="buy.portfolio === pf.id" @click="buy.portfolio = pf.id; buyQuote = null" x-text="trPortName(pf.id)"></button>
+                    </template>
+                  </div>
+                  <div class="text-[11.5px] text-fg-3 mt-1">Coinbase only lets this buy spend that portfolio's cash.</div>
+                </div>
+                <div>
+                  <span class="text-[12px] font-semibold text-fg-2">Coin</span>
+                  <div class="flex flex-wrap gap-1.5 mt-1.5">
+                    <template x-for="a in tr.assets" :key="a.code">
+                      <button type="button" class="chip" :style="`--coin:${a.color}`" :aria-pressed="buy.asset === a.code" @click="buy.asset = a.code; buyQuote = null">
+                        <span class="size-2 rounded-full" :style="`background:${a.color}`"></span><span x-text="a.name"></span>
+                      </button>
+                    </template>
+                  </div>
+                </div>
+                <div class="grid grid-cols-2 gap-3">
+                  <label class="block"><span class="text-[12px] font-semibold text-fg-2">Amount (USD)</span>
+                    <input class="input !pl-3 mt-1.5 num" inputmode="decimal" x-model="buy.amount" @input="buyQuote = null"></label>
+                  <div><span class="text-[12px] font-semibold text-fg-2">Pay with</span>
+                    <div class="seg w-full mt-1.5">
+                      <template x-for="f in ['USD', 'USDC']" :key="f">
+                        <button type="button" class="flex-1 rounded-[9px]" :class="buy.funding === f && '!text-fg bg-ink-3 shadow'" :aria-pressed="buy.funding === f" @click="buy.funding = f; buyQuote = null" x-text="f"></button>
+                      </template>
+                    </div>
+                    <div class="text-[11.5px] text-fg-3 mt-1" x-show="buyCash() != null" x-text="'Available: ' + usd(buyCash())"></div>
+                  </div>
+                </div>
+                <div>
+                  <span class="text-[12px] font-semibold text-fg-2">How to buy</span>
+                  <div class="grid gap-2 mt-1.5">
+                    <label class="opt" :data-on="buy.mode === 'maker'"><input type="radio" value="maker" x-model="buy.mode" @change="buyQuote = null" class="sr-only">
+                      <span class="text-[13px] font-semibold">Lower fee (maker)</span>
+                      <span class="text-[12px] text-fg-3" x-text="`Waits at the current bid for up to ${tr.limits.maker_window_min} minutes.`"></span></label>
+                    <label class="opt" :data-on="buy.mode === 'market'"><input type="radio" value="market" x-model="buy.mode" @change="buyQuote = null" class="sr-only">
+                      <span class="text-[13px] font-semibold">Now (market)</span>
+                      <span class="text-[12px] text-fg-3">Fills right away at the asking price; higher fee.</span></label>
+                  </div>
+                  <div class="mt-2" x-show="buy.mode === 'maker'">
+                    <span class="text-[12px] text-fg-3">If it hasn't filled in time:</span>
+                    <div class="seg w-full mt-1.5">
+                      <button type="button" class="flex-1 rounded-[9px]" :class="buy.fallback === 'market' && '!text-fg bg-ink-3 shadow'" :aria-pressed="buy.fallback === 'market'" @click="buy.fallback = 'market'; buyQuote = null">Buy the rest at market</button>
+                      <button type="button" class="flex-1 rounded-[9px]" :class="buy.fallback === 'reprice' && '!text-fg bg-ink-3 shadow'" :aria-pressed="buy.fallback === 'reprice'" @click="buy.fallback = 'reprice'; buyQuote = null">Move to the new bid</button>
+                    </div>
+                  </div>
+                </div>
+
+                <template x-if="!buyQuote">
+                  <button class="btn btn-primary w-full" :disabled="trBusy || !(parseFloat(buy.amount) > 0) || tr.limits.paused || !tr.limits.enabled" @click="previewBuy()" x-text="trBusy ? 'Getting a quote…' : 'Review buy'"></button>
+                </template>
+                <template x-if="buyQuote">
+                  <div class="rounded-2xl border border-btc/30 bg-btc/5 p-4 space-y-2 enter-row">
+                    <div class="flex justify-between text-[13px]"><span class="text-fg-3">You spend up to</span><span class="num font-semibold" x-text="usd(buyQuote.amount_usd) + ' ' + buyQuote.funding"></span></div>
+                    <div class="flex justify-between text-[13px]"><span class="text-fg-3" x-text="buyQuote.mode === 'maker' ? 'Limit price (bid)' : 'Price (ask)'"></span><span class="num" x-text="usd(buyQuote.price)"></span></div>
+                    <div class="flex justify-between text-[13px]"><span class="text-fg-3">You get about</span><span class="num" x-text="coinAmt(buyQuote.est_coins, buyQuote.asset) + ' ' + buyQuote.asset"></span></div>
+                    <div class="flex justify-between text-[13px]"><span class="text-fg-3">Fee</span><span class="num" x-text="usd(buyQuote.fee) + ' (' + (buyQuote.fee_rate * 100).toFixed(2) + '%)'"></span></div>
+                    <template x-for="w in buyQuote.warning"><div class="text-[12px] text-amber-300" x-text="w"></div></template>
+                    <template x-for="w in buyQuote.errors"><div class="text-[12px] text-danger" x-text="w"></div></template>
+                    <div class="flex gap-2 pt-2">
+                      <button class="btn btn-ghost flex-1" @click="buyQuote = null">Cancel</button>
+                      <button class="btn btn-primary flex-1" :disabled="trBusy || buyQuote.errors.length > 0" @click="confirmBuy()" x-text="trBusy ? 'Placing…' : `Confirm buy (${buyLeft}s)`"></button>
+                    </div>
+                  </div>
+                </template>
+                <p class="text-[11.5px] text-fg-3" x-text="`Limits: ${usd(tr.limits.max_order_usd, 0)} per buy, ${usd(tr.limits.max_day_usd, 0)} per day (${usd(tr.spent_today)} used today).`"></p>
+              </div>
+            </template>
+          </div>
+        </template>
+
+        <!-- Recurring -->
+        <template x-if="tr && trTab === 'dca'">
+          <div class="space-y-3">
+            <template x-for="p in tr.plans" :key="p.id">
+              <div class="rounded-2xl border border-line bg-white/[0.02] p-4 enter-row">
+                <div class="flex items-start gap-3">
+                  <span class="coin-mark shrink-0" :style="`--coin:${trAsset(p.asset).color}`" x-text="p.asset"></span>
+                  <div class="flex-1 min-w-0">
+                    <div class="text-[13.5px] font-semibold leading-snug" x-text="planText(p)"></div>
+                    <div class="text-[12px] text-fg-3 mt-1" x-text="p.paused ? 'Paused' : 'Next: ' + whenText(p.next_run)"></div>
+                    <div class="text-[12px] text-fg-3" x-show="p.runs" x-text="`${p.runs} run(s) · ${coinAmt(p.bought, p.asset)} ${p.asset} for ${usd(p.spent_usd)}`"></div>
+                    <div class="text-[12px] mt-0.5" :class="(p.last_status || '').startsWith('Failed') || (p.last_status || '').startsWith('Missed') ? 'text-amber-300' : 'text-fg-3'" x-show="p.last_status" x-text="p.last_status"></div>
+                  </div>
+                  <button type="button" role="switch" class="switch shrink-0" :aria-checked="p.paused ? 'false' : 'true'" :aria-label="'Run ' + planText(p)" @click="togglePlan(p)"></button>
+                </div>
+                <div class="flex justify-end mt-2">
+                  <button class="text-[12px] font-semibold transition-colors" :class="confirmRemove === 'dca' + p.id ? 'text-danger' : 'text-fg-3 hover:text-fg-2'"
+                          @click="confirmRemove === 'dca' + p.id ? deletePlan(p) : (confirmRemove = 'dca' + p.id, setTimeout(() => confirmRemove === 'dca' + p.id && (confirmRemove = null), 4000))"
+                          x-text="confirmRemove === 'dca' + p.id ? 'Click again to remove' : 'Remove'"></button>
+                </div>
+              </div>
+            </template>
+            <div class="rounded-2xl border border-dashed border-line-strong p-5 text-center text-[13px] text-fg-3" x-show="!tr.plans.length && !dcaAdding">No recurring buys yet.</div>
+            <button class="btn btn-ghost w-full" x-show="!dcaAdding && trCanTrade()" @click="dcaAdding = true">+ Add a recurring buy</button>
+            <div class="text-[12.5px] text-fg-3" x-show="!trCanTrade()">Add a Trade key in Settings first.</div>
+
+            <div class="expand" :data-open="dcaAdding">
+              <div>
+                <form class="rounded-2xl border border-line bg-ink-2 p-4 space-y-3" @submit.prevent="addPlan()">
+                  <div class="flex flex-wrap gap-1.5">
+                    <template x-for="a in tr.assets" :key="a.code">
+                      <button type="button" class="chip" :style="`--coin:${a.color}`" :aria-pressed="dcaForm.asset === a.code" @click="dcaForm.asset = a.code">
+                        <span class="size-2 rounded-full" :style="`background:${a.color}`"></span><span x-text="a.code"></span></button>
+                    </template>
+                  </div>
+                  <div class="grid grid-cols-2 gap-3">
+                    <label class="block"><span class="text-[12px] font-semibold text-fg-2">Amount (USD)</span>
+                      <input class="input !pl-3 mt-1.5 num" inputmode="decimal" x-model="dcaForm.amount_usd"></label>
+                    <label class="block"><span class="text-[12px] font-semibold text-fg-2">Pay with</span>
+                      <select class="input !pl-3 mt-1.5" x-model="dcaForm.funding"><option>USD</option><option>USDC</option></select></label>
+                    <label class="block col-span-2" x-show="trMulti()"><span class="text-[12px] font-semibold text-fg-2">Portfolio</span>
+                      <select class="input !pl-3 mt-1.5" x-model="dcaForm.portfolio"><template x-for="pf in trPorts()" :key="pf.id"><option :value="pf.id" x-text="trPortName(pf.id)"></option></template></select></label>
+                    <label class="block"><span class="text-[12px] font-semibold text-fg-2">How often</span>
+                      <select class="input !pl-3 mt-1.5" x-model="dcaForm.frequency">
+                        <option value="daily">Every day</option><option value="weekly">Every week</option>
+                        <option value="biweekly">Every 2 weeks</option><option value="monthly">Every month</option></select></label>
+                    <label class="block" x-show="dcaForm.frequency === 'weekly' || dcaForm.frequency === 'biweekly'"><span class="text-[12px] font-semibold text-fg-2">Day</span>
+                      <select class="input !pl-3 mt-1.5" x-model="dcaForm.weekday">
+                        <template x-for="(d, i) in ['Monday','Tuesday','Wednesday','Thursday','Friday','Saturday','Sunday']" :key="i"><option :value="i" x-text="d"></option></template></select></label>
+                    <label class="block" x-show="dcaForm.frequency === 'monthly'"><span class="text-[12px] font-semibold text-fg-2">Day of month</span>
+                      <select class="input !pl-3 mt-1.5" x-model="dcaForm.day_of_month">
+                        <template x-for="d in 28" :key="d"><option :value="d" x-text="d"></option></template></select></label>
+                    <label class="block" x-show="dcaForm.frequency === 'daily'"><span class="text-[12px] font-semibold text-fg-2">&nbsp;</span><span class="block text-[12px] text-fg-3 mt-3">Every day</span></label>
+                    <label class="block"><span class="text-[12px] font-semibold text-fg-2">Time</span>
+                      <input type="time" class="input !pl-3 mt-1.5" x-model="dcaForm.time"></label>
+                    <label class="block"><span class="text-[12px] font-semibold text-fg-2">Order type</span>
+                      <select class="input !pl-3 mt-1.5" x-model="dcaForm.mode"><option value="maker">Lower fee (maker)</option><option value="market">Market</option></select></label>
+                  </div>
+                  <label class="block" x-show="dcaForm.mode === 'maker'"><span class="text-[12px] font-semibold text-fg-2">If not filled in time</span>
+                    <select class="input !pl-3 mt-1.5" x-model="dcaForm.fallback"><option value="market">Buy the rest at market</option><option value="reprice">Move to the new bid (up to 6 times, then market)</option></select></label>
+                  <p class="text-[11.5px] text-fg-3 leading-relaxed">Runs while {{ P.this_machine }} is awake and the dashboard is running. A run missed while it was off happens later that day; after that it's skipped and noted here.</p>
+                  <div class="flex justify-end gap-2">
+                    <button type="button" class="btn btn-ghost" @click="dcaAdding = false">Cancel</button>
+                    <button type="submit" class="btn btn-primary" :disabled="trBusy">Add</button>
+                  </div>
+                </form>
+              </div>
+            </div>
+          </div>
+        </template>
+
+        <!-- Receive -->
+        <template x-if="tr && trTab === 'receive'">
+          <div class="space-y-4">
+            <p class="text-[12.5px] text-fg-3 leading-relaxed">Get a Coinbase deposit address, then send from Ledger Live. Ledger Live signs on your device; this app never can.</p>
+            <template x-if="!trCanTransfer()">
+              <div class="rounded-2xl border border-dashed border-line-strong p-5 text-[13px] text-fg-3">Add a Coinbase <span class="text-fg-2">Transfer key</span> in Settings → Coinbase keys first. <button class="text-btc font-semibold" @click="closeTrade(); openSettings('coinbase')">Open Settings</button></div>
+            </template>
+            <template x-if="trCanTransfer()">
+              <div class="space-y-4">
+                <div class="flex flex-wrap gap-1.5">
+                  <template x-for="a in tr.assets" :key="a.code">
+                    <button type="button" class="chip" :style="`--coin:${a.color}`" :aria-pressed="recvAsset === a.code" @click="recvAsset = a.code; recvAddr = null">
+                      <span class="size-2 rounded-full" :style="`background:${a.color}`"></span><span x-text="a.name"></span></button>
+                  </template>
+                </div>
+                <button class="btn btn-primary w-full" x-show="!recvAddr" :disabled="trBusy" @click="getReceive()" x-text="trBusy ? 'Asking Coinbase…' : 'Get a Coinbase ' + recvAsset + ' address'"></button>
+                <template x-if="recvAddr">
+                  <div class="rounded-2xl border border-line bg-white/[0.02] p-4 space-y-3 text-center enter-row">
+                    <img x-show="recvAddr.qr" :src="recvAddr.qr" alt="QR code of the address" class="mx-auto size-44 rounded-xl">
+                    <div class="font-mono text-[12.5px] break-all select-all" x-text="recvAddr.address"></div>
+                    <div class="text-[12px] text-fg-3" x-show="recvAddr.network" x-text="'Network: ' + recvAddr.network"></div>
+                    <div class="text-[13px]" x-show="recvAddr.destination_tag"><span class="text-fg-3">Destination tag: </span><span class="font-mono font-semibold select-all" x-text="recvAddr.destination_tag"></span></div>
+                    <div class="text-[12px] text-amber-300" x-show="recvAddr.warning" x-text="recvAddr.warning"></div>
+                    <div class="flex gap-2 justify-center">
+                      <button class="btn btn-ghost" @click="copyText(recvAddr.address, 'Address copied')">Copy address</button>
+                      <button class="btn btn-ghost" x-show="recvAddr.destination_tag" @click="copyText(String(recvAddr.destination_tag), 'Tag copied')">Copy tag</button>
+                    </div>
+                    <p class="text-[11.5px] text-fg-3 leading-relaxed text-left">In Ledger Live: open the account → Send → paste this address → check it on your Ledger's screen before approving.</p>
+                  </div>
+                </template>
+              </div>
+            </template>
+          </div>
+        </template>
+
+        <!-- Send -->
+        <template x-if="tr && trTab === 'send'">
+          <div class="space-y-4">
+            <p class="text-[12.5px] text-fg-3 leading-relaxed">Send from Coinbase to one of your own Ledger accounts. The address comes from your Ledger's public key, so it can't be typed in or swapped.</p>
+            <template x-if="!trCanTransfer()">
+              <div class="rounded-2xl border border-dashed border-line-strong p-5 text-[13px] text-fg-3">Add a Coinbase <span class="text-fg-2">Transfer key</span> in Settings → Coinbase keys first. <button class="text-btc font-semibold" @click="closeTrade(); openSettings('coinbase')">Open Settings</button></div>
+            </template>
+            <template x-if="trCanTransfer()">
+              <div class="space-y-4">
+                <div class="flex flex-wrap gap-1.5">
+                  <template x-for="a in tr.assets" :key="a.code">
+                    <button type="button" class="chip" :style="`--coin:${a.color}`" :aria-pressed="snd.asset === a.code" @click="snd.asset = a.code; loadDest()">
+                      <span class="size-2 rounded-full" :style="`background:${a.color}`"></span><span x-text="a.name"></span></button>
+                  </template>
+                </div>
+                <div class="rounded-2xl border border-dashed border-line-strong p-4 text-[12.5px] text-fg-3" x-show="!sndDest.length">No Ledger account for this coin yet, or it hasn't synced. Add it in Settings and sync first.</div>
+                <template x-if="sndDest.length">
+                  <div class="space-y-3">
+                    <label class="block" x-show="(sndOwners?.entities || []).length > 1"><span class="text-[12px] font-semibold text-fg-2">Whose coins</span>
+                      <select class="input !pl-3 mt-1.5" x-model="snd.entity" @change="pickSendDest()">
+                        <template x-for="e in (sndOwners?.entities || [])" :key="e.id"><option :value="e.id" :selected="e.id === snd.entity" x-text="e.name + (e.id === sndOwners.primary_entity ? ' (Primary portfolio)' : '')"></option></template>
+                      </select>
+                      <span class="block text-[11.5px] text-fg-3 mt-1" x-show="!sndNeedsMove()" x-text="'Sends leave from the Primary portfolio, which holds ' + (sndOwners?.primary_name || '') + ' coins.'"></span></label>
+                    <div class="snd-move" x-show="sndNeedsMove() && snd.entity === 'other'">
+                      <b>Coins you hold for someone else</b>
+                      They go only to a Ledger account marked Not mine, and the app keeps them out of your and <span x-text="sndOwners?.primary_name"></span>'s totals. Sends leave from the Primary portfolio, so only send the part of Primary that isn't <span x-text="sndOwners?.primary_name"></span>'s.
+                    </div>
+                    <div class="snd-move" x-show="sndNeedsMove() && snd.entity !== 'other'">
+                      <b x-text="'Move the ' + sndOwnerName() + ' coins into Primary first.'"></b>
+                      Coinbase only sends from the Primary portfolio. Move exactly this amount from <span x-text="sndOwnerName()"></span> to Primary first. It's instant, free and not a sale.
+                      <button type="button" class="block text-btc font-semibold mt-1" x-show="trAllPorts().length > 1" @click="startMove('personal', snd.asset, snd.amount)">Move it now →</button>
+                    </div>
+                    <label class="block"><span class="text-[12px] font-semibold text-fg-2">To</span>
+                      <select class="input !pl-3 mt-1.5" x-model="snd.account" @change="sndQuote = null" :disabled="!sndMatches().length">
+                        <template x-for="d in sndDest" :key="d.account"><option :value="d.account" :disabled="!sndDestOk(d)" :selected="d.account === snd.account" x-text="d.label + ' (' + d.path_hint + ')' + (sndDestOk(d) ? '' : ' · ' + d.entity_name)"></option></template>
+                      </select>
+                      <span class="block text-[11.5px] text-amber-300 mt-1" x-show="!sndMatches().length" x-text="'No ' + sndOwnerName() + ' Ledger account for ' + snd.asset + '. Sends must stay with one owner; set a Ledger account\'s owner in Settings → Ownership.'"></span></label>
+                    <label class="block"><span class="text-[12px] font-semibold text-fg-2" x-text="'Amount (' + snd.asset + ')'"></span>
+                      <div class="flex gap-2 mt-1.5">
+                        <input class="input !pl-3 num" inputmode="decimal" x-model="snd.amount" @input="sndQuote = null" placeholder="0.00">
+                        <button type="button" class="btn btn-ghost !h-[38px] shrink-0" x-show="sndBal" @click="sndAll()" :title="sndFee ? 'Balance minus the network fee' : 'Whole balance'">All</button>
+                      </div>
+                      <span class="block text-[11.5px] text-fg-3 mt-1" x-show="sndBal != null" x-text="'On Coinbase: ' + coinAmt(sndBal, snd.asset) + ' ' + snd.asset + ' (as of the last sync)'"></span>
+                      <span class="block text-[11.5px] text-fg-3 mt-0.5" x-show="sndFee" x-text="sndFee ? 'Network fee: about ' + coinAmt(sndFee.fee, snd.asset) + ' ' + snd.asset + (sndFee.usd != null ? ' (' + usd(sndFee.usd) + ')' : '') + ', added on top. All leaves room for it.' : ''"></span>
+                      <span class="block text-[11.5px] text-fg-3 mt-0.5" x-show="!sndFee" x-text="'Coinbase adds a network fee on top of the amount. The app learns it from your first ' + snd.asset + ' send.'"></span></label>
+                    <div class="snd-move" x-show="sndShort && sndFee?.max > 0 && !sndQuote">
+                      <b x-text="'Coinbase needs ' + coinAmt(sndFee?.fee, snd.asset) + ' ' + snd.asset + (sndFee?.usd != null ? ' (' + usd(sndFee.usd) + ')' : '') + ' for the network fee.'"></b>
+                      <span x-text="'The most you can send is ' + coinAmt(sndFee?.max, snd.asset) + ' ' + snd.asset + ', with a small margin in case the fee moves.'"></span>
+                      <button type="button" class="block text-btc font-semibold mt-1" @click="sndUseMax()" x-text="'Review ' + coinAmt(sndFee?.max, snd.asset) + ' ' + snd.asset + ' →'"></button>
+                    </div>
+                    <button class="btn btn-primary w-full" x-show="!sndQuote" :disabled="trBusy || !(parseFloat(snd.amount) > 0) || tr.limits.paused || !tr.limits.enabled || !snd.account" @click="previewSend()" x-text="trBusy ? 'Checking…' : 'Review send'"></button>
+                    <template x-if="sndQuote">
+                      <div class="rounded-2xl border border-btc/30 bg-btc/5 p-4 space-y-2.5 enter-row">
+                        <div class="flex justify-between text-[13px]"><span class="text-fg-3">Send</span><span class="num font-semibold" x-text="coinAmt(+sndQuote.amount, sndQuote.asset) + ' ' + sndQuote.asset + ' (≈ ' + usd(sndQuote.usd_value) + ')'"></span></div>
+                        <div class="flex justify-between text-[13px]" x-show="sndQuote.network_fee != null"><span class="text-fg-3">Network fee</span><span class="num" x-text="'≈ ' + coinAmt(sndQuote.network_fee, sndQuote.asset) + ' ' + sndQuote.asset + (sndQuote.network_fee_usd != null ? ' (' + usd(sndQuote.network_fee_usd) + ')' : '')"></span></div>
+                        <div class="flex justify-between text-[13px]" x-show="sndQuote.network_fee == null"><span class="text-fg-3">Network fee</span><span class="text-fg-3">Added on top by Coinbase</span></div>
+                        <div class="flex justify-between text-[13px]"><span class="text-fg-3">To</span><span x-text="sndQuote.label"></span></div>
+                        <div class="flex justify-between text-[13px]"><span class="text-fg-3">Owner</span><span x-text="sndQuote.entity_name + ' coins to a ' + sndQuote.entity_name + ' account'"></span></div>
+                        <div class="font-mono text-[12.5px] break-all rounded-xl bg-ink-2 px-3 py-2 select-all" x-text="sndQuote.address"></div>
+                        <div class="text-[12px] text-amber-300" x-show="sndQuote.over_balance">That's more than Coinbase showed at the last sync.</div>
+                        <div class="text-[12px] text-amber-300" x-show="sndQuote.fee_short">That leaves no room for the network fee, so Coinbase will refuse it. <button type="button" class="underline font-semibold" @click="sndUseMax()" x-text="'Send ' + coinAmt(sndQuote.max_send, sndQuote.asset) + ' instead'"></button></div>
+                        <p class="text-[11.5px] text-fg-3 leading-relaxed">Coinbase takes its network fee on top. To be sure this is your Ledger: Ledger Live → the account → Receive → "Verify on device", and compare the address.</p>
+                        <label class="flex items-start gap-2.5 text-[12.5px] cursor-pointer">
+                          <input type="checkbox" class="mt-0.5" x-model="sndChecked">
+                          <span>I checked this address belongs to my Ledger</span>
+                        </label>
+                        <label class="flex items-start gap-2.5 text-[12.5px] cursor-pointer" x-show="sndQuote.needs_move_ack">
+                          <input type="checkbox" class="mt-0.5" x-model="sndMoved">
+                          <span x-text="sndQuote.entity === 'other' ? 'These coins in Primary belong to someone else, not ' + sndQuote.primary_name : 'I moved these ' + sndQuote.entity_name + ' coins into the Primary portfolio first, so no ' + sndQuote.primary_name + ' coins leave'"></span>
+                        </label>
+                        <div class="flex gap-2 pt-1">
+                          <button class="btn btn-ghost flex-1" @click="sndQuote = null; sndChecked = false; sndMoved = false">Cancel</button>
+                          <button class="btn btn-primary flex-1" :disabled="trBusy || !sndChecked || (sndQuote.needs_move_ack && !sndMoved)" @click="confirmSend()" x-text="trBusy ? 'Sending…' : 'Send'"></button>
+                        </div>
+                      </div>
+                    </template>
+                    <p class="text-[11.5px] text-fg-3" x-text="`Limits: ${usd(tr.send_limits.max_send_usd, 0)} per send, ${usd(tr.send_limits.max_send_day_usd, 0)} per 24 h (${usd(tr.sent_today)} used).`"></p>
+                  </div>
+                </template>
+              </div>
+            </template>
+          </div>
+        </template>
+
+        <!-- Move between Coinbase portfolios -->
+        <template x-if="tr && trTab === 'move'">
+          <div class="space-y-4">
+            <p class="text-[12.5px] text-fg-3 leading-relaxed">Move cash or coins between your Coinbase portfolios. It's instant and free, and it isn't a sale. It changes who holds the money, so add a note.</p>
+            <template x-if="!mvCanMove()">
+              <div class="rounded-2xl border border-dashed border-line-strong p-5 text-[13px] text-fg-3">Add a <span class="text-fg-2">Transfer key</span> (Primary) or a <span class="text-fg-2">Personal Transfer key</span> in Settings → Coinbase keys first. <button class="text-btc font-semibold" @click="closeTrade(); openSettings('coinbase')">Open Settings</button></div>
+            </template>
+            <template x-if="mvCanMove()">
+              <div class="space-y-4">
+                <div class="flex items-center gap-2">
+                  <div class="flex-1 rounded-2xl border border-line bg-white/[0.02] px-3 py-2.5 min-w-0">
+                    <div class="text-[11px] text-fg-3">From</div>
+                    <div class="text-[13.5px] font-semibold truncate" x-text="mvLabel(mv.source)"></div>
+                  </div>
+                  <button type="button" class="btn btn-ghost !px-2.5" @click="mvFlip()" aria-label="Swap direction" title="Swap direction">
+                    <svg class="size-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 7h13l-4-4M17 17H4l4 4"/></svg>
+                  </button>
+                  <div class="flex-1 rounded-2xl border border-line bg-white/[0.02] px-3 py-2.5 min-w-0">
+                    <div class="text-[11px] text-fg-3">To</div>
+                    <div class="text-[13.5px] font-semibold truncate" x-text="mvLabel(mv.target)"></div>
+                  </div>
+                </div>
+                <div class="grid grid-cols-2 gap-3">
+                  <label class="block"><span class="text-[12px] font-semibold text-fg-2">What</span>
+                    <select class="input !pl-3 mt-1.5" x-model="mv.currency" @change="mvConfirm = false"
+                            x-effect="if (!mvCurrencies().includes(mv.currency)) { mv.currency = mvCurrencies()[0]; mv.amount = ''; }">
+                      <template x-for="c in mvCurrencies()" :key="c"><option :value="c" :selected="c === mv.currency" x-text="c === 'USD' ? 'US dollars' : c"></option></template>
+                    </select></label>
+                  <label class="block"><span class="text-[12px] font-semibold text-fg-2">Amount</span>
+                    <div class="flex gap-2 mt-1.5">
+                      <input class="input !pl-3 num" inputmode="decimal" x-model="mv.amount" @input="mvConfirm = false" placeholder="0.00">
+                      <button type="button" class="btn btn-ghost !h-[38px] shrink-0" @click="mv.amount = String(mvBal()); mvConfirm = false">Max</button>
+                    </div></label>
+                </div>
+                <div class="text-[11.5px] text-fg-3" style="margin-top:-10px" x-text="'In ' + mvPort(mv.source).name + ': ' + (mv.currency === 'USD' ? usd(mvBal()) : mvBal() + ' ' + mv.currency) + ' (as of the last sync)'"></div>
+                <label class="block"><span class="text-[12px] font-semibold text-fg-2">Note (required)</span>
+                  <input class="input !pl-3 mt-1.5" maxlength="300" x-model="mv.note" @input="mvConfirm = false" placeholder="e.g. My share of the cash, per the 12/7 split"></label>
+                <button class="btn btn-primary w-full" x-show="!mvConfirm" :disabled="!mvReady()" @click="mvConfirm = true">Review move</button>
+                <template x-if="mvConfirm">
+                  <div class="rounded-2xl border border-btc/30 bg-btc/5 p-4 space-y-2.5 enter-row">
+                    <div class="flex justify-between text-[13px]"><span class="text-fg-3">Move</span><span class="num font-semibold" x-text="mvAmountText()"></span></div>
+                    <div class="flex justify-between text-[13px]"><span class="text-fg-3">From</span><span x-text="mvLabel(mv.source)"></span></div>
+                    <div class="flex justify-between text-[13px]"><span class="text-fg-3">To</span><span x-text="mvLabel(mv.target)"></span></div>
+                    <div class="text-[12px] text-fg-2" x-text="'“' + mv.note + '”'"></div>
+                    <div class="flex gap-2 pt-1">
+                      <button class="btn btn-ghost flex-1" @click="mvConfirm = false">Cancel</button>
+                      <button class="btn btn-primary flex-1" :disabled="trBusy" @click="confirmMove()" x-text="trBusy ? 'Moving…' : 'Move'"></button>
+                    </div>
+                  </div>
+                </template>
+              </div>
+            </template>
+          </div>
+        </template>
+
+        <!-- Activity -->
+        <template x-if="tr && trTab === 'activity'">
+          <div class="space-y-2">
+            <div class="rounded-2xl border border-dashed border-line-strong p-5 text-center text-[13px] text-fg-3" x-show="!tr.orders.length && !tr.sends.length && !(tr.moves || []).length">Nothing yet.</div>
+            <template x-for="m in (tr.moves || [])" :key="'m' + m.id">
+              <div class="rounded-2xl border border-line bg-white/[0.02] px-4 py-3 flex items-center gap-3 enter-row">
+                <span class="coin-mark shrink-0" :style="`--coin:${trAsset(m.currency).color || '#8b8f98'}`" x-text="m.currency"></span>
+                <div class="flex-1 min-w-0">
+                  <div class="text-[13px] font-semibold" x-text="'Move · ' + (m.currency === 'USD' ? usd(m.amount) : m.amount + ' ' + m.currency) + ' · ' + m.source_name + ' → ' + m.target_name"></div>
+                  <div class="text-[12px] text-fg-3 truncate" :title="m.error || m.note" x-text="m.error || m.note"></div>
+                </div>
+                <div class="text-right shrink-0">
+                  <div class="text-[12px] font-semibold" :class="m.status === 'completed' ? 'text-in' : 'text-danger'" x-text="m.status === 'completed' ? 'Moved' : 'Failed'"></div>
+                  <div class="text-[11px] text-fg-3" x-text="whenText(m.created_at)"></div>
+                </div>
+              </div>
+            </template>
+            <template x-for="o in tr.orders" :key="'o' + o.id">
+              <div class="rounded-2xl border border-line bg-white/[0.02] px-4 py-3 flex items-center gap-3 enter-row">
+                <span class="coin-mark shrink-0" :style="`--coin:${trAsset(o.asset).color}`" x-text="o.asset"></span>
+                <div class="flex-1 min-w-0">
+                  <div class="text-[13px] font-semibold"><span x-text="(o.plan_id ? 'Recurring buy · ' : 'Buy · ') + usd(o.amount_usd) + ' ' + o.funding"></span></div>
+                  <div class="text-[12px] text-fg-3 truncate" :title="orderLine(o)" x-text="orderLine(o)"></div>
+                </div>
+                <div class="text-right shrink-0">
+                  <div class="text-[12px] font-semibold" :class="stClass(o.status)" x-text="stText(o.status)"></div>
+                  <div class="text-[11px] text-fg-3" x-text="whenText(o.created_at)"></div>
+                </div>
+              </div>
+            </template>
+            <template x-for="x in tr.sends" :key="'s' + x.id">
+              <div class="rounded-2xl border border-line bg-white/[0.02] px-4 py-3 flex items-center gap-3 enter-row">
+                <span class="coin-mark shrink-0" :style="`--coin:${trAsset(x.asset).color}`" x-text="x.asset"></span>
+                <div class="flex-1 min-w-0">
+                  <div class="text-[13px] font-semibold" x-text="'Send · ' + coinAmt(x.amount, x.asset) + ' ' + x.asset + ' to ' + x.label"></div>
+                  <div class="text-[12px] text-fg-3 truncate"><a x-show="x.explorer" :href="x.explorer" target="_blank" rel="noopener" class="hover:text-fg-2">View on explorer ↗</a><span x-show="!x.explorer" x-text="x.error || x.address"></span></div>
+                </div>
+                <div class="text-right shrink-0">
+                  <div class="text-[12px] font-semibold" :class="stClass(x.status)" x-text="stText(x.status)"></div>
+                  <div class="text-[11px] text-fg-3" x-text="whenText(x.created_at)"></div>
+                </div>
+              </div>
+            </template>
+            <p class="text-[11.5px] text-fg-3 pt-2">Bought coins show up in your balances and cost basis after the next Coinbase sync.</p>
+          </div>
+        </template>
+      </div>
+    </aside>
+  </div>
+
+  <!-- Shown after "Stop server" -->
+  <div class="stopped-screen" x-show="serverStopped" x-cloak x-transition.opacity>
+    <div class="text-center max-w-[360px] px-6">
+      <img src="/static/icons/icon.svg" alt="" class="size-16 mx-auto mb-5 rounded-[18px]">
+      <div class="text-[20px] font-semibold tracking-tight">Server stopped</div>
+      <p class="text-[13.5px] text-fg-3 mt-2 leading-relaxed">You can close this tab. {{ P.launcher_click }} to start it again.</p>
+    </div>
+  </div>
+
+  <!-- Toast -->
+  <div class="fixed bottom-6 left-1/2 -translate-x-1/2 z-50 pointer-events-none" aria-live="polite">
+    <div x-show="toast" x-cloak x-transition:enter="toast-enter" x-transition:enter-start="toast-from" x-transition:enter-end="toast-to"
+         x-transition:leave="toast-leave" x-transition:leave-start="toast-to" x-transition:leave-end="toast-from"
+         class="rounded-full bg-fg text-ink-0 px-4 py-2 text-[13px] font-semibold shadow-2xl shadow-black/50" x-text="toast"></div>
+  </div>
+
+</body>
+</html>

@@ -1,0 +1,195 @@
+"""Account-based chains (ETH, SOL, XRP), the cross-account merge, per-coin errors and prices."""
+from datetime import datetime, timezone
+
+import httpx
+import pytest
+from sqlmodel import Session, SQLModel, create_engine, select
+from sqlmodel.pool import StaticPool
+
+from app import db
+from app.config import Settings
+from app.models import PriceCache, SyncState, Source, Transaction, TxType
+from app.services.chains import eth, sol, xrp
+from app.services.chains.base import AddressResult, InvalidAddress, Movement
+from app.services.chains.http import JsonHttp
+from app.services.sync import KeySpec, balances, merge, run_sync, sync_errors
+from app.services.utxo import signed_delta
+
+ETH_A = "0x" + "aa" * 20
+ETH_B = "0x" + "bb" * 20
+XRP_A = "rHb9CJAWyB4rj91VRWn96DkukG4bwdtyTh"
+T0 = datetime(2024, 3, 1, 12, tzinfo=timezone.utc)
+
+
+@pytest.fixture()
+def engine():
+    eng = create_engine("sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool)
+    SQLModel.metadata.create_all(eng)
+    db.set_engine(eng)
+    return eng
+
+
+class NoPrices:
+    def historical_usd(self, s, asset, ts):
+        return 2_000.0
+
+
+# ---- validation -------------------------------------------------------------
+
+
+def test_validators():
+    assert eth.validate(ETH_A.upper().replace("0X", "0x")) == ETH_A
+    with pytest.raises(InvalidAddress):
+        eth.validate("0x123")
+    assert xrp.validate(XRP_A) == XRP_A
+    with pytest.raises(InvalidAddress):
+        xrp.validate(XRP_A[:-1] + "a")
+    assert sol.validate("So11111111111111111111111111111111111111112")
+    with pytest.raises(InvalidAddress):
+        sol.validate("0x00")
+
+
+# ---- merge rules --------------------------------------------------------------
+
+
+def _m(delta, fee=0, h="h"):
+    return Movement(h, T0, delta, fee)
+
+
+def test_merge_rules():
+    assert merge([_m(500)]) == (TxType.TRANSFER_IN, 500, 0, None)
+    assert merge([_m(-500, 21)]) == (TxType.TRANSFER_OUT, 500, 21, None)
+    # Between two of our own accounts: only the fee leaves.
+    t, amt, fee, _ = merge([_m(-500, 21), _m(500)])
+    assert (t, amt, fee) == (TxType.SELF_TRANSFER, 500, 21)
+    # Fee only (failed tx, or a token transfer we don't track yet).
+    assert merge([_m(0, 21)])[:3] == (TxType.FEE, 0, 21)
+    assert merge([_m(0)]) is None
+
+
+# ---- adapters with fake transports ------------------------------------------
+
+
+def test_eth_fetch_and_cursors():
+    a = ETH_A
+    pages = {
+        f"/api/v2/addresses/{a}": {"coin_balance": str(15 * 10 ** 17)},
+        f"/api/v2/addresses/{a}/transactions": {"items": [
+            {"hash": "0x2", "timestamp": "2024-03-02T00:00:00Z", "from": {"hash": a}, "to": {"hash": ETH_B},
+             "value": str(5 * 10 ** 17), "fee": {"value": str(21_000 * 10 ** 10)}, "status": "ok", "block_number": 2},
+            {"hash": "0x1", "timestamp": "2024-03-01T00:00:00Z", "from": {"hash": ETH_B}, "to": {"hash": a},
+             "value": str(2 * 10 ** 18), "fee": {"value": "1"}, "status": "ok", "block_number": 1},
+        ], "next_page_params": None},
+        f"/api/v2/addresses/{a}/internal-transactions": {"items": [], "next_page_params": None},
+    }
+    http = JsonHttp(["https://x/api/v2"], min_interval=0,
+                    transport=httpx.MockTransport(lambda r: httpx.Response(200, json=pages[r.url.path])))
+    res = eth.EthClient(http).fetch(a, set())
+    assert res.balance == 15 * 10 ** 8  # gwei
+    by = {m.hash: m for m in res.movements}
+    assert by["0x1"].delta == 2 * 10 ** 9 and by["0x1"].fee_paid == 0
+    assert by["0x2"].delta == -5 * 10 ** 8 and by["0x2"].fee_paid == 210_000
+    assert res.cursors == ["0x2"]
+    # Next time, stop at the cursor: nothing new.
+    assert eth.EthClient(http).fetch(a, {"0x2"}).movements == []
+
+
+def test_xrp_movement_from_metadata():
+    tx = {"hash": "H1", "Account": XRP_A, "Fee": "12", "TransactionType": "Payment", "date": 700_000_000,
+          "ledger_index": 5}
+    meta = {"TransactionResult": "tesSUCCESS", "AffectedNodes": [{"ModifiedNode": {
+        "LedgerEntryType": "AccountRoot", "FinalFields": {"Account": XRP_A, "Balance": "8999988"},
+        "PreviousFields": {"Balance": "10000000"}}}]}
+    m = xrp.movement(XRP_A, tx, meta, {"validated": True})
+    assert (m.delta, m.fee_paid) == (-1_000_000, 12)
+    assert m.timestamp.year == 2022
+
+
+def test_sol_movement():
+    me = "So11111111111111111111111111111111111111112"
+    tx = {"blockTime": 1_700_000_000, "slot": 9, "meta": {"fee": 5000, "err": None,
+          "preBalances": [10_000_000, 0], "postBalances": [6_995_000, 3_000_000]},
+          "transaction": {"message": {"accountKeys": [me, "Other111111111111111111111111111111111111111"]}}}
+    m = sol.movement(me, "sig", tx)
+    assert (m.delta, m.fee_paid) == (-3_000_000, 5000)
+    other = sol.movement("Other111111111111111111111111111111111111111", "sig", tx)
+    assert (other.delta, other.fee_paid) == (3_000_000, 0)
+
+
+# ---- orchestrator -------------------------------------------------------------
+
+
+class FakeChain:
+    def __init__(self, data):
+        self.data = data  # address -> AddressResult
+        self.calls = []
+
+    def fetch(self, address, known, progress=None):
+        self.calls.append((address, set(known)))
+        r = self.data[address]
+        return AddressResult(r.balance, [m for m in r.movements if m.hash not in known], r.cursors)
+
+
+class Boom:
+    def fetch(self, *a, **k):
+        raise RuntimeError("network down")
+
+
+def test_two_eth_accounts_merge_and_balance(engine):
+    G = 10 ** 9
+    chain = FakeChain({
+        ETH_A: AddressResult(int(0.5 * G) - 21_000, [
+            Movement("in1", T0, 2 * G), Movement("mv", T0.replace(day=2), -1 * G, 21_000),
+            Movement("out", T0.replace(day=3), -int(0.5 * G), 0)], ["out"]),
+        ETH_B: AddressResult(1 * G, [Movement("mv", T0.replace(day=2), 1 * G)], ["mv"]),
+    })
+    specs = [KeySpec(ETH_A, None, "ETH"), KeySpec(ETH_B, None, "ETH")]
+    with Session(engine) as s:
+        st = run_sync(s, Settings(_env_file=None), clients={"ETH": chain}, prices=NoPrices(), specs=specs)
+        assert st.status == "ok", st.message
+        rows = {t.tx_hash: t for t in s.exec(select(Transaction))}
+        assert rows["mv"].tx_type == TxType.SELF_TRANSFER and rows["mv"].fee_base == 21_000
+        assert rows["in1"].fiat_value_usd == 4_000.0
+        assert sum(signed_delta(t) for t in rows.values()) == balances(s)["ETH"]
+        # Second sync passes the cursors back, so nothing is re-read.
+        run_sync(s, Settings(_env_file=None), clients={"ETH": chain}, prices=NoPrices(), specs=specs)
+        assert chain.calls[-1][1] == {"mv"} and len(s.exec(select(Transaction)).all()) == 3
+        # Removing an account purges that coin's data when it has no accounts left.
+        run_sync(s, Settings(_env_file=None), clients={}, prices=NoPrices(), specs=[])
+        assert not s.exec(select(Transaction)).all() and balances(s) == {}
+
+
+def test_one_coin_failing_does_not_stop_others(engine):
+    chain = FakeChain({ETH_A: AddressResult(5, [Movement("x", T0, 5)], ["x"])})
+    specs = [KeySpec(ETH_A, None, "ETH"), KeySpec(XRP_A, None, "XRP")]
+    with Session(engine) as s:
+        st = run_sync(s, Settings(_env_file=None), clients={"ETH": chain, "XRP": Boom()}, prices=NoPrices(), specs=specs)
+        assert st.status == "partial" and "XRP" in st.message
+        assert sync_errors(s) == {"XRP": "network down"}
+        assert balances(s)["ETH"] == 5
+        st = run_sync(s, Settings(_env_file=None), clients={"ETH": Boom(), "XRP": Boom()}, prices=NoPrices(), specs=specs)
+        assert st.status == "error"
+        assert s.get(SyncState, Source.LEDGER).status == "error"
+
+
+# ---- prices -------------------------------------------------------------------
+
+
+def test_candles_cache_a_window(engine):
+    from app.services.prices import PriceService
+
+    hits = []
+
+    def h(req):
+        hits.append(req.url.path)
+        start = int(datetime.fromisoformat(req.url.params["start"]).timestamp())
+        return httpx.Response(200, json=[[start + i * 3600, 1, 1, 1, 100.0 + i, 1] for i in range(300)][::-1])
+
+    ps = PriceService(http=httpx.Client(transport=httpx.MockTransport(h)))
+    with Session(engine) as s:
+        p1 = ps.historical_usd(s, "SOL", T0)
+        p2 = ps.historical_usd(s, "SOL", T0.replace(hour=15))
+        assert p1 == 250.0 and p2 == 253.0  # 150 hours after the window start
+        assert len(hits) == 1  # the second lookup came from the cache
+        s.commit()
+        assert len(s.exec(select(PriceCache)).all()) == 300

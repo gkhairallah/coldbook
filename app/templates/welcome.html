@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Before you start · Coldbook</title>
+  <meta name="theme-color" content="#0a0a0c">
+  <meta name="color-scheme" content="dark light">
+  <meta name="referrer" content="no-referrer">
+  <link rel="manifest" href="/manifest.json">
+  <link rel="icon" href="/static/icons/icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/static/css/app.css?v={{ v }}">
+  <script src="/static/js/theme.js?v={{ v }}"></script>
+  <script src="/static/js/welcome.js?v={{ v }}" defer></script>
+</head>
+<body class="antialiased page-login">
+  <div class="glow-bg"></div>
+  <main class="login-wrap">
+    <div class="login-card card terms-card">
+      <div class="login-mark"><img src="/static/icons/icon.svg" alt="" class="login-icon"></div>
+      <h1 class="login-h">Before you start</h1>
+      <p class="login-p">Please read this once. It explains what this free software does and doesn't promise.</p>
+      <div class="terms-body" tabindex="0" aria-label="Disclaimer">
+        {% for title, paras in terms %}
+        <h2 class="terms-h">{{ title }}</h2>
+        {% for para in paras %}<p class="terms-p">{{ para }}</p>{% endfor %}
+        {% endfor %}
+      </div>
+      {% if accepted %}
+      <p class="login-fine">You accepted version {{ version }} of these terms.</p>
+      <a class="btn btn-primary login-wide" style="margin-top:16px" href="{{ next }}">Back to the app</a>
+      {% else %}
+      <form class="terms-form" data-version="{{ version }}" data-next="{{ next }}">
+        {% for pt in points %}
+        <label class="terms-ack"><input type="checkbox" required> <span>{{ pt }}</span></label>
+        {% endfor %}
+        <div class="login-err" role="alert"></div>
+        <button type="submit" class="btn btn-primary login-wide" disabled>I agree, continue</button>
+      </form>
+      <p class="login-fine">If you don't agree, close this page and don't use the app.</p>
+      {% endif %}
+    </div>
+  </main>
+</body>
+</html>

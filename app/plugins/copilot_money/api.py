@@ -1,0 +1,69 @@
+"""Copilot Money plugin: turn on/off, per-account include/exclude."""
+from __future__ import annotations
+
+import logging
+
+from fastapi import APIRouter, Depends, HTTPException
+from pydantic import BaseModel
+from sqlmodel import Session
+
+from app import scheduler
+from app.db import get_session
+from app import plugins
+from app.plugins.copilot_money import service as copilot
+from app.platform_info import P
+
+log = logging.getLogger(__name__)
+router = APIRouter()
+
+
+def _view(s: Session) -> dict:
+    from app.services.sync import sync_errors
+
+    from app.services.properties import linked_copilot_ids
+
+    st = copilot.status(s)
+    accounts = copilot.accounts_view(s) if st["connected"] else []
+    linked = linked_copilot_ids(s)
+    for a in accounts:  # counted through its property (median of estimates), never twice
+        a["linked_property"] = a["id"] in linked
+    return {**st, "error": sync_errors(s).get("COPILOT") if st["connected"] else None, "accounts": accounts}
+
+
+@router.get("/api/copilot")
+def copilot_view(s: Session = Depends(get_session)):
+    return _view(s)
+
+
+@router.get("/api/copilot/details")
+def copilot_details(s: Session = Depends(get_session)):
+    """What was found in the Copilot app's data: counts and field names only, no balances."""
+    return copilot.debug_info(s)
+
+
+@router.put("/api/settings/copilot")
+def enable(s: Session = Depends(get_session)):
+    if not plugins.is_on(s, "copilot_money"):
+        raise HTTPException(409, "Turn on the Copilot Money plugin in Settings → Plugins first.")
+    if not copilot.available():
+        raise HTTPException(404, P["copilot_missing"])
+    copilot.set_enabled(s, True)
+    scheduler.trigger_ledger_sync_async()
+    return _view(s)
+
+
+@router.delete("/api/settings/copilot")
+def disable(s: Session = Depends(get_session)):
+    copilot.set_enabled(s, False)
+    return _view(s)
+
+
+class Include(BaseModel):
+    included: bool
+
+
+@router.put("/api/copilot/accounts/{acct_id:path}")
+def set_account_included(acct_id: str, body: Include, s: Session = Depends(get_session)):
+    if not copilot.set_include(s, acct_id, body.included):
+        raise HTTPException(404, "Account not found")
+    return {"ok": True}

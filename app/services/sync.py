@@ -1,0 +1,516 @@
+"""One sync for every coin: Ledger account specs, per-asset engines, status and summaries.
+
+UTXO coins (BTC, LTC) are scanned from account xpubs by app/services/utxo.py. Account-based coins
+(ETH, SOL, XRP) are read by address through app/services/chains/*. A failure in one coin never
+stops the others; the overall status becomes "partial" and the error is shown on that coin's card.
+
+Account-based merge rules (per transaction hash, summed over all of our addresses on that chain):
+  fee > 0:  delta < 0 -> TRANSFER_OUT   delta == 0 -> SELF_TRANSFER (2+ of ours) or FEE   delta > 0 -> TRANSFER_IN
+  fee == 0: delta > 0 -> TRANSFER_IN    delta < 0 -> TRANSFER_OUT   delta == 0 -> ignored
+"""
+from __future__ import annotations
+
+import hashlib
+import json
+import logging
+import re
+import threading
+from dataclasses import dataclass
+from typing import Callable
+
+from sqlmodel import Session, select
+
+from app.assets import ASSETS, ORDER
+from app.config import Settings, get_settings
+from app.models import Source, SyncState, Transaction, TxType, WalletAddress, utcnow
+from app.services import utxo
+from app.services.chains import eth, sol, xrp
+from app.services.chains.base import InvalidAddress, Movement
+from app.services.utxo import SCRIPTS, AccountKey, InvalidKeyError, kv_get, kv_set, upsert_tx
+
+log = logging.getLogger(__name__)
+_sync_lock = threading.Lock()
+
+LEDGER_CURRENCIES = {"bitcoin": "BTC", "litecoin": "LTC", "ethereum": "ETH", "solana": "SOL", "ripple": "XRP"}
+LEDGER_MODES = {"": "p2pkh", "segwit": "p2sh-p2wpkh", "native_segwit": "p2wpkh", "taproot": "p2tr"}
+SCRIPT_ALIASES = {**LEDGER_MODES, "legacy": "p2pkh", **{k: k for k in SCRIPTS}}
+VALIDATORS = {"ETH": eth.validate, "SOL": sol.validate, "XRP": xrp.validate}
+
+
+class InvalidAccount(ValueError):
+    """Bad key or address. Messages never contain the key."""
+
+
+def sync_in_progress() -> bool:
+    return _sync_lock.locked()
+
+
+# ---------------------------------------------------------------------------
+# Account specs
+# ---------------------------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class KeySpec:
+    key: str  # xpub for BTC/LTC, address for ETH/SOL/XRP
+    script_type: str | None = None  # BTC/LTC only; None = auto-detect
+    asset: str = "BTC"
+
+
+def infer_asset(key: str) -> str | None:
+    k = key.strip()
+    if k.startswith("0x"):
+        return "ETH"
+    if k[:4] in ("Ltub", "Mtub", "Ltpv", "Mtpv"):
+        return "LTC"
+    if k[:4] in ("xpub", "ypub", "zpub", "tpub", "xprv", "yprv", "zprv"):
+        return "BTC"  # private keys are rejected with a clear message by the key parser
+    if k.startswith("r"):
+        try:
+            xrp.validate(k)
+            return "XRP"
+        except InvalidAddress:
+            pass
+    try:
+        sol.validate(k)
+        return "SOL"
+    except InvalidAddress:
+        return None
+
+
+def parse_key_specs(raw: str, default_script: str = "auto", asset: str | None = None) -> list[KeySpec]:
+    """One or more entries separated by commas, spaces or newlines. Each entry can be:
+      - a bare key or address:   xpub6...  /  0xabc...  /  r...  /  (Solana address)
+      - a key with a type:       xpub6...:p2pkh   (or :legacy / :segwit / :native_segwit / :taproot)
+      - a Ledger Live account id js:2:bitcoin:xpub6...:native_segwit  (empty suffix = Legacy),
+                                 js:2:ethereum:0x...:  js:2:solana:...  js:2:ripple:r...:
+    `asset` forces the coin; otherwise it comes from the Ledger id or the key's shape."""
+    specs: list[KeySpec] = []
+    for item in re.split(r"[\s,]+", raw.strip()):
+        if not item:
+            continue
+        script_type: str | None = None
+        item_asset = asset
+        if item.startswith("js:"):
+            parts = item.split(":")
+            if len(parts) < 4:
+                raise InvalidAccount("Unrecognised Ledger Live account id")
+            currency, key = parts[2], parts[3]
+            if currency not in LEDGER_CURRENCIES:
+                raise InvalidAccount(f"Ledger {currency} accounts aren't supported yet")
+            id_asset = LEDGER_CURRENCIES[currency]
+            if item_asset and item_asset != id_asset:
+                raise InvalidAccount(f"That is a {ASSETS[id_asset].name} account, not {ASSETS[item_asset].name}")
+            item_asset = id_asset
+            mode = parts[4] if len(parts) > 4 else ""
+            if ASSETS[item_asset].kind == "xpub":
+                if mode not in LEDGER_MODES:
+                    raise InvalidAccount(f"Unsupported Ledger account mode {mode!r}")
+                script_type = LEDGER_MODES[mode]
+        elif ":" in item and not item.startswith("0x"):
+            key, suffix = item.split(":", 1)
+            if suffix.lower() not in SCRIPT_ALIASES:
+                raise InvalidAccount(f"Unknown account type {suffix!r}")
+            script_type = SCRIPT_ALIASES[suffix.lower()]
+        else:
+            key = item
+        item_asset = item_asset or infer_asset(key)
+        if item_asset is None:
+            raise InvalidAccount("Couldn't tell which coin that is. Pick the coin and try again")
+        if ASSETS[item_asset].kind == "xpub":
+            if script_type is None and default_script != "auto":
+                script_type = default_script
+        else:
+            script_type = None
+        specs.append(KeySpec(key, script_type, item_asset))
+    return specs
+
+
+def account_id(spec: KeySpec) -> str:
+    """Stable, non-reversible id. For BTC it equals the id earlier versions used."""
+    if ASSETS[spec.asset].kind == "xpub":
+        return AccountKey.from_string(spec.key, spec.script_type or "p2wpkh", spec.asset).fingerprint
+    return hashlib.sha256(f"{spec.asset}:{normalize_address(spec)}".encode()).hexdigest()[:16]
+
+
+def normalize_address(spec: KeySpec) -> str:
+    try:
+        return VALIDATORS[spec.asset](spec.key)
+    except InvalidAddress as exc:
+        raise InvalidAccount(str(exc)) from exc
+
+
+def validate_spec(spec: KeySpec) -> KeySpec:
+    """Raise InvalidAccount for a bad key/address; returns the normalised spec."""
+    if spec.asset not in ASSETS:
+        raise InvalidAccount("Unsupported coin")
+    if ASSETS[spec.asset].kind == "xpub":
+        try:
+            AccountKey.from_string(spec.key, spec.script_type or "p2wpkh", spec.asset)
+        except InvalidKeyError as exc:
+            raise InvalidAccount(str(exc)) from exc
+        return spec
+    return KeySpec(normalize_address(spec), None, spec.asset)
+
+
+# ---------------------------------------------------------------------------
+# Account-based chains
+# ---------------------------------------------------------------------------
+
+
+def merge(moves: list[Movement]) -> tuple[TxType, int, int, str | None] | None:
+    """Combine one transaction's effect on each of our addresses into one row."""
+    delta = sum(m.delta for m in moves)
+    fee = sum(m.fee_paid for m in moves)
+    note = next((m.note for m in moves if m.note), None)
+    if fee > 0:
+        if delta < 0:
+            return TxType.TRANSFER_OUT, -delta, fee, note
+        if delta > 0:
+            return TxType.TRANSFER_IN, delta, fee, note
+        if len(moves) > 1:
+            moved = sum(m.delta for m in moves if m.delta > 0)
+            return TxType.SELF_TRANSFER, moved, fee, note or "Between your own accounts"
+        return TxType.FEE, 0, fee, note or "Network fee only (no coins moved)"
+    if delta > 0:
+        return TxType.TRANSFER_IN, delta, 0, note
+    if delta < 0:
+        return TxType.TRANSFER_OUT, -delta, 0, note
+    return None
+
+
+class AddressSync:
+    """Syncs all addresses of one account-based asset (ETH, SOL or XRP)."""
+
+    def __init__(self, session: Session, asset: str, specs: list[KeySpec], client, prices,
+                 progress: Callable[..., None], full_scan: bool = False) -> None:
+        self.s, self.asset, self.client, self.prices, self.progress = session, asset, client, prices, progress
+        self.full_scan = full_scan
+        self.accounts = [(account_id(sp), normalize_address(sp)) for sp in specs]
+
+    def _check_signature(self) -> None:
+        signature = ",".join(sorted(a for a, _ in self.accounts))
+        # Rows saved before the app recorded which account each one touched are re-read once (taxes by owner).
+        unmatched = len(self.accounts) > 1 and self.s.exec(select(Transaction).where(
+            Transaction.source == Source.LEDGER, Transaction.asset == self.asset,
+            Transaction.accounts == None)).first() is not None  # noqa: E711
+        if kv_get(self.s, f"accounts:{self.asset}") == signature and not self.full_scan and not unmatched:
+            return
+        keep = {a for a, _ in self.accounts}
+        for row in self.s.exec(select(WalletAddress).where(WalletAddress.asset == self.asset)).all():
+            kv_set(self.s, f"cursor:{row.account}", "[]")
+            if row.account not in keep:
+                self.s.delete(row)
+        for t in self.s.exec(select(Transaction).where(Transaction.source == Source.LEDGER,
+                                                       Transaction.asset == self.asset)).all():
+            self.s.delete(t)
+        kv_set(self.s, f"accounts:{self.asset}", signature)
+        self.s.commit()
+
+    def run(self) -> int:
+        self._check_signature()
+        name = ASSETS[self.asset].name
+        by_hash: dict[str, list[Movement]] = {}
+        per_acct: dict[str, dict[str, int]] = {}
+        cursors: dict[str, list[str]] = {}
+        for n, (acct_id, address) in enumerate(self.accounts, 1):
+            self.progress(f"Reading account {n} of {len(self.accounts)}")
+            known = set(json.loads(kv_get(self.s, f"cursor:{acct_id}") or "[]"))
+            res = self.client.fetch(address, known, progress=lambda m: self.progress(m))
+            row = self.s.exec(select(WalletAddress).where(WalletAddress.account == acct_id)).first()
+            if row is None:
+                row = WalletAddress(address=address, asset=self.asset, account=acct_id, script_type="account",
+                                    chain=0, index=0)
+                self.s.add(row)
+            row.funded_sat, row.spent_sat, row.last_checked = res.balance, 0, utcnow()
+            row.tx_count = row.synced_tx_count = row.tx_count + len(res.movements)
+            self.progress(None, addresses=1)
+            for m in res.movements:
+                by_hash.setdefault(m.hash, []).append(m)
+                d = per_acct.setdefault(m.hash, {})
+                d[acct_id] = d.get(acct_id, 0) + m.delta - m.fee_paid
+            cursors[acct_id] = res.cursors or sorted(known)
+
+        saved = 0
+        for n, (h, moves) in enumerate(by_hash.items(), 1):
+            merged = merge(moves)
+            if merged is None:
+                continue
+            tx_type, amount, fee, note = merged
+            first = moves[0]
+            upsert_tx(self.s, self.prices, self.asset, h, first.timestamp, tx_type, amount, fee, note,
+                      all(m.confirmed for m in moves), first.block, accounts=json.dumps(per_acct[h], sort_keys=True))
+            saved += 1
+            if n % 25 == 0:
+                self.progress(f"Saving {name} transactions", txs=saved)
+                self.s.commit()
+        # Cursors are saved only after the transactions, so an interrupted sync re-reads them.
+        for acct_id, cur in cursors.items():
+            kv_set(self.s, f"cursor:{acct_id}", json.dumps(cur))
+        self.s.commit()
+        self.progress(None, txs=saved)
+        return saved
+
+
+# ---------------------------------------------------------------------------
+# Orchestrator
+# ---------------------------------------------------------------------------
+
+
+def default_client(s: Session, asset: str, settings: Settings):
+    from app.services.accounts import indexer_urls
+    from app.services.esplora import EsploraClient
+
+    if asset == "BTC":
+        return EsploraClient(*indexer_urls(s, settings))
+    if asset == "LTC":
+        return EsploraClient(*utxo.INDEXERS["LTC"])
+    return {"ETH": eth.EthClient, "SOL": sol.SolClient, "XRP": xrp.XrpClient}[asset]()
+
+
+def _purge_asset(s: Session, asset: str) -> None:
+    """Remove derived data of a coin that no longer has any account."""
+    rows = s.exec(select(WalletAddress).where(WalletAddress.asset == asset)).all()
+    txs = s.exec(select(Transaction).where(Transaction.source == Source.LEDGER, Transaction.asset == asset)).all()
+    if not rows and not txs and kv_get(s, f"accounts:{asset}") is None:
+        return
+    for r in rows:
+        s.delete(r)
+    for t in txs:
+        s.delete(t)
+    kv_set(s, f"accounts:{asset}", "")
+    s.commit()
+
+
+def _purge_coinbase(s: Session) -> None:
+    """The Coinbase key was removed: drop its mirrored data."""
+    from app.models import CoinbaseAccount, CoinbaseTx
+
+    rows = (s.exec(select(CoinbaseAccount)).all() + s.exec(select(CoinbaseTx)).all()
+            + s.exec(select(Transaction).where(Transaction.source == Source.COINBASE)).all())
+    for r in rows:
+        s.delete(r)
+    if rows:
+        s.commit()
+
+
+def _purge_portfolio(s: Session, portfolio: str) -> None:
+    """A portfolio's View key was removed: drop that portfolio's mirrored data only."""
+    from app.models import CoinbaseAccount, CoinbaseTx
+
+    txs = s.exec(select(CoinbaseTx).where(CoinbaseTx.portfolio == portfolio)).all()
+    ext = [f"cb:{t.id}" for t in txs]
+    rows = (s.exec(select(CoinbaseAccount).where(CoinbaseAccount.portfolio == portfolio)).all() + txs
+            + (s.exec(select(Transaction).where(Transaction.source == Source.COINBASE,
+                                                Transaction.external_id.in_(ext))).all() if ext else []))
+    for r in rows:
+        s.delete(r)
+    if rows:
+        s.commit()
+
+
+def _copilot_enabled(s: Session) -> bool:
+    return kv_get(s, "copilot_enabled") == "1"
+
+
+def sync_errors(s: Session) -> dict[str, str]:
+    try:
+        return json.loads(kv_get(s, "sync_errors") or "{}")
+    except ValueError:
+        return {}
+
+
+def run_sync(s: Session, settings: Settings | None = None, *, clients: dict | None = None, prices=None,
+             full_scan: bool = False, specs: list[KeySpec] | None = None) -> SyncState:
+    """Sync every configured account. Never raises; the outcome is in the returned SyncState."""
+    from app.services.accounts import stored_accounts
+    from app.services.prices import PriceService
+
+    settings = settings or get_settings()
+    if not _sync_lock.acquire(blocking=False):
+        return s.get(SyncState, Source.LEDGER) or SyncState(source=Source.LEDGER)
+    st = s.get(SyncState, Source.LEDGER) or SyncState(source=Source.LEDGER)
+    s.add(st)
+    errors: dict[str, str] = {}
+    done: list[str] = []
+    try:
+        if specs is None:
+            specs = [KeySpec(a.key, a.script_type, a.asset) for a in stored_accounts(settings)]
+        prices = prices or PriceService()
+        clients = clients or {}
+        by_asset = {a: [sp for sp in specs if sp.asset == a] for a in ORDER}
+        st.status, st.message = "running", "Starting"
+        st.last_started, st.addresses_scanned, st.tx_found = utcnow(), 0, 0
+        s.commit()
+        log.info("Sync started: %s", ", ".join(f"{a}×{len(v)}" for a, v in by_asset.items() if v) or "no accounts")
+
+        for asset in ORDER:
+            asset_specs = by_asset[asset]
+            if not asset_specs:
+                _purge_asset(s, asset)
+                continue
+            name = ASSETS[asset].name
+            base_txs = st.tx_found
+
+            def progress(msg: str | None, addresses: int = 0, txs: int | None = None, _name=name, _base=base_txs):
+                if msg:
+                    st.message = f"{_name}: {msg}"
+                st.addresses_scanned += addresses
+                if txs is not None:
+                    st.tx_found = _base + txs
+                s.commit()
+
+            try:
+                client = clients.get(asset) or default_client(s, asset, settings)
+                if ASSETS[asset].kind == "xpub":
+                    engine = utxo.UtxoSync(s, asset, asset_specs, client, prices, progress,
+                                           gap=settings.GAP_LIMIT, full_scan=full_scan)
+                else:
+                    engine = AddressSync(s, asset, asset_specs, client, prices, progress, full_scan=full_scan)
+                n = engine.run()
+                st.tx_found = base_txs + n
+                done.append(asset)
+                log.info("%s synced: %d transaction(s) updated", asset, n)
+            except Exception as exc:
+                log.exception("%s sync failed", asset)
+                s.rollback()
+                st = s.get(SyncState, Source.LEDGER) or st
+                errors[asset] = (str(exc) or type(exc).__name__)[:200]
+
+        # Coinbase (read-only), when a key is saved
+        from app.services.accounts import coinbase_credentials
+
+        creds = coinbase_credentials(settings) if "COINBASE" not in clients else None
+        if creds or "COINBASE" in clients:
+            from app.services.coinbase import CoinbaseClient, CoinbaseSync
+
+            base_txs = st.tx_found
+
+            def cb_progress(msg: str | None, addresses: int = 0, txs: int | None = None, _base=base_txs):
+                if msg:
+                    st.message = f"Coinbase: {msg}"
+                if txs is not None:
+                    st.tx_found = _base + txs
+                s.commit()
+
+            try:
+                from app.services.accounts import view_credentials
+                from app.services.coinbase import v3_accounts
+
+                client = clients.get("COINBASE") or CoinbaseClient(*creds)
+                p_creds = view_credentials("personal") if "COINBASE_PERSONAL" not in clients else None
+                p_client = clients.get("COINBASE_PERSONAL") or (CoinbaseClient(*p_creds) if p_creds else None)
+                only_ids = None
+                if p_client is not None:
+                    # Keep the Personal portfolio's wallets out of Primary (Primary's key sees only its own).
+                    only_ids = {a["uuid"] for a in v3_accounts(client) if a.get("uuid")}
+                n = CoinbaseSync(s, client, cb_progress, full=full_scan, only_ids=only_ids).run()
+                if p_client is not None:
+                    n += CoinbaseSync(s, p_client, cb_progress, full=full_scan, portfolio="personal").run()
+                    from app.services.moves import match_legs
+
+                    match_legs(s)
+                else:
+                    _purge_portfolio(s, "personal")
+                st.tx_found = base_txs + n
+                done.append("COINBASE")
+                log.info("Coinbase synced: %d transaction(s) updated", n)
+            except Exception as exc:
+                log.error("Coinbase sync failed: %s", type(exc).__name__)
+                log.debug("Coinbase sync failure detail", exc_info=True)
+                s.rollback()
+                st = s.get(SyncState, Source.LEDGER) or st
+                errors["COINBASE"] = (str(exc) or type(exc).__name__)[:200]
+        else:
+            _purge_coinbase(s)
+
+        # Copilot Money plugin (read-only, from the Copilot Mac app's local data), only when the plugin
+        # is on in Settings → Plugins. Its Coinbase account and crypto wallets are excluded.
+        from app import plugins
+
+        if plugins.is_on(s, "copilot_money") and ("COPILOT" in clients or _copilot_enabled(s)):
+            from app.plugins.copilot_money import service as copilot
+
+            def cp_progress(msg: str | None):
+                if msg:
+                    st.message = f"Copilot: {msg}"
+                s.commit()
+
+            try:
+                n = copilot.CopilotSync(s, clients.get("COPILOT"), cp_progress).run()
+                done.append("COPILOT")
+                log.info("Copilot synced: %d account(s)", n)
+            except Exception as exc:
+                log.error("Copilot sync failed: %s: %s", type(exc).__name__, exc)
+                s.rollback()
+                st = s.get(SyncState, Source.LEDGER) or st
+                errors["COPILOT"] = (str(exc) or type(exc).__name__)[:200]
+
+        # Properties: adopt Copilot real-estate accounts. RentCast is NOT called here: it has its own
+        # monthly cap, so it runs on its own schedule (scheduler.run_property_refresh).
+        from app.services import properties
+
+        try:
+            properties.adopt_copilot_properties(s)
+        except Exception as exc:
+            log.error("Property refresh failed: %s: %s", type(exc).__name__, exc)
+            s.rollback()
+            st = s.get(SyncState, Source.LEDGER) or st
+
+        def _name(code: str) -> str:
+            return {"COINBASE": "Coinbase", "COPILOT": "Copilot"}.get(code) or ASSETS[code].name
+
+        if errors and not done:
+            st.status = "error"
+            st.message = "; ".join(f"{_name(a)}: {e}" for a, e in errors.items())[:300]
+        elif errors:
+            st.status = "partial"
+            st.message = f"Couldn't sync {', '.join(_name(a) for a in errors)}"
+            st.last_success = utcnow()
+        else:
+            st.status, st.message = "ok", f"Synced {st.tx_found} updated transaction(s)"
+            st.last_success = utcnow()
+    except Exception as exc:  # e.g. Keychain unreadable: show it, never the key
+        log.exception("Sync failed")
+        s.rollback()
+        st = s.get(SyncState, Source.LEDGER) or SyncState(source=Source.LEDGER)
+        s.add(st)
+        st.status, st.message = "error", (str(exc) or type(exc).__name__)[:300]
+    finally:
+        try:
+            kv_set(s, "sync_errors", json.dumps(errors))
+            st.last_finished = utcnow()
+            s.commit()
+        except Exception:
+            log.exception("Could not save final sync state")
+        _sync_lock.release()
+    return st
+
+
+# ---------------------------------------------------------------------------
+# Read models for the UI (no keys)
+# ---------------------------------------------------------------------------
+
+
+def ledger_accounts(s: Session) -> list[dict]:
+    """Per-account summary: coin, type, first receive address, balance in base units."""
+    out: dict[str, dict] = {}
+    for a in s.exec(select(WalletAddress)).all():
+        if a.script_type == "account":
+            account_type = "Address"
+        else:
+            account_type = SCRIPTS.get(a.script_type, (None, None, None))[2]
+        d = out.setdefault(a.account, {"account": a.account, "asset": a.asset, "script_type": a.script_type,
+                                       "account_type": account_type, "first_address": None, "base": 0})
+        d["base"] += a.funded_sat - a.spent_sat
+        if a.chain == 0 and a.index == 0:
+            d["first_address"] = a.address
+    return sorted(out.values(), key=lambda d: (ORDER.index(d["asset"]) if d["asset"] in ORDER else 99, -d["base"]))
+
+
+def balances(s: Session) -> dict[str, int]:
+    """Authoritative balances per coin, in base units, from the indexers."""
+    out: dict[str, int] = {}
+    for a in s.exec(select(WalletAddress)).all():
+        out[a.asset] = out.get(a.asset, 0) + a.funded_sat - a.spent_sat
+    return out

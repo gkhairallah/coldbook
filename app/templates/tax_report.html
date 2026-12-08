@@ -1,0 +1,126 @@
+{%- macro usd(x) -%}{% if x is none %}—{% else %}{{ "-" if x < 0 else "" }}${{ "{:,.2f}".format(x|abs) }}{% endif %}{%- endmacro -%}
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Crypto tax records {{ r.year }}{% if r.entity %} · {{ r.entity_name }}{% endif %}</title>
+<style>
+  :root { --fg:#17171a; --fg2:#4b4b55; --fg3:#80808a; --line:#e6e6ea; --warn:#9a5b00; --warnbg:#fff6e5; --pos:#11733b; --neg:#b42318; }
+  * { box-sizing: border-box; }
+  body { font: 12.5px/1.5 -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif; color: var(--fg); margin: 0; background: #fff; }
+  main { max-width: 1040px; margin: 0 auto; padding: 40px 36px 64px; }
+  h1 { font-size: 24px; letter-spacing: -0.01em; margin: 0 0 4px; }
+  h2 { font-size: 15px; margin: 32px 0 8px; padding-bottom: 6px; border-bottom: 1px solid var(--line); }
+  .sub { color: var(--fg3); }
+  .warn { background: var(--warnbg); border: 1px solid #f1d39b; color: var(--warn); border-radius: 10px; padding: 12px 14px; margin: 18px 0; }
+  table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+  th { text-align: left; font-size: 10.5px; text-transform: uppercase; letter-spacing: 0.05em; color: var(--fg3); font-weight: 600; padding: 6px 8px; border-bottom: 1px solid var(--line); }
+  td.d { white-space: nowrap; }
+  td { padding: 5px 8px; border-bottom: 1px solid #f1f1f4; vertical-align: top; }
+  .r { text-align: right; }
+  .pos { color: var(--pos); } .neg { color: var(--neg); } .miss { color: var(--warn); font-weight: 600; }
+  .tiles { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin-top: 18px; }
+  .tile { border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; }
+  .tile b { display: block; font-size: 18px; margin-top: 2px; }
+  .small { font-size: 11px; color: var(--fg3); }
+  ul { padding-left: 18px; color: var(--fg2); }
+  @media print { main { padding: 0; } h2 { break-after: avoid; } tr { break-inside: avoid; } .noprint { display: none; } }
+</style>
+</head>
+<body>
+<main>
+  <h1>Crypto tax records · {{ r.year }}{% if r.entity %} · {{ r.entity_name }}{% endif %}</h1>
+  <p class="small"><b>Not tax advice.</b> {{ LEGAL.TAX_NOTICE }}</p>
+  <div class="sub">Generated {{ r.generated }} · dates in {{ r.tz }} · amounts in USD</div>
+
+  {% set s = r.summary %}
+  {% if not s.complete %}
+  <div class="warn"><b>Incomplete.</b> {{ s.short.missing_rows + s.long.missing_rows }} sold lot(s), with {{ usd(s.short.missing_proceeds + s.long.missing_proceeds) }} of proceeds,
+    have no purchase on file. Their gain is not included in the totals below. See “Coins needing purchase records”.</div>
+  {% endif %}
+
+  <div class="tiles">
+    <div class="tile"><span class="small">Short-term gain (known basis)</span><b class="{{ 'pos' if s.short.gain >= 0 else 'neg' }}">{{ usd(s.short.gain) }}</b></div>
+    <div class="tile"><span class="small">Long-term gain (known basis)</span><b class="{{ 'pos' if s.long.gain >= 0 else 'neg' }}">{{ usd(s.long.gain) }}</b></div>
+    <div class="tile"><span class="small">Rewards income</span><b>{{ usd(s.income) }}</b></div>
+    <div class="tile"><span class="small">Total proceeds</span><b>{{ usd(s.short.proceeds + s.long.proceeds) }}</b></div>
+  </div>
+
+  <h2>Form 8949 totals by box</h2>
+  {% if s.boxes %}
+  <table>
+    <tr><th>Box</th><th>Meaning</th><th class="r">Lots</th><th class="r">Proceeds</th><th class="r">Cost basis</th><th class="r">Gain or loss</th><th class="r">Lots missing basis</th></tr>
+    {% for b in s.boxes %}
+    <tr><td><b>{{ b.box }}</b></td><td>{{ b.text }}</td><td class="r">{{ b.rows }}</td><td class="r">{{ usd(b.proceeds) }}</td><td class="r">{{ usd(b.cost) }}</td>
+      <td class="r {{ 'pos' if b.gain >= 0 else 'neg' }}">{{ usd(b.gain) }}</td><td class="r {{ 'miss' if b.missing_rows else '' }}">{{ b.missing_rows }}</td></tr>
+    {% endfor %}
+  </table>
+  {% else %}<p class="sub">No sales in {{ r.year }}.</p>{% endif %}
+
+  {% if r.disposals %}
+  <h2>Form 8949 detail · one row per lot sold</h2>
+  <table>
+    <tr><th>Box</th><th>(a) Description</th><th>(b) Acquired</th><th>(c) Sold</th><th class="r">(d) Proceeds</th><th class="r">(e) Cost basis</th><th class="r">(h) Gain or loss</th><th>Wallet · method</th></tr>
+    {% for d in r.disposals %}
+    <tr>
+      <td>{{ d.box }}</td><td>{{ d.description }}</td>
+      <td class="d">{% if d.missing_basis %}<span class="miss">Unknown</span><br><span class="small">arrived {{ d.acquired }}</span>{% else %}{{ d.acquired }}{% endif %}</td>
+      <td class="d">{{ d.sold }}</td><td class="r">{{ usd(d.proceeds) }}</td>
+      <td class="r">{% if d.missing_basis %}<span class="miss">Missing</span>{% else %}{{ usd(d.cost) }}{% endif %}</td>
+      <td class="r {% if d.gain is not none %}{{ 'pos' if d.gain >= 0 else 'neg' }}{% endif %}">{{ usd(d.gain) }}</td>
+      <td>{{ d.wallet }} · {{ d.method }}{% if d.flags %}<br><span class="small">{{ d.flags|join(", ") }}</span>{% endif %}</td>
+    </tr>
+    {% endfor %}
+  </table>
+  {% endif %}
+
+  <h2>Rewards income (ordinary income)</h2>
+  {% if r.income %}
+  <table>
+    <tr><th>Asset</th><th>Type</th><th class="r">Payments</th><th class="r">Quantity</th><th class="r">USD value when received</th></tr>
+    {% for g in r.income_summary %}<tr><td>{{ g.asset }}</td><td>{{ g.type }}</td><td class="r">{{ g.count }}</td><td class="r">{{ g.qty }}</td><td class="r">{{ usd(g.usd) }}</td></tr>{% endfor %}
+    <tr><td colspan="4"><b>Total</b></td><td class="r"><b>{{ usd(s.income) }}</b></td></tr>
+  </table>
+  <p class="small">Each payment is listed in income_{{ r.year }}.csv.</p>
+  {% else %}<p class="sub">None in {{ r.year }}.</p>{% endif %}
+
+  {% set missing = r.needs_input | selectattr("kind", "ne", "resolved") | list %}
+  {% if missing %}
+  <h2>Coins needing purchase records</h2>
+  <p class="sub">These arrived from a source this tool can't see (for example Coinbase Pro/GDAX before its history was imported). The value on arrival is for reference only and is not used as basis.</p>
+  <table>
+    <tr><th>Arrived</th><th>Quantity</th><th>Wallet</th><th class="r">Value on arrival</th><th>Affects sales in</th></tr>
+    {% for n in missing %}<tr><td>{{ n.date }}</td><td>{{ n.qty }} {{ n.asset }}</td><td>{{ n.wallet }}</td><td class="r">{{ usd(n.value_then) }}</td><td>{{ n.years|join(", ") or "not sold yet" }}</td></tr>{% endfor %}
+  </table>
+  {% endif %}
+
+  <h2>Held on December 31, {{ r.year }}</h2>
+  {% if r.holdings %}
+  <table>
+    <tr><th>Asset</th><th>Wallet</th><th>Acquired</th><th class="r">Quantity</th><th class="r">Cost basis</th><th>Long-term from</th></tr>
+    {% for l in r.holdings %}<tr><td>{{ l.asset }}</td><td>{{ l.wallet }}</td><td>{{ l.acquired }}</td><td class="r">{{ l.qty }}</td>
+      <td class="r">{% if l.missing_basis %}<span class="miss">Missing</span>{% else %}{{ usd(l.cost) }}{% endif %}</td><td>{{ l.long_term_from }}</td></tr>{% endfor %}
+  </table>
+  {% else %}<p class="sub">Nothing held.</p>{% endif %}
+
+  {% if r.owner_moves %}
+  <h2>Moves between owners in {{ r.year }} (not sales; basis carried over)</h2>
+  <table><thead><tr><th>Date</th><th>Quantity</th><th>From owner</th><th>To owner</th><th>Cost basis carried</th><th>Value then</th></tr></thead><tbody>
+    {% for m in r.owner_moves %}<tr><td>{{ m.date }}</td><td>{{ m.qty }} {{ m.asset }}</td><td>{{ m.from_owner }}</td><td>{{ m.to_owner }}</td><td>{{ "basis missing" if m.missing_basis else "$%.2f"|format(m.cost) }}</td><td>{{ "" if m.usd is none else "$%.2f"|format(m.usd) }}</td></tr>{% endfor %}
+  </tbody></table>
+  {% endif %}
+  {% if r.transfers %}
+  <h2>Transfers between own wallets in {{ r.year }} (not sales)</h2>
+  <table>
+    <tr><th>Date</th><th>Quantity</th><th>From</th><th>To</th><th>Matched</th><th>Transaction</th></tr>
+    {% for t in r.transfers %}<tr><td>{{ t.date }}</td><td>{{ t.qty }} {{ t.asset }}</td><td>{{ t.from }}</td><td>{{ t.to }}</td><td>{{ "both sides" if t.matched else "one side" }}</td><td class="small" style="word-break:break-all">{{ t.hash or "" }}</td></tr>{% endfor %}
+  </table>
+  {% endif %}
+
+  <h2>Method</h2>
+  <ul>{% for n in r.method_notes %}<li>{{ n }}</li>{% endfor %}</ul>
+  {% if r.elections %}<p class="small">Standing orders recorded: {% for e in r.elections %}{{ e.method }} from {{ e.effective[:10] }}{{ "; " if not loop.last }}{% endfor %}.</p>{% endif %}
+  <p class="small">Prepared from the taxpayer's exchange and blockchain records by a local, open-source record-keeping tool, following US federal rules only. Not tax advice; provided as is, without warranty.</p>
+</main>
+</body>
+</html>

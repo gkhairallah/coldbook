@@ -1,0 +1,89 @@
+# Coldbook
+
+A private, local-only dashboard for your crypto and the rest of your net worth. It runs on your own computer, keeps its data in a local SQLite file, and never uploads anything.
+
+> **Use at your own risk.** This is free software provided as is, without warranty. It is **not financial, investment, tax or legal advice**, and its tax features follow **US federal rules only**. Read [DISCLAIMER.md](DISCLAIMER.md) before you use it; the app asks you to accept it on first run.
+
+## What it does
+
+- **Hardware wallets, read-only.** Bitcoin and Litecoin from extended public keys (Legacy, SegWit, Native SegWit, Taproot, auto-detected), Ethereum, Solana and XRP by address. Public keys only: the app can see balances but can never move coins off your wallet.
+- **Coinbase.** Read-only sync of balances, purchases and activity with a View key. Optional buys, recurring buys, sends to your own hardware wallet and moves between Coinbase portfolios, each with its own narrowly scoped key.
+- **Cost basis and taxes (US only).** Per-wallet FIFO lots with optional HIFO standing orders, Form 8949 boxes, income, year-end lots and a ZIP to hand to your CPA. Missing basis is flagged, never guessed. Record keeping, not tax advice.
+- **Net worth.** Properties (your own estimates, RentCast, last sale plus a regional house-price index), manual accounts such as a pension, and a gold and silver inventory valued at spot.
+- **Ownership.** Assign accounts to yourself, a business you own part of, or someone else, then view everything, only your share, or one entity at a time. Taxes keep separate books per owner.
+- **Private by design.** Password or passkey lock, auto-lock, discreet mode, dark and light themes, and an in-app Help with release notes.
+
+## Safety defaults
+
+- **Trading and sending are off** on a new install. Turning them on in Settings → Coinbase needs the warning accepted and your password or passkey. Per-order, per-day and per-send caps, a stop switch and a fresh confirmation before every buy or send stay in place.
+- Sends can only go to addresses derived from your own hardware wallet's public key, and stay with one owner.
+- Keys live in the macOS Keychain or Windows Credential Manager, are write-only from the UI, and never appear in API responses or logs.
+
+## Plugins (optional, off by default)
+
+| Plugin | What it adds | Notes |
+|---|---|---|
+| Copilot Money | Bank, investment, card, loan and home balances from the Copilot Money Mac app | **Experimental and unofficial.** It reads the Copilot Mac app's private data cache, which Copilot doesn't document or support. An update can break it at any time, and reading that cache may not be allowed by Copilot's terms of service; check them first. Not affiliated with or endorsed by Copilot Money. Mac only. |
+
+Turn plugins on in Settings → Plugins. Turning one off deletes everything it read.
+
+## Install
+
+Download the latest release zip (or clone this repository), then double-click **`Install Coldbook.command`** (Mac) or **`Install Coldbook.cmd`** (Windows). One
+installer per OS does everything, needs no admin rights, and is safe to re-run (that's also how updates are
+applied; `data/` is never touched): it clears the downloaded-file flag, installs `uv` if missing (which
+installs Python), runs `uv sync`, removes leftovers from the old "Crypto Portfolio" name, builds the app icon
+(Mac: `/Applications/Coldbook.app` + optional Dock; Windows: Start menu + desktop shortcut), optionally sets
+up start-at-login (launchd agent / Task Scheduler), and opens the app. The only prompts are macOS
+Gatekeeper or Windows SmartScreen the first time. Step by step, including what those prompts look like:
+[GETTING_STARTED.md](GETTING_STARTED.md). Options: `scripts/install.sh --help`, or `-Yes -Autostart
+-NoAutostart -NoDesktop -NoOpen -Uninstall` on Windows.
+
+The app name and system ids (bundle id, launchd label, log name, earlier names to clean up) live in one
+place: `scripts/app.conf`.
+
+By hand (developers): `uv sync && scripts/run.sh` (Windows: `scripts\run.cmd`), then http://localhost:8787.
+
+### App icon and start at login
+The installer builds them. To redo just one piece: `scripts/make_app.sh [folder]` (Mac icon),
+`scripts/install_launchd.sh` (Mac login agent, from the `deploy/launchd.plist` template).
+Safari (Sonoma+) File → Add to Dock and Chrome/Edge "Install app" also work.
+
+### Windows
+Runs on Windows 10/11 with the same code. Keys go in Windows Credential Manager (via `keyring`), passkeys use Windows Hello at `http://localhost`. Installer: `Install Coldbook.cmd` (runs `scripts\install.ps1`, which uses the scripts below). Scripts: `scripts\run.cmd`, `scripts\make_shortcut.cmd` (Start menu and desktop shortcut running `scripts\launcher.ps1`, icon `app\static\icons\AppIcon.ico`), `scripts\install_autostart.cmd` (Task Scheduler task at log on, `-Remove` to undo), `scripts\reset_login.cmd`. Copilot Money is Mac-only and hidden on Windows. OS-specific wording lives in `app/platform_info.py` (Jinja global `P`). Step-by-step setup: GETTING_STARTED.md.
+
+### Sharing a clean zip
+`scripts/package.sh` builds `dist/Coldbook_<version>.build<N>.zip` from an allow-list of app files only (no `data/`, `.env`, `.venv`, logs or tests), then checks it for databases, keys, xpubs, any word listed in your local `data/privacy_words.txt`, and any value from your own database, and refuses to build if it finds one. Before a release, bump `version` in `pyproject.toml` (and the `coldbook` entry in `uv.lock`) and add an entry at the top of `app/release_notes.py`.
+
+## Security model
+
+- **Loopback only.** The server refuses to bind anywhere but `localhost`, rejects foreign Host headers (DNS rebinding) and cross-site requests, and sends a strict Content Security Policy (no remote scripts).
+- **Login lock.** Every page and API route needs a signed-in session (`tests/test_auth.py` checks every route). Argon2id password, optional passkeys (WebAuthn), HttpOnly SameSite=Strict cookie, auto-lock when idle or asleep, growing waits after wrong tries.
+- **No secrets in the browser.** Settings is write-only for keys; the page only sees a fingerprint and label.
+- **Public keys only.** Private keys (`xprv`, `zprv`) are rejected outright.
+- **Privacy note.** Public block explorers (mempool.space by default) see which addresses you look up and your IP. Point the app at your own node for full privacy.
+
+Found a security problem? See [SECURITY.md](SECURITY.md).
+
+## Development
+
+```bash
+uv run pytest     # runs offline with fakes; no keys or network needed
+```
+
+| Piece | Where |
+|---|---|
+| FastAPI app, middleware (lock, disclaimer gate, CSP) | `app/main.py` |
+| Disclaimer text and notices | `app/legal.py`, `DISCLAIMER.md` |
+| Wallet scanning (UTXO coins) and other chains | `app/services/utxo.py`, `app/services/chains/` |
+| Coinbase read, trading, sends, portfolio moves | `app/services/coinbase.py`, `trading.py`, `transfers.py`, `moves.py` |
+| Tax engine and CPA export | `app/services/tax.py`, `tax_report.py`, `tax_import.py` |
+| Net worth, properties, manual assets, ownership | `app/api/networth.py`, `app/services/properties.py`, `manual_assets.py`, `ownership.py` |
+| Plugins | `app/plugins/` |
+| UI (Jinja2 + Alpine.js + htmx, prebuilt Tailwind CSS) | `app/templates/`, `app/static/` |
+
+Amounts are stored as integer base units or exact decimals, never floats. See [CONTRIBUTING.md](CONTRIBUTING.md) before opening a pull request.
+
+## License
+
+[MIT](LICENSE). Not affiliated with Ledger, Coinbase, Copilot Money or any other company named here; their names belong to their owners.

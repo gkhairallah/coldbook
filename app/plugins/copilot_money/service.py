@@ -1,0 +1,284 @@
+"""Copilot Money accounts (bank, investment, credit, loans, property) for the Net worth view.
+
+Source: the Copilot Money Mac app's local data, read-only (see reader.py). Optional plugin, off by default.
+Copilot's official MCP server only lets approved apps such as Claude or ChatGPT sign in, so a
+local app can't use it.
+
+No double counting: the dashboard already reads Coinbase and your Ledger wallets directly, so
+Copilot's Coinbase account and any crypto wallet Copilot tracks by xpub/address are excluded
+automatically. Every account also has an include/exclude switch in Settings.
+"""
+from __future__ import annotations
+
+import json
+import logging
+import os
+import sys
+from datetime import datetime
+from pathlib import Path
+from typing import Any, Callable
+
+from sqlmodel import Session, delete, select
+
+from app.models import CopilotAccount, Setting, utcnow
+from app.plugins.copilot_money import reader as copilot_local
+from app.platform_info import P
+
+log = logging.getLogger(__name__)
+
+from app.services.networth import CATEGORIES  # noqa: E402  (re-exported)
+COINBASE_REASON = "Coinbase is synced directly by this app"
+WALLET_REASON = "Crypto wallet: tracked directly by this app"
+
+
+class CopilotError(Exception):
+    pass
+
+
+# ---------------------------------------------------------------------------
+# Settings (stored in SQLite; there are no secrets here)
+# ---------------------------------------------------------------------------
+
+
+def _kv_get(s: Session, key: str) -> str | None:
+    row = s.get(Setting, key)
+    return row.value if row else None
+
+
+def _kv_set(s: Session, key: str, value: str) -> None:
+    row = s.get(Setting, key) or Setting(key=key, value=value)
+    row.value = value
+    s.add(row)
+
+
+def data_root() -> Path:
+    return Path(os.environ.get("COPILOT_DATA_DIR") or copilot_local.DEFAULT_ROOT)
+
+
+def available() -> bool:
+    if not P["copilot"] and not os.environ.get("COPILOT_DATA_DIR"):
+        return False  # Copilot Money only has a Mac app (plus phone and web)
+    try:
+        return data_root().exists()
+    except OSError:
+        return False
+
+
+def is_enabled(s: Session | None = None) -> bool:
+    """Connected: the plugin is on (Settings → Plugins) and Copilot data was turned on."""
+    from app import plugins
+
+    if s is None:
+        from app.db import get_engine
+
+        with Session(get_engine()) as s2:
+            return is_enabled(s2)
+    return plugins.is_on(s, "copilot_money") and _kv_get(s, "copilot_enabled") == "1"
+
+
+def set_enabled(s: Session, on: bool) -> None:
+    if on:
+        _kv_set(s, "copilot_enabled", "1")
+        s.commit()
+    else:
+        purge(s)
+
+
+def status(s: Session) -> dict:
+    from app import plugins
+
+    enabled = is_enabled(s)
+    return {"plugin": plugins.is_on(s, "copilot_money"), "connected": enabled, "available": available(), "source": "Copilot Mac app",
+            "data_as_of": _kv_get(s, "copilot_as_of") if enabled else None}
+
+
+# ---------------------------------------------------------------------------
+# Mapping Copilot's account documents
+# ---------------------------------------------------------------------------
+
+
+def categorize(type_text: str) -> str:
+    t = type_text.lower()
+    if "credit" in t:
+        return "credit"
+    if any(k in t for k in ("loan", "mortgage", "liabilit", "line of credit", "heloc", "debt")):
+        return "loan"
+    if "crypto" in t:
+        return "crypto"
+    if any(k in t for k in ("real-estate", "real estate", "property", "home")):
+        return "property"
+    if any(k in t for k in ("invest", "brokerage", "retire", "401", "403b", "ira", "roth", "hsa", "529",
+                            "pension", "stock", "securit")):
+        return "investment"
+    if any(k in t for k in ("depository", "checking", "saving", "cash", "money market", "venmo", "paypal",
+                            "deposit", "bank", " cd")):
+        return "cash"
+    return "other"
+
+
+def _num(v: Any) -> float | None:
+    if isinstance(v, bool) or v is None:
+        return None
+    if isinstance(v, (int, float)):
+        return float(v)
+    if isinstance(v, str):
+        try:
+            return float(v.replace(",", "").replace("$", ""))
+        except ValueError:
+            return None
+    return None
+
+
+def exclusion_reason(name: str, institution: str | None, subtype: str | None) -> str | None:
+    text = f"{institution or ''} {name}".lower()
+    if "coinbase" in text:
+        return COINBASE_REASON
+    if (subtype or "").lower() in ("crypto_by_address", "crypto_wallet") or "xpub" in text or "zpub" in text:
+        return WALLET_REASON
+    return None
+
+
+def map_account(r: dict) -> dict | None:
+    """One Copilot account document -> a row for CopilotAccount, or None to skip it."""
+    if r.get("user_deleted") or r.get("provider_deleted"):
+        return None  # removed in Copilot or at the bank; Copilot no longer counts it either
+    bal = _num(r.get("current_balance"))
+    if bal is None:
+        bal = _num(r.get("available_balance"))
+    if bal is None:
+        return None
+    name = str(r.get("nickname") or r.get("name") or r.get("official_name") or "Account")
+    inst = r.get("institution_name") if isinstance(r.get("institution_name"), str) else None
+    typ, sub = r.get("type"), r.get("subtype")
+    type_text = " ".join(x for x in (typ, sub) if isinstance(x, str))
+    updated = r.get("latest_balance_update")
+    return {
+        "id": str(r.get("id"))[:120],
+        "name": name[:120],
+        "institution": (inst or "")[:120] or None,
+        "type": type_text[:80] or None,
+        "category": categorize(type_text or name),
+        "balance": bal,
+        "currency": str(r.get("iso_currency_code") or "USD")[:8].upper(),
+        "hidden": bool(r.get("user_hidden") or r.get("user_closed")),
+        "excluded_reason": exclusion_reason(name, inst, sub if isinstance(sub, str) else None),
+        "balance_as_of": updated if isinstance(updated, datetime) else None,
+    }
+
+
+# ---------------------------------------------------------------------------
+# Sync + read model
+# ---------------------------------------------------------------------------
+
+
+def _permission_help() -> str:
+    return ("macOS blocked access to the Copilot app's data. Open System Settings → Privacy & Security → "
+            f"Full Disk Access and add {sys.executable}, then sync again")
+
+
+class CopilotSync:
+    def __init__(self, s: Session, root: Path | None = None,
+                 progress: Callable[[str | None], None] | None = None) -> None:
+        self.s = s
+        self.root = root or data_root()
+        self.progress = progress or (lambda msg: None)
+
+    def run(self) -> int:
+        self.progress("reading the Copilot app's data")
+        try:
+            raw, shape = copilot_local.read_accounts(self.root)
+        except PermissionError as exc:
+            raise CopilotError(_permission_help()) from exc
+        except copilot_local.CopilotLocalError as exc:
+            raise CopilotError(str(exc)) from exc
+        rows = [m for m in (map_account(r) for r in raw) if m]
+        shape["mapped"] = len(rows)
+        _kv_set(self.s, "copilot_debug", json.dumps(shape))
+        if not rows:
+            self.s.commit()
+            raise CopilotError("No accounts found in the Copilot app's data (see Settings → Copilot → Details)")
+        now = utcnow()
+        seen: set[str] = set()
+        for r in rows:
+            if r["id"] in seen:
+                continue
+            seen.add(r["id"])
+            row = self.s.get(CopilotAccount, r["id"]) or CopilotAccount(id=r["id"], name=r["name"])
+            for k in ("name", "institution", "type", "category", "balance", "currency", "hidden", "excluded_reason",
+                      "balance_as_of"):
+                setattr(row, k, r[k])
+            row.updated_at = now
+            self.s.add(row)
+        self.s.exec(delete(CopilotAccount).where(CopilotAccount.id.not_in(seen)))
+        as_of = max((r["balance_as_of"] for r in rows if r["balance_as_of"]), default=None)
+        if as_of:
+            _kv_set(self.s, "copilot_as_of", as_of.isoformat())
+        self.s.commit()
+        log.info("Copilot synced from the Mac app: %d account(s), %d excluded as tracked directly", len(seen),
+                 sum(1 for r in rows if r["excluded_reason"]))
+        return len(seen)
+
+
+def purge(s: Session) -> None:
+    s.exec(delete(CopilotAccount))
+    for row in s.exec(select(Setting).where(Setting.key.startswith("copilot_"))).all():
+        s.delete(row)
+    s.commit()
+
+
+def include_override(s: Session, acct_id: str) -> bool | None:
+    v = _kv_get(s, f"copilot_include:{acct_id}")
+    return None if v is None else v == "1"
+
+
+def set_include(s: Session, acct_id: str, included: bool) -> bool:
+    if s.get(CopilotAccount, acct_id) is None:
+        return False
+    _kv_set(s, f"copilot_include:{acct_id}", "1" if included else "0")
+    s.commit()
+    return True
+
+
+def included(s: Session, a: CopilotAccount) -> bool:
+    o = include_override(s, a.id)
+    if o is not None:
+        return o
+    return not a.excluded_reason and not a.hidden
+
+
+def signed_value(a: CopilotAccount) -> float:
+    """Assets count positive, debts negative, whatever sign Copilot uses for a debt."""
+    if CATEGORIES.get(a.category, CATEGORIES["other"])[2]:
+        return -abs(a.balance)
+    return a.balance
+
+
+def _iso(dt: datetime | None) -> str | None:
+    return dt.isoformat() if dt else None
+
+
+def accounts_view(s: Session) -> list[dict]:
+    out = []
+    for a in s.exec(select(CopilotAccount)).all():
+        label, color, liability = CATEGORIES.get(a.category, CATEGORIES["other"])
+        inc = included(s, a)
+        reason = None
+        if not inc:
+            reason = ("Excluded by you" if include_override(s, a.id) is False
+                      else a.excluded_reason or ("Closed or hidden in Copilot" if a.hidden else None))
+        out.append({"id": a.id, "name": a.name, "institution": a.institution, "type": a.type,
+                    "category": a.category, "category_label": label, "color": color, "liability": liability,
+                    "balance": round(a.balance, 2), "value": round(signed_value(a), 2), "currency": a.currency,
+                    "included": inc, "excluded_reason": reason, "auto_excluded": bool(a.excluded_reason),
+                    "balance_as_of": _iso(a.balance_as_of), "updated_at": _iso(a.updated_at)})
+    order = list(CATEGORIES)
+    out.sort(key=lambda x: (not x["included"], order.index(x["category"]) if x["category"] in order else 99,
+                            -abs(x["balance"])))
+    return out
+
+
+def debug_info(s: Session) -> dict:
+    try:
+        return json.loads(_kv_get(s, "copilot_debug") or "{}")
+    except ValueError:
+        return {}

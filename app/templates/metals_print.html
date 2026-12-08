@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Precious metals inventory · {{ today.strftime("%b %-d, %Y") }}</title>
+  <link rel="icon" href="/static/icons/icon.svg" type="image/svg+xml">
+  <style>
+    body { font: 13px/1.45 -apple-system, BlinkMacSystemFont, "Inter", system-ui, sans-serif; color: #111; margin: 32px; }
+    h1 { font-size: 20px; margin: 0 0 2px; letter-spacing: -0.01em; }
+    .sub { color: #666; margin-bottom: 20px; }
+    table { width: 100%; border-collapse: collapse; }
+    th { text-align: left; font-size: 10.5px; text-transform: uppercase; letter-spacing: .06em; color: #666; border-bottom: 1px solid #ccc; padding: 6px 8px; }
+    td { border-bottom: 1px solid #e5e5e5; padding: 8px; vertical-align: top; }
+    td.n, th.n { text-align: right; font-variant-numeric: tabular-nums; }
+    .box { width: 14px; height: 14px; border: 1.5px solid #333; border-radius: 3px; display: inline-block; }
+    .note { color: #666; font-size: 11.5px; }
+    tfoot td { font-weight: 600; border-bottom: none; }
+    .sign { margin-top: 36px; display: flex; gap: 48px; color: #444; }
+    .sign div { border-top: 1px solid #999; padding-top: 4px; min-width: 220px; }
+    @media print { body { margin: 12mm; } .noprint { display: none; } }
+    .noprint { margin-bottom: 18px; color: #555; }
+  </style>
+</head>
+<body>
+  <div class="noprint">Use your browser's Print (⌘P) to print this list, then tick each item at the safe.</div>
+  <h1>Precious metals inventory</h1>
+  <div class="sub">Printed {{ today.strftime("%B %-d, %Y") }}{% if m.last_counted %} · last counted {{ m.last_counted }}{% endif %}</div>
+  <table>
+    <thead><tr><th></th><th>Item</th><th class="n">Qty</th><th class="n">Pure metal</th><th>Kept in</th><th>Bought</th><th class="n">Value today</th></tr></thead>
+    <tbody>
+    {% for i in m["items"] %}
+      <tr>
+        <td><span class="box"></span></td>
+        <td>{{ i.product }}<div class="note">{{ i.metal|capitalize }} {{ i.form }} · {{ "%g"|format(i.weight) }} {{ i.weight_unit }} · {{ "%.2f"|format(i.purity * 100) }}%{% if i.notes %} · {{ i.notes }}{% endif %}</div></td>
+        <td class="n">{{ "%g"|format(i.quantity) }}</td>
+        <td class="n">{{ "%.4f"|format(i.fine_oz) }} oz</td>
+        <td>{{ i.location or "" }}</td>
+        <td>{{ i.purchase_date or "" }}</td>
+        <td class="n">{% if i.value_usd is not none %}${{ "{:,.2f}".format(i.value_usd) }}{% else %}—{% endif %}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+    <tfoot>
+    {% for b in m.by_metal %}
+      <tr><td></td><td>{{ b.label }}</td><td class="n">{{ "%g"|format(b.pieces) }}</td><td class="n">{{ "%.4f"|format(b.fine_oz) }} oz</td><td></td><td></td><td class="n">${{ "{:,.2f}".format(b.value_usd) }}</td></tr>
+    {% endfor %}
+      <tr><td></td><td>Total</td><td></td><td></td><td></td><td></td><td class="n">${{ "{:,.2f}".format(m.total_usd) }}</td></tr>
+    </tfoot>
+  </table>
+  <p class="note">Values are pure metal × spot price{% for k, p in m.spot.items() if p %} · {{ k|capitalize }} ${{ "{:,.2f}".format(p.price) }}/oz ({{ p.source }}){% endfor %}, plus any premium you entered.</p>
+  <div class="sign"><div>Counted by</div><div>Date</div></div>
+</body>
+</html>

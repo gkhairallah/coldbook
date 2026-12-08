@@ -1,0 +1,129 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Locked · Coldbook</title>
+  <meta name="theme-color" content="#0a0a0c">
+  <meta name="color-scheme" content="dark">
+  <meta name="referrer" content="no-referrer">
+  <link rel="manifest" href="/manifest.json">
+  <link rel="icon" href="/static/icons/icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/static/css/app.css?v={{ v }}">
+  <script src="/static/js/theme.js?v={{ v }}"></script>
+  <script src="/static/js/webauthn.js?v={{ v }}" defer></script>
+  <script src="/static/js/login.js?v={{ v }}" defer></script>
+</head>
+<body class="antialiased page-login">
+  <div class="glow-bg"></div>
+  <button type="button" class="btn btn-ghost !px-2.5 theme-toggle login-theme" data-theme-toggle aria-label="Switch between dark and light" title="Switch between dark and light">
+    <svg class="size-[18px] ico-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M20.5 14.2A8.5 8.5 0 1 1 9.8 3.5a6.8 6.8 0 0 0 10.7 10.7z"/></svg>
+    <svg class="size-[18px] ico-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2.5v2M12 19.5v2M4.6 4.6l1.4 1.4M18 18l1.4 1.4M2.5 12h2M19.5 12h2M4.6 19.4 6 18M18 6l1.4-1.4"/></svg>
+  </button>
+
+  <main class="login-wrap">
+    <div class="login-card card" data-view="loading" aria-live="polite">
+      <div class="login-mark">
+        <img src="/static/icons/icon.svg" alt="" class="login-icon">
+        <span class="login-lock" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="4.5" y="10.5" width="15" height="10" rx="2.5"/><path d="M8 10.5V7.5a4 4 0 0 1 8 0v3"/></svg></span>
+      </div>
+
+      <!-- Sign in -->
+      <section class="login-view" data-for="signin" hidden>
+        <h1 class="login-h">Coldbook is locked</h1>
+        <p class="login-p">Unlock to see your balances.</p>
+        <button type="button" class="btn btn-primary login-wide" data-pk-login hidden>
+          <svg class="size-[18px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 11c0 3.5-1 6.5-3 9"/><path d="M8.5 7.8A4 4 0 0 1 16 10c0 2-.2 4-.8 6"/><path d="M5.3 9.5A7 7 0 0 1 19 10c0 1.1 0 2.2-.2 3.3"/><path d="M12 11c0 2-.3 4-1 6"/></svg>
+          Unlock with passkey
+        </button>
+        <div class="lk-or" data-pk-or hidden><span>or use your password</span></div>
+        <form class="login-form" data-form="signin" autocomplete="on">
+          <input type="text" name="username" value="Coldbook" autocomplete="username" hidden>
+          <div class="login-field">
+            <input class="input login-input" type="password" name="password" placeholder="Password" autocomplete="current-password" aria-label="Password" required>
+            <button type="submit" class="login-go" aria-label="Unlock"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg></button>
+          </div>
+          <div class="login-err" role="alert"></div>
+        </form>
+        <button type="button" class="login-link" data-go="forgot">Forgot password?</button>
+      </section>
+
+      <!-- First run -->
+      <section class="login-view" data-for="setup" hidden>
+        <h1 class="login-h">Create a password</h1>
+        <p class="login-p">This app holds your balances and can buy and send through Coinbase, so it opens only with a password. You can add a passkey ({{ P.unlock }}) next.</p>
+        <form class="login-form" data-form="setup" autocomplete="on">
+          <input type="text" name="username" value="Coldbook" autocomplete="username" hidden>
+          <input class="input login-input" type="password" name="password" placeholder="New password (12+ characters)" autocomplete="new-password" aria-label="New password" minlength="12" required>
+          <div class="pw-meter" aria-hidden="true"><span></span></div>
+          <input class="input login-input" type="password" name="confirm" placeholder="Type it again" autocomplete="new-password" aria-label="Confirm password" required>
+          <div class="login-err" role="alert"></div>
+          <button type="submit" class="btn btn-primary login-wide">Create password</button>
+        </form>
+        <p class="login-fine">Tip: a short sentence you'll remember works well. Keep it in your password manager.</p>
+      </section>
+
+      <!-- Forgot password -->
+      <section class="login-view" data-for="forgot" hidden>
+        <h1 class="login-h">Forgot your password?</h1>
+        <p class="login-p">Pick one of these. None of them sends anything off {{ P.this_machine }}.</p>
+        <div class="rec-opt" data-pk-reset hidden>
+          <div class="rec-n">1</div>
+          <div class="flex-1 min-w-0">
+            <div class="rec-t">Use your passkey</div>
+            <div class="rec-d">Unlock with {{ P.unlock }}, then set a new password in Settings → Security.</div>
+            <button type="button" class="btn btn-primary mt-3" data-pk-login-reset>Unlock with passkey</button>
+          </div>
+        </div>
+        <div class="rec-opt">
+          <div class="rec-n" data-n-code>2</div>
+          <div class="flex-1 min-w-0">
+            <div class="rec-t">Use your recovery code</div>
+            <div class="rec-d">The 24-character code you saved when you created the password. It works once; you'll get a new one.</div>
+            <form class="login-form mt-3" data-form="recover" autocomplete="off">
+              <input class="input login-input mono" name="code" placeholder="XXXX-XXXX-XXXX-XXXX-XXXX-XXXX" aria-label="Recovery code" autocapitalize="characters" spellcheck="false" required>
+              <input class="input login-input" type="password" name="password" placeholder="New password (12+ characters)" autocomplete="new-password" aria-label="New password" required>
+              <input class="input login-input" type="password" name="confirm" placeholder="Type it again" autocomplete="new-password" aria-label="Confirm new password" required>
+              <div class="login-err" role="alert"></div>
+              <button type="submit" class="btn btn-primary">Set new password</button>
+            </form>
+          </div>
+        </div>
+        <div class="rec-opt">
+          <div class="rec-n" data-n-term>3</div>
+          <div class="flex-1 min-w-0">
+            <div class="rec-t">Last resort: {{ P.shell }}</div>
+            <div class="rec-d">In the app folder run <code>{{ P.reset_cmd }}</code>. It clears only the login (your data and keys stay), then this page asks for a new password. It needs your {{ P.os_account }}, so nobody can do it from a browser.</div>
+          </div>
+        </div>
+        <button type="button" class="login-link" data-go="signin">← Back to unlock</button>
+      </section>
+
+      <!-- Recovery code (after setup or recovery) -->
+      <section class="login-view" data-for="code" hidden>
+        <h1 class="login-h">Save your recovery code</h1>
+        <p class="login-p">If you forget your password, this code lets you set a new one. It's shown only now. Print it or keep it in your password manager, not on {{ P.this_machine }}'s desktop.</p>
+        <div class="rec-code mono" data-code></div>
+        <div class="flex gap-2 justify-center mt-3">
+          <button type="button" class="btn btn-ghost" data-copy>Copy</button>
+          <button type="button" class="btn btn-ghost" data-download>Download .txt</button>
+          <button type="button" class="btn btn-ghost" data-print>Print</button>
+        </div>
+        <label class="rec-ack"><input type="checkbox" data-ack> I've saved my recovery code</label>
+        <button type="button" class="btn btn-primary login-wide" data-code-done disabled>Continue</button>
+      </section>
+
+      <!-- Offer a passkey after setup -->
+      <section class="login-view" data-for="passkey" hidden>
+        <h1 class="login-h">Add a passkey?</h1>
+        <p class="login-p">Unlock with {{ P.unlock }} instead of typing your password. The passkey stays in {{ P.passkey_store }} and only works for this app on {{ P.this_machine }}.</p>
+        <button type="button" class="btn btn-primary login-wide" data-pk-add>Add passkey</button>
+        <div class="login-err" role="alert" data-pk-err></div>
+        <button type="button" class="login-link" data-finish>Not now</button>
+      </section>
+
+    </div>
+    <p class="login-foot">Only on {{ P.this_machine }} · localhost</p>
+  </main>
+</body>
+</html>

@@ -1,0 +1,156 @@
+"""Version, build number and release notes, shown in Help → What's New.
+
+Add a new entry at the top of RELEASES for every package you share, and bump `version` in pyproject.toml
+(scripts/package.sh names the zip after it). Keep the notes high level: what changed for the person using the app.
+"""
+from __future__ import annotations
+
+import re
+from functools import lru_cache
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+
+RELEASES: list[dict] = [
+    {
+        "version": "0.5.0",
+        "build": 6,
+        "date": "2026-12-08",
+        "title": "Now called Coldbook, and open source",
+        "highlights": [
+            ("New name", "The app is now Coldbook. Your data and settings carry over, and keys saved in the "
+                         "Keychain or Credential Manager are copied to the new name automatically. Run the installer "
+                         "once to replace the old app icon and login agent."),
+            ("Before you start", "A one-time welcome page explains that the app is free software used at your own "
+                                 "risk and gives no financial, tax or legal advice. The app opens once you accept it."),
+            ("Trading switch", "Buys, recurring buys, sends and moves now have a master switch in Settings → Coinbase. "
+                               "It's off on new installs; turning it on needs the warning ticked and your password or "
+                               "passkey. If you already traded or sent, it stays on for you."),
+            ("Plugins", "Copilot Money is now an optional plugin in Settings → Plugins, off by default. If you "
+                        "already use it, nothing changes."),
+            ("Taxes", "The Taxes page, Help and the CPA export now say clearly that they follow US federal rules "
+                      "only and aren't tax advice."),
+        ],
+        "fixes": [
+            "Tax dates use this computer's time zone (it was fixed to US Pacific).",
+        ],
+    },
+    {
+        "version": "0.4.0",
+        "build": 5,
+        "date": "2026-12-08",
+        "title": "Runs on Windows too",
+        "highlights": [
+            ("Windows", "The app now runs on Windows 10 and 11. Keys go in Windows Credential Manager, passkeys use "
+                        "Windows Hello, and scripts\\make_shortcut.cmd adds a Start menu shortcut with the app icon. "
+                        "GETTING_STARTED.md has a Windows section."),
+            ("Start at log on", "On Windows, scripts\\install_autostart.cmd starts the server when you log in, like the "
+                                "Mac login agent."),
+            ("Wording", "Settings, Help and the lock screen name the right things for your computer: Keychain or "
+                        "Credential Manager, Touch ID or Windows Hello, the Dock or the Start menu."),
+        ],
+        "fixes": [
+            "Lock when the computer sleeps now also works on Windows.",
+            "Stop server shuts down cleanly on Windows instead of ending the process abruptly.",
+            "Copilot Money is hidden on Windows, where there's no Copilot app to read from.",
+        ],
+    },
+    {
+        "version": "0.3.0",
+        "build": 4,
+        "date": "2026-12-07",
+        "title": "Password and passkey lock",
+        "highlights": [
+            ("Lock screen", "The app now opens only after you unlock it with a password or a passkey (Touch ID). "
+                            "The first time, it asks you to create a password and gives you a one-time recovery code."),
+            ("Auto-lock", "Locks after 1 to 60 minutes away (15 by default) and when the Mac sleeps. Turn either off, "
+                          "or lock right away with the lock button or L. Settings → Security."),
+            ("Confirm it's you", "Buys, sends, moves, recurring-buy changes, new Coinbase keys and Reset Database ask for "
+                                 "your password or passkey again after 5 minutes. Recurring buys still run while locked."),
+            ("Forgot password", "Unlock with your passkey, use your recovery code, or run scripts/reset_login.sh in "
+                                "Terminal. No email, nothing leaves this Mac."),
+        ],
+        "fixes": [
+            "The app now opens at http://localhost:8787 (passkeys need it). Rebuild the Dock app once with "
+            "scripts/make_app.sh so it opens there and can still restart itself after updates.",
+            "Pages are no longer kept in the browser's cache, so a locked app shows nothing.",
+        ],
+    },
+    {
+        "version": "0.2.1",
+        "build": 3,
+        "date": "2026-12-07",
+        "title": "Smoother, tidier",
+        "highlights": [
+            ("Hide empty accounts", "A new switch in Settings → Appearance hides accounts at 0 and coin cards where every "
+                                    "account is 0. They come back by themselves once they hold something. Off by default."),
+            ("Taxes header", "Export for CPA stays on the top row. The newest tax years are one click away and older "
+                             "ones sit under Earlier, so the header keeps its size as years are added."),
+            ("Motion", "Selections slide between options, buttons press in and spring back, menus and tabs fade in, "
+                       "and switching dark and light crossfades. All of it is off when macOS Reduce motion is on."),
+        ],
+        "fixes": [],
+    },
+    {
+        "version": "0.2.0",
+        "build": 2,
+        "date": "2026-12-07",
+        "title": "Owners, Coinbase portfolios and Help",
+        "highlights": [
+            ("Ownership", "Mark each account as yours, a business's (with your share in %), or not yours. "
+                          "The header switch shows All, only your share (Mine), or one or more owners alone (Entity)."),
+            ("Coinbase portfolios", "Keep a second Coinbase portfolio (for example Personal) apart from Primary, "
+                                    "each with its own keys. Balances, buys and recurring buys work per portfolio."),
+            ("Move between portfolios", "A new Move tab in Trade moves cash or coins between your Coinbase portfolios. "
+                                        "Moves are instant, free and not a sale."),
+            ("Taxes by owner", "Separate tax books for you and each business, with simple rules to say whose coins "
+                               "were whose. Moves between owners keep their cost basis, and the CPA export comes per owner."),
+            ("Safer sends", "A send only goes to a Ledger account of the same owner as the coins. Coins you hold for "
+                            "someone else can go to accounts marked Not mine."),
+            ("Network fee", "The Send tab shows Coinbase's network fee in coin and USD, and All leaves room for it."),
+            ("Coin cards", "Full account names (never cut off), owner tags, one row per Coinbase portfolio, and an Edit "
+                           "button to put the accounts in your own order."),
+            ("Help and What's New", "This page: how each part of the app works, and what changed in each release."),
+        ],
+        "fixes": [
+            "Max in the Move tab now fills in the right currency after you switch From and To.",
+            "Coinbase refusing a send for lack of funds now offers the most you can send.",
+        ],
+    },
+    {
+        "version": "0.1.0",
+        "build": 1,
+        "date": "2026-12-06",
+        "title": "First shared release",
+        "highlights": [
+            ("Ledger, read-only", "Bitcoin and Litecoin from public keys (Native SegWit, Taproot, SegWit, Legacy), "
+                                  "Ethereum, Solana and XRP from addresses. The app can never move coins off a Ledger."),
+            ("Coinbase", "Read-only sync of balances, purchases and activity. Optional Trade and Transfer keys for buys, "
+                         "recurring buys (DCA), receiving and sending to your Ledger."),
+            ("Taxes", "Cost basis per wallet (FIFO, or HIFO from a date you choose), Form 8949 numbers, rewards income, "
+                      "Coinbase statement imports and a ZIP export for your CPA."),
+            ("Net worth", "Copilot Money accounts, properties, manual accounts and a gold and silver inventory next to your crypto."),
+            ("Mac app", "Dark and light themes, discreet view, a Dock app with its own icon, backups and Reset Database."),
+        ],
+        "fixes": [],
+    },
+]
+
+
+@lru_cache(maxsize=1)
+def version() -> str:
+    try:
+        m = re.search(r'^version\s*=\s*"([^"]+)"', (ROOT / "pyproject.toml").read_text(encoding="utf-8"), re.M)
+        return m.group(1) if m else RELEASES[0]["version"]
+    except OSError:
+        return RELEASES[0]["version"]
+
+
+def about() -> dict:
+    v = version()
+    cur = next((r for r in RELEASES if r["version"] == v), RELEASES[0])
+    return {
+        "version": v,
+        "build": cur["build"],
+        "releases": [{**r, "highlights": [{"title": t, "text": x} for t, x in r["highlights"]]} for r in RELEASES],
+    }

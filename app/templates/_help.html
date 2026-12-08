@@ -1,0 +1,332 @@
+  <!-- Help and What's New (full screen, like Settings; #help/<topic>) -->
+  <div x-show="helpOpen" x-cloak class="settings-page help-page fixed inset-0 z-40 overflow-y-auto" role="dialog" aria-modal="true" aria-label="Help"
+       @keydown.escape.window="helpOpen && !trOpen && closeHelp()"
+       x-transition:enter="settings-enter" x-transition:enter-start="settings-from" x-transition:enter-end="settings-to"
+       x-transition:leave="settings-leave" x-transition:leave-start="settings-to" x-transition:leave-end="settings-from">
+    <div class="glow-bg"></div>
+    <div class="relative z-10 mx-auto max-w-[1120px] px-5 sm:px-8 pb-24">
+      <header class="app-top flex items-center justify-between pt-6 pb-8">
+        <button class="btn btn-ghost !px-2.5 -ml-2.5" @click="closeHelp()" aria-label="Back to portfolio">
+          <svg class="size-[18px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></svg>
+          <span>Portfolio</span>
+        </button>
+        <div class="text-[12px] text-fg-3" x-show="about" x-text="about ? 'Coldbook ' + about.version + ' · build ' + about.build : ''"></div>
+      </header>
+
+      <div class="settings-grid">
+        <nav class="settings-nav" aria-label="Help topics">
+          <div class="text-[26px] font-semibold tracking-tight mb-5 settings-title">Help</div>
+          <template x-for="t in helpTabs" :key="t.id">
+            <button type="button" class="settings-link" :aria-current="helpTab === t.id ? 'page' : 'false'" @click="goHelp(t.id)">
+              <span class="settings-ico" x-html="t.icon"></span>
+              <span class="flex-1 text-left">
+                <span class="block text-[13.5px] font-semibold" x-text="t.label"></span>
+                <span class="block text-[11.5px] text-fg-3 settings-sub" x-text="t.sub"></span>
+              </span>
+              <span class="help-dot !static" x-show="t.id === 'whatsnew' && helpUnseen()"></span>
+            </button>
+          </template>
+        </nav>
+
+        <div class="settings-body help-art">
+
+          <!-- What's New -->
+          <div x-show="helpTab === 'whatsnew'" class="settings-pane">
+            <div class="settings-h">What's New</div>
+            <p class="settings-p">What changed in each release, newest first. You're on <b class="text-fg-2" x-text="about ? about.version + ' (build ' + about.build + ')' : ''"></b>.</p>
+            <template x-for="(r, i) in (about?.releases || [])" :key="r.version">
+              <section class="wn-rel" :data-current="r.version === about.version">
+                <div class="wn-head">
+                  <span class="wn-ver" x-text="r.version"></span>
+                  <span class="wn-build" x-text="'Build ' + r.build"></span>
+                  <span class="wn-date" x-text="relDate(r.date)"></span>
+                  <span class="wn-now" x-show="r.version === about.version">This version</span>
+                </div>
+                <div class="wn-title" x-text="r.title"></div>
+                <ul class="wn-list">
+                  <template x-for="h in r.highlights" :key="h.title">
+                    <li><b x-text="h.title"></b><span x-text="h.text"></span></li>
+                  </template>
+                </ul>
+                <template x-if="r.fixes.length">
+                  <div>
+                    <div class="wn-fix-h">Fixes</div>
+                    <ul class="wn-fixes"><template x-for="f in r.fixes" :key="f"><li x-text="f"></li></template></ul>
+                  </div>
+                </template>
+              </section>
+            </template>
+          </div>
+
+          <!-- Getting started -->
+          <div x-show="helpTab === 'start'" class="settings-pane">
+            <div class="settings-h">Getting started</div>
+            <p class="settings-p">Coldbook is a private dashboard for your crypto and net worth that runs only on {{ P.this_machine }}.</p>
+            <p class="legal-note"><span>Free, open-source software, provided as is and used at your own risk. Not financial, tax or legal advice. <a class="help-link" href="/welcome">Read the disclaimer</a>.</span></p>
+            <h3>How it keeps your data private</h3>
+            <ul>
+              <li>The app only listens on {{ P.this_machine }} (<code>localhost</code>). Nothing is uploaded, and there's no online account to create.</li>
+              <li>It opens only after you unlock it with your password or a passkey ({{ P.unlock }}). See <button class="help-link" @click="goHelp('security')">Password and lock</button>.</li>
+              <li>Your data stays in the app's <code>data/</code> folder. Keys go in {{ P.keystore }}, and the app never shows them again.</li>
+              <li>Ledger accounts are read from public keys only. The app can see balances but can never move coins off your Ledger.</li>
+            </ul>
+            <h3>First steps</h3>
+            <ol>
+              <li><b>Add your Ledger accounts</b> in <button class="help-link" @click="helpToSettings('ledger')">Settings → Ledger</button>. See <button class="help-link" @click="goHelp('ledger')">Ledger accounts</button> for where to find each key.</li>
+              <li><b>Optional: connect Coinbase</b> with a View-only key in <button class="help-link" @click="helpToSettings('coinbase')">Settings → Coinbase</button>.</li>
+              <li><b>Click Sync now</b> at the top right. The first sync can take a few minutes; after that, the app refreshes by itself while it's running.</li>
+              <li><b>Optional:</b> set up <button class="help-link" @click="goHelp('ownership')">Ownership</button> if some accounts belong to a business or to someone else.</li>
+            </ol>
+            <h3>Keyboard</h3>
+            <ul>
+              <li><kbd>D</kbd> turns discreet view on and off (hides every amount, handy when sharing your screen).</li>
+              <li><kbd>L</kbd> locks the app right away.</li>
+              <li><kbd>Esc</kbd> closes Settings, Help and the Trade panel.</li>
+            </ul>
+            <h3>Empty accounts</h3>
+            <p>Turn on <b>Hide empty accounts</b> in <button class="help-link" @click="helpToSettings('appearance')">Settings → Appearance</button> to hide accounts at 0, and coin cards where every account is 0. They come back by themselves as soon as they hold something.</p>
+          </div>
+
+          <!-- Dashboard -->
+          <div x-show="helpTab === 'dashboard'" class="settings-pane">
+            <div class="settings-h">Dashboard</div>
+            <p class="settings-p">Your total value, one card per coin, the holdings chart and your transactions.</p>
+            <h3>Coin cards</h3>
+            <ul>
+              <li>A coin card lists <b>every place you hold that coin</b>: each Ledger account and each Coinbase portfolio. The big number is all of that coin.</li>
+              <li>Each row shows the account's full name and amount, then its type (Native SegWit, Legacy, Exchange for Coinbase…), its owner, and its value in USD.</li>
+              <li>Coins on Coinbase also appear on the Coinbase card, which shows the exchange as a whole (cash plus coins, per portfolio). Totals count them once.</li>
+              <li><b>Reorder accounts:</b> hover over a card, click <b>Edit</b>, then use the ↑ and ↓ arrows. The order is saved right away. <b>Reset</b> goes back to the default.</li>
+              <li>Click a card to show that coin in the chart and filter the transactions to it. Click it again to show everything.</li>
+            </ul>
+            <h3>All, Mine and Entity</h3>
+            <ul>
+              <li><b>All</b>: the full balance of every account.</li>
+              <li><b>Mine</b>: only your share. Business accounts count at your ownership %, accounts marked Not mine count as zero.</li>
+              <li><b>Entity</b>: pick one or more owners (you, a business) and see only their accounts, each in full. For example, "how much BTC does the business hold?"</li>
+            </ul>
+            <p>Transactions, Taxes and the holdings chart always use the real, full balances.</p>
+            <h3>Coinbase balance alerts</h3>
+            <p>In <button class="help-link" @click="helpToSettings('coinbase')">Settings → Coinbase</button> you can set how much cash and how much crypto you're comfortable leaving on Coinbase. Above that, a banner appears with a shortcut to send coins to your Ledger.</p>
+          </div>
+
+          <!-- Ledger -->
+          <div x-show="helpTab === 'ledger'" class="settings-pane">
+            <div class="settings-h">Ledger accounts</div>
+            <p class="settings-p">Add each Ledger Live account once. The app reads it from public information and never needs your device to be connected.</p>
+            <h3>What to paste</h3>
+            <div class="help-table">
+              <div><b>Bitcoin, Litecoin</b><span>The account's <b>xpub</b>, or the whole <code>js:2:…</code> id. In Ledger Live: the account → ⋯ → Edit account → Advanced.</span></div>
+              <div><b>Ethereum</b><span>Your <code>0x…</code> address (Receive in Ledger Live).</span></div>
+              <div><b>Solana</b><span>Your Solana address.</span></div>
+              <div><b>XRP</b><span>Your <code>r…</code> address.</span></div>
+            </div>
+            <ul>
+              <li>The Bitcoin account type (Native SegWit, Taproot, SegWit, Legacy) is detected on the first sync.</li>
+              <li>After the first sync, check that the first receive address the app shows matches the one in Ledger Live.</li>
+              <li>Rename an account by clicking its name in Settings. The name is what you'll see on the coin cards.</li>
+            </ul>
+            <div class="help-warn"><b>Never paste your 24-word recovery phrase or a private key (xprv).</b> The app refuses them, and it never needs them. No legitimate app ever asks for your recovery phrase.</div>
+            <h3>Passphrase wallets (a second PIN)</h3>
+            <p>A passphrase wallet on the same Ledger is a completely separate wallet with its own accounts. Add its accounts here like any other (unlock the Ledger with that PIN to get their xpub in Ledger Live). To move coins between the two wallets, use Ledger Live: the app can't sign. See <button class="help-link" @click="goHelp('trouble')">Troubleshooting</button> if Ledger Live says to use a different device.</p>
+          </div>
+
+          <!-- Coinbase -->
+          <div x-show="helpTab === 'coinbase'" class="settings-pane">
+            <div class="settings-h">Coinbase</div>
+            <p class="settings-p">Read-only sync is all most people need. Buying and sending need separate keys, each with only the permission it uses.</p>
+            <h3>Create a key</h3>
+            <ol>
+              <li>On coinbase.com, open your profile menu → <b>Settings</b> → <b>API</b> → <b>New API key</b>.</li>
+              <li>Pick the permission (see below) and the portfolio the key is for.</li>
+              <li>Open <b>Advanced settings</b> and set the signature algorithm to <b>ECDSA</b>. The default (Ed25519) doesn't work with the Coinbase APIs the app uses, and Settings will refuse it.</li>
+              <li>Paste the key name (<code>organizations/…/apiKeys/…</code>) and the private key (<code>-----BEGIN EC PRIVATE KEY-----</code>) into <button class="help-link" @click="helpToSettings('coinbase')">Settings → Coinbase</button>.</li>
+            </ol>
+            <h3>Which keys</h3>
+            <div class="help-table">
+              <div><b>View</b><span>Balances, purchases and activity. Read-only.</span></div>
+              <div><b>Trade</b><span>View + Trade. Buys and recurring buys. Can't send coins anywhere.</span></div>
+              <div><b>Transfer</b><span>View + Transfer. Sends to your own Ledger accounts and moves between portfolios. Can't trade.</span></div>
+            </div>
+            <p>Each key is used for one job only, and the app refuses to reuse one key for two jobs. Saved keys go to the {{ P.keystore_short }}.</p>
+            <h3>Portfolios (Primary and Personal)</h3>
+            <ul>
+              <li>Coinbase lets you split funds into portfolios. Primary is the default one: deposits land there, and sends to a wallet always leave from there.</li>
+              <li>To keep money apart (for example a business's and your own), create a second portfolio in Coinbase Advanced on the web (Portfolio → the portfolio menu → New portfolio) and add <b>Personal</b> View, Trade and Transfer keys made for that portfolio.</li>
+              <li>Every Coinbase key only sees the portfolio it was made for. Settings checks this and refuses a key from the wrong portfolio.</li>
+              <li>The second portfolio only shows in Coinbase's Advanced view, not the simple one.</li>
+            </ul>
+          </div>
+
+          <!-- Trade -->
+          <div x-show="helpTab === 'trade'" class="settings-pane">
+            <div class="settings-h">Trade</div>
+            <p class="settings-p">Open <b>Trade</b> at the top of the dashboard. Every action shows a review first and only happens when you confirm it.</p>
+            <p class="legal-note warn"><span><strong>Off until you turn it on.</strong> Trading and sending start switched off. Turn them on in <button class="help-link" @click="helpToSettings('coinbase')">Settings → Coinbase</button> after reading the warning. {{ LEGAL.TRADING_NOTICE }}</span></p>
+            <h3>Buy</h3>
+            <ul>
+              <li><b>Lower fee (maker)</b> waits at the current bid for a few minutes. If it hasn't filled by then, it buys the rest at market or follows the new bid, as you choose.</li>
+              <li><b>Now (market)</b> fills right away at a higher fee.</li>
+              <li>Pay with USD or USDC. With Personal keys added, pick which portfolio pays. Your per-order and per-day limits are in Settings → Coinbase.</li>
+            </ul>
+            <h3>Recurring</h3>
+            <p>Scheduled buys (dollar-cost averaging): every day, week, two weeks or month, at the time you pick in {{ P.this_machine }}'s time zone. They run while the {{ P.machine }} is awake and the app's server is running. A run missed while it was off happens later that day; after that it's skipped and noted.</p>
+            <h3>Receive</h3>
+            <p>Shows your Coinbase deposit address and a QR code. Deposits always land in Primary.</p>
+            <h3>Send (Coinbase → your Ledger)</h3>
+            <ul>
+              <li>The address comes from your Ledger account's public key, so it can't be typed in or swapped. Before sending, check it on the device: Ledger Live → the account → Receive → Verify on device.</li>
+              <li><b>Whose coins</b> must match the Ledger account's owner. The coins of one owner can't land in another owner's wallet by accident. Coins you hold for someone else can go to accounts marked Not mine.</li>
+              <li>Sends leave from Primary. If the coins are in another portfolio, <b>Move</b> them to Primary first; the review asks you to confirm you did.</li>
+              <li><b>Network fee:</b> Coinbase adds it on top of the amount. The app learns it from your sends and shows it in coin and USD. <b>All</b> fills in your balance minus the fee, with a small margin.</li>
+              <li>Per-send and 24-hour limits are in Settings → Coinbase.</li>
+            </ul>
+            <h3>Move (between portfolios)</h3>
+            <p>Moves cash or coins between your Coinbase portfolios. It's instant, free and not a sale. Add a note so your records say why. <b>Max</b> fills in everything available in the source portfolio.</p>
+            <h3>Activity</h3>
+            <p>Your buys, sends and moves made from the app, with their status.</p>
+          </div>
+
+          <!-- Ownership -->
+          <div x-show="helpTab === 'ownership'" class="settings-pane">
+            <div class="settings-h">Ownership</div>
+            <p class="settings-p">Tell the app whose each account is, so Mine and Entity views, sends and taxes follow it. Set it up in <button class="help-link" @click="helpToSettings('ownership')">Settings → Ownership</button>.</p>
+            <h3>Owners</h3>
+            <ul>
+              <li><b>Mine (100%)</b>: the default for every account.</li>
+              <li><b>A business</b>: add it with your ownership %, for example 50%. Its accounts count at that % in the Mine view.</li>
+              <li><b>Not mine (0%)</b>: coins you keep for someone else. They're tracked but never counted as yours.</li>
+            </ul>
+            <p>Coinbase portfolios have owners too: assign Primary and Personal like any other account.</p>
+            <h3>Where ownership is used</h3>
+            <ul>
+              <li><b>Header switch</b>: All, Mine, or Entity (see <button class="help-link" @click="goHelp('dashboard')">Dashboard</button>).</li>
+              <li><b>Sends</b>: coins only go to a Ledger account with the same owner.</li>
+              <li><b>Taxes</b>: each owner gets separate books (see <button class="help-link" @click="goHelp('taxes')">Taxes</button>).</li>
+            </ul>
+          </div>
+
+          <!-- Taxes -->
+          <div x-show="helpTab === 'taxes'" class="settings-pane">
+            <div class="settings-h">Taxes</div>
+            <p class="settings-p">Open <b>Taxes</b> at the top of the dashboard. The numbers are computed from your real Coinbase and Ledger history and are meant to hand to your CPA.</p>
+            <p class="legal-note warn"><span><strong>US only, not tax advice.</strong> {{ LEGAL.TAX_NOTICE }} State, local and non-US rules aren't covered.</span></p>
+            <h3>How cost basis works</h3>
+            <ul>
+              <li>Basis is tracked per wallet, as US rules require since 2025. Each Coinbase portfolio and each Ledger account is its own wallet.</li>
+              <li>The default method is <b>FIFO</b> (oldest coins sold first). You can record a standing order for <b>HIFO</b> (highest cost first) from a date on, in Method &amp; imports. It never changes past years.</li>
+              <li>Coins moved between your own wallets keep their original basis and purchase date.</li>
+              <li>When the app can't find what you paid for coins, it says so under <b>Needs your input</b> and never guesses.</li>
+            </ul>
+            <h3>Tabs</h3>
+            <div class="help-table">
+              <div><b>Sales</b><span>Every sale with proceeds, basis and short- or long-term gain (Form 8949).</span></div>
+              <div><b>Income</b><span>Staking, interest and rewards, valued when received.</span></div>
+              <div><b>Held at year end</b><span>Your lots on December 31.</span></div>
+              <div><b>Needs your input</b><span>Missing purchase prices to fill in.</span></div>
+              <div><b>Holdings now</b><span>The lots you hold today and their basis.</span></div>
+              <div><b>Method &amp; imports</b><span>Lot method, Coinbase statement CSV imports and who owns which history.</span></div>
+            </div>
+            <p>Pick the tax year at the top: the newest years are one click away, older ones are under <b>Earlier</b>.</p>
+            <h3>Separate books per owner</h3>
+            <ul>
+              <li>With more than one owner, a switch at the top shows each owner's taxes, and the export comes per owner.</li>
+              <li>Coinbase rows follow their portfolio's owner, Ledger rows their account's owner. Older history starts as the owner of Primary.</li>
+              <li>In <b>Method &amp; imports → Who owns which history</b>, add rules for history that was someone else's (by coin, wallet and dates). Later rules win, and a change on a single sale wins over all rules.</li>
+              <li>Coins that change owner (a move between portfolios or Ledger wallets of different owners) keep their basis and are listed under <b>Moves between owners</b> for your CPA.</li>
+            </ul>
+            <h3>Export for your CPA</h3>
+            <p>The export is a ZIP with the Form 8949 CSV, a summary, income, year-end lots, transfers and a readable report.</p>
+          </div>
+
+          <!-- Net worth -->
+          <div x-show="helpTab === 'networth'" class="settings-pane">
+            <div class="settings-h">Net worth</div>
+            <p class="settings-p">Adds everything else you own and owe next to your crypto. Set it up in <button class="help-link" @click="helpToSettings('networth')">Settings → Net worth</button>.</p>
+            <ul>
+              <li><b>Copilot Money</b> (optional plugin, off by default): bank, investment, credit card and loan balances, read from the Copilot Money Mac app's private data cache. Turn it on in <button class="help-link" @click="helpToSettings('plugins')">Settings → Plugins</button>. It's unofficial, can break when Copilot updates, and may not be allowed by Copilot's terms. Nothing is sent anywhere, and Coinbase and crypto wallets are skipped so nothing counts twice.</li>
+              <li><b>Properties</b>: your homes and their estimated value.</li>
+              <li><b>Manual accounts</b>: anything else, like a pension. The app reminds you when a balance gets old.</li>
+              <li><b>Precious metals</b>: a gold and silver inventory valued at spot, with a printable count sheet (<button class="help-link" @click="helpToSettings('metals')">Settings → Precious metals</button>).</li>
+            </ul>
+            <p>Every one of these can have an owner too, so the Mine view of your net worth only counts your share.</p>
+          </div>
+
+          <!-- Sync and data -->
+          <div x-show="helpTab === 'data'" class="settings-pane">
+            <div class="settings-h">Sync and data</div>
+            <p class="settings-p">Settings for this are in <button class="help-link" @click="helpToSettings('sync')">Settings → Sync and data</button>.</p>
+            <h3>Syncing</h3>
+            <ul>
+              <li>The app refreshes in the background while its server runs. <b>Sync now</b> refreshes right away.</li>
+              <li>Blockchain data comes from a public service (mempool.space by default). It sees which addresses are looked up; your own node is the private option.</li>
+            </ul>
+            <h3>The app's server</h3>
+            <ul>
+              <li>Opening Coldbook from {{ P.launcher }} starts a small server on {{ P.this_machine }} and opens the dashboard. Closing the browser tab doesn't stop it, so recurring buys and syncs happen on time.</li>
+              <li>To stop it, use <b>Stop server</b> in Settings → Sync and data. It warns you about open orders, pending sends, a running sync or a recurring buy that's due. {{ P.launcher_cap }} starts it again.</li>
+              <li>When you open the app from {{ P.launcher }} after an update, it notices the new code and restarts the server by itself.</li>
+            </ul>
+            <h3>Backups and reset</h3>
+            <ul>
+              <li><b>Download backup</b> saves a copy of your data at any time. Keys aren't in the backup; you'd paste them in again.</li>
+              <li><b>Reset Database</b> (Danger zone) empties the app. It always saves a backup first and keeps your password. With "Also remove saved keys" it also removes every key from the {{ P.keystore_short }} and the app's password and passkeys, ready to hand the app to someone else.</li>
+            </ul>
+          </div>
+
+          <!-- Password and lock -->
+          <div x-show="helpTab === 'security'" class="settings-pane">
+            <div class="settings-h">Password and lock</div>
+            <p class="settings-p">Settings for this are in <button class="help-link" @click="helpToSettings('security')">Settings → Security</button>.</p>
+            <h3>Unlocking</h3>
+            <ul>
+              <li>The app opens on a lock screen. Unlock with your password, or with a passkey ({{ P.unlock }}) once you've added one.</li>
+              <li>The first time, the app asks you to create a password (12 characters or more) and shows a one-time <b>recovery code</b>. Print it or keep it in your password manager.</li>
+              <li>After 5 wrong tries, unlocking pauses for 30 seconds, then longer each time, up to 15 minutes. Restarting doesn't reset that.</li>
+            </ul>
+            <h3>Locking</h3>
+            <ul>
+              <li><b>Lock now:</b> the lock button at the top, or press <kbd>L</kbd>.</li>
+              <li><b>Auto-lock:</b> after 1, 5, 15, 30 or 60 minutes with no mouse or keyboard activity (15 by default). With it on, you also sign in again at least every 12 hours. Turned off, the app stays unlocked until you lock it, for up to 30 days.</li>
+              <li><b>{{ P.machine }} sleep:</b> closing the lid or sleeping the {{ P.machine }} locks the app (you can turn this off).</li>
+              <li>Recurring buys keep running on schedule while the app is locked.</li>
+            </ul>
+            <h3>Confirm it's you</h3>
+            <p>Buys, sends, moves between portfolios, recurring-buy changes, new Coinbase keys, trading limits and Reset Database ask for your password or passkey again if you last confirmed more than 5 minutes ago.</p>
+            <h3>Forgot your password?</h3>
+            <ol>
+              <li><b>Passkey:</b> on the lock screen choose Forgot password?, unlock with your passkey, then change the password in Settings → Security.</li>
+              <li><b>Recovery code:</b> enter it under Forgot password? with a new password. Each code works once; you get a new one straight away.</li>
+              <li><b>{{ P.shell }}:</b> in the app folder run <code>{{ P.reset_cmd }}</code>. It clears only the login (password, recovery code, passkeys). Your data and {{ P.keystore_short }} keys stay, and the app asks for a new password.</li>
+            </ol>
+            <p>None of these use email or leave {{ P.this_machine }}.</p>
+          </div>
+
+          <!-- Troubleshooting -->
+          <div x-show="helpTab === 'trouble'" class="settings-pane">
+            <div class="settings-h">Troubleshooting</div>
+            <p class="settings-p">Messages you might see, and what to do.</p>
+            <div class="help-faq">
+              <h3>Coinbase: "does not have enough funds … to cover network fees"</h3>
+              <p>The network fee comes on top of the amount. Use <b>All</b> in the Send tab, or the "Review the most you can send" button that appears: both leave room for the fee.</p>
+              <h3>Ledger Live: "Use the Ledger device you originally set up this account with"</h3>
+              <p>The Ledger is unlocked with a different PIN (wallet) than the account you're sending from. Lock the Ledger, unlock it with that account's PIN, and try again. A receive address you copied earlier stays valid.</p>
+              <h3>Settings refuses my Coinbase key</h3>
+              <p>It's most likely an Ed25519 key. Create a new one with the signature algorithm set to <b>ECDSA</b> (Advanced settings). Settings also refuses a key made for the wrong portfolio or with the wrong permissions for its slot.</p>
+              <h3>A balance looks out of date</h3>
+              <p>Click <b>Sync now</b> and wait for it to finish. If one source fails, the sync status at the top says which, and <code>data/app.log</code> has the details.</p>
+              <h3>A send is blocked: "Sends must stay with one owner"</h3>
+              <p>Pick the owner of the coins under <b>Whose coins</b>, and a Ledger account with the same owner. If an account's owner is wrong, fix it in <button class="help-link" @click="helpToSettings('ownership')">Settings → Ownership</button>.</p>
+              <h3>"Passkeys need the app at http://localhost"</h3>
+              <p>Passkeys don't work on a numeric address like 127.0.0.1. Open the app from {{ P.launcher }}, which uses <code>http://localhost:8787</code>. If {{ P.launcher }} is from an older version, rebuild it once with <code>{{ P.launcher_cmd }}</code>.</p>
+              <h3>The app locked by itself</h3>
+              <p>Auto-lock or {{ P.machine }} sleep locked it. Change the timing or turn either off in <button class="help-link" @click="helpToSettings('security')">Settings → Security</button>.</p>
+              <h3>The dashboard doesn't open</h3>
+              <p>The server may be stopped. {{ P.launcher_click }}. If it still doesn't open, the details are in <code>data/app.log</code> and <code>data/launcher.log</code> in the app's folder.</p>
+            </div>
+          </div>
+
+        </div>
+      </div>
+    </div>
+  </div>

@@ -1,0 +1,120 @@
+"""Background jobs (APScheduler, in-process): sync, property estimates, and the trading tick."""
+from __future__ import annotations
+
+import logging
+import threading
+
+from apscheduler.schedulers.background import BackgroundScheduler
+from datetime import datetime, timedelta, timezone
+
+from sqlmodel import Session, select
+
+from app.config import get_settings
+from app.db import get_engine
+from app.models import SendRequest, TradeOrder
+
+log = logging.getLogger(__name__)
+scheduler = BackgroundScheduler(timezone="UTC")
+
+
+def run_ledger_sync(full_scan: bool = False) -> None:
+    """Sync every configured account (all coins). Errors end up in SyncState, never raised."""
+    from app.services.sync import run_sync
+
+    settings = get_settings()
+    with Session(get_engine()) as s:
+        run_sync(s, settings, full_scan=full_scan)
+
+
+def trigger_ledger_sync_async() -> None:
+    threading.Thread(target=run_ledger_sync, name="ledger-sync", daemon=True).start()
+
+
+def run_property_refresh() -> None:
+    """RentCast estimates, separate from the full sync: each property at most every 30 days, and never
+    beyond the monthly call budget (see app/services/properties.py)."""
+    from app.services.properties import refresh_all_hpi, refresh_due
+
+    try:
+        with Session(get_engine()) as s:
+            refresh_all_hpi(s)  # FHFA index: free, cached for a week
+            n = refresh_due(s)
+        if n:
+            log.info("RentCast: %d property estimate(s) refreshed", n)
+    except Exception:
+        log.exception("Property refresh failed")
+
+
+def trigger_property_refresh_async() -> None:
+    threading.Thread(target=run_property_refresh, name="property-refresh", daemon=True).start()
+
+
+def run_trade_tick() -> None:
+    """Every minute: follow open buys and sends, and run DCA plans that are due. Uses only the
+    Trade / Transfer keys; does nothing when neither is saved."""
+    from app.services import accounts as acc
+    from app.services import trading, transfers
+
+    try:
+        can_trade = bool(trading.trade_portfolios())
+        if not (can_trade or acc.write_credentials("transfer")):
+            return
+        with Session(get_engine()) as s:
+            before = {o.id for o in s.exec(select(TradeOrder).where(TradeOrder.status == "working")).all()}
+            if can_trade:
+                trading.run_due_plans(s)
+                trading.tick(s)
+            pend = {r.id for r in s.exec(select(SendRequest).where(SendRequest.status == "pending")).all()}
+            if acc.write_credentials("transfer"):
+                transfers.tick_sends(s)
+            sent = [r for r in s.exec(select(SendRequest).where(SendRequest.id.in_(pend))).all()
+                    if r.status == "completed"] if pend else []
+            done = [o for o in s.exec(select(TradeOrder).where(TradeOrder.id.in_(before))).all()
+                    if o.status != "working" and o.filled_base not in ("0", "")] if before else []
+        if done or sent:
+            trigger_ledger_sync_async()  # bring the new coins into balances and cost basis
+        if sent:
+            # Coinbase marks a send done once it's broadcast; the Ledger sees it on-chain a bit later.
+            for minutes in (15, 45):
+                scheduler.add_job(run_ledger_sync, "date", run_date=datetime.now(timezone.utc) + timedelta(minutes=minutes),
+                                  id=f"after_send_{minutes}", replace_existing=True)
+    except Exception:
+        log.exception("Trading tick failed")
+
+
+def trigger_trade_tick_soon() -> None:
+    if scheduler.running:
+        scheduler.add_job(run_trade_tick, "date", id="trade_tick_soon", replace_existing=True,
+                          run_date=datetime.now(timezone.utc) + timedelta(seconds=20))
+
+
+def sync_interval_minutes() -> int:
+    from app.services.accounts import pref
+
+    with Session(get_engine()) as s:
+        return pref(s, "sync_interval", get_settings().SYNC_INTERVAL_MINUTES)
+
+
+def reschedule(minutes: int | None = None) -> None:
+    minutes = sync_interval_minutes() if minutes is None else minutes
+    if scheduler.get_job("ledger_sync"):
+        scheduler.remove_job("ledger_sync")
+    if minutes > 0:
+        scheduler.add_job(run_ledger_sync, "interval", minutes=minutes, id="ledger_sync",
+                          max_instances=1, coalesce=True, replace_existing=True)
+
+
+def start() -> None:
+    if not scheduler.running:
+        scheduler.start()
+    reschedule()
+    # Once a day; only properties not checked in 30 days actually use a RentCast call.
+    scheduler.add_job(run_property_refresh, "interval", hours=24, id="property_refresh", max_instances=1,
+                      coalesce=True, replace_existing=True)
+    scheduler.add_job(run_trade_tick, "interval", seconds=60, id="trade_tick", max_instances=1, coalesce=True,
+                      replace_existing=True)
+
+
+def stop() -> None:
+    if scheduler.running:
+        scheduler.shutdown(wait=False)

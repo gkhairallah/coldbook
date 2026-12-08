@@ -1,0 +1,461 @@
+"""Unified, multi-asset data model.
+
+Amounts are integers in each asset's *base unit* (see app/assets.py), so balances and cost basis
+never suffer floating-point drift: BTC/LTC satoshis (1e-8), ETH gwei (1e-9), SOL lamports (1e-9),
+XRP drops (1e-6). The API layer converts to whole coins for display.
+
+`amount_base` is always a positive magnitude; the direction comes from `tx_type`:
+    +  BUY, TRANSFER_IN
+    -  SELL, TRANSFER_OUT
+    0  SELF_TRANSFER (only the fee leaves the wallet)
+    -  FEE (fee-only rows, e.g. a failed or token-only transaction)
+`fee_base` is charged to this wallet only when this wallet paid it.
+"""
+from __future__ import annotations
+
+from datetime import date, datetime, timezone
+from enum import Enum
+
+from sqlalchemy import UniqueConstraint
+from sqlmodel import Field, SQLModel
+
+
+def utcnow() -> datetime:
+    return datetime.now(timezone.utc)
+
+
+class Source(str, Enum):
+    LEDGER = "ledger"
+    COINBASE = "coinbase"
+
+
+class TxType(str, Enum):
+    BUY = "BUY"
+    SELL = "SELL"
+    TRANSFER_IN = "TRANSFER_IN"
+    TRANSFER_OUT = "TRANSFER_OUT"
+    SELF_TRANSFER = "SELF_TRANSFER"
+    FEE = "FEE"
+
+
+INFLOW = {TxType.BUY, TxType.TRANSFER_IN}
+OUTFLOW = {TxType.SELL, TxType.TRANSFER_OUT, TxType.FEE}
+
+
+class Transaction(SQLModel, table=True):
+    """One row per (source, asset, tx_hash). The same on-chain hash can legitimately appear twice:
+    as a Coinbase withdrawal and as the matching Ledger deposit. Phase 2 links them via
+    `linked_transaction_id` so cost basis carries over instead of being counted twice.
+    For account-based chains (ETH/SOL/XRP) one row covers all of your accounts on that chain,
+    so a transfer between two of your own accounts is a single SELF_TRANSFER."""
+
+    __table_args__ = (UniqueConstraint("source", "asset", "tx_hash", name="uq_source_asset_tx_hash"),)
+
+    id: int | None = Field(default=None, primary_key=True)
+    asset: str = Field(index=True, default="BTC")
+    tx_hash: str = Field(index=True)
+    timestamp_utc: datetime = Field(index=True)
+    source: Source = Field(index=True)
+    tx_type: TxType = Field(index=True)
+    amount_base: int = 0
+    fiat_value_usd: float | None = None
+    fee_base: int = 0
+    fee_usd: float | None = None
+    notes: str | None = None
+    accounts: str | None = None  # Ledger rows: JSON {account fingerprint: signed change in base units, fee included}
+
+    confirmed: bool = True
+    block_height: int | None = None
+    usd_price: float | None = None  # asset/USD price used for the fiat values above
+    linked_transaction_id: int | None = Field(default=None, foreign_key="transaction.id")  # Phase 2
+    external_id: str | None = None  # e.g. Coinbase fill/order id (Phase 2)
+    created_at: datetime = Field(default_factory=utcnow)
+    updated_at: datetime = Field(default_factory=utcnow)
+
+
+class WalletAddress(SQLModel, table=True):
+    """Addresses of each Ledger account. For xpub assets (BTC, LTC) these are derived, with
+    chain 0 = receive and 1 = change. Account-based assets (ETH, SOL, XRP) have exactly one row
+    (chain 0, index 0) whose funded/spent columns hold the current balance in base units."""
+
+    __table_args__ = (UniqueConstraint("account", "chain", "index", name="uq_account_chain_index"),)
+
+    id: int | None = Field(default=None, primary_key=True)
+    address: str = Field(index=True, unique=True)
+    asset: str = Field(index=True, default="BTC")
+    account: str = Field(index=True)  # non-reversible key fingerprint, never the key itself
+    script_type: str = "p2wpkh"
+    chain: int
+    index: int
+    tx_count: int = 0  # confirmed tx count, as last seen by the indexer
+    synced_tx_count: int = 0  # confirmed tx count when this address's history was last saved
+    funded_sat: int = 0
+    spent_sat: int = 0
+    last_checked: datetime | None = None
+
+
+class SyncState(SQLModel, table=True):
+    """One row per source. Holds the status shown in the UI."""
+
+    source: Source = Field(primary_key=True)
+    status: str = "idle"  # idle | running | ok | error
+    message: str | None = None
+    last_started: datetime | None = None
+    last_finished: datetime | None = None
+    last_success: datetime | None = None
+    addresses_scanned: int = 0
+    tx_found: int = 0
+
+
+class Setting(SQLModel, table=True):
+    """Small key/value store for app state (never secrets)."""
+
+    key: str = Field(primary_key=True)
+    value: str
+
+
+class PriceCache(SQLModel, table=True):
+    """Historical asset/USD, one row per asset per UTC hour."""
+
+    asset: str = Field(primary_key=True)
+    hour_utc: datetime = Field(primary_key=True)
+    usd: float
+
+
+# ---------------------------------------------------------------------------
+# Cost basis scaffolding (filled once Coinbase buy prices are imported in Phase 2)
+# ---------------------------------------------------------------------------
+
+
+class CostBasisMethod(str, Enum):
+    FIFO = "FIFO"
+    HIFO = "HIFO"
+
+
+class TaxLot(SQLModel, table=True):
+    """A parcel of BTC acquired at a known USD cost. Self-transfers move a lot between
+    locations (Coinbase -> Ledger) without disposing of it, so `location` changes but
+    acquisition date and cost stay the same."""
+
+    id: int | None = Field(default=None, primary_key=True)
+    acquired_transaction_id: int = Field(foreign_key="transaction.id", index=True)
+    acquired_at: datetime = Field(index=True)
+    asset: str = Field(index=True, default="BTC")
+    location: Source
+    amount_base: int
+    remaining_base: int
+    cost_usd: float  # total cost incl. acquisition fees
+    notes: str | None = None
+
+    @property
+    def unit_cost_usd(self) -> float:
+        from app.assets import ASSETS
+
+        units = self.amount_base / ASSETS[self.asset].base
+        return self.cost_usd / units if units else 0.0
+
+
+class LotDisposal(SQLModel, table=True):
+    """Links part of a lot to the transaction that disposed of it (SELL, or a fee paid in BTC)."""
+
+    id: int | None = Field(default=None, primary_key=True)
+    lot_id: int = Field(foreign_key="taxlot.id", index=True)
+    disposal_transaction_id: int = Field(foreign_key="transaction.id", index=True)
+    amount_base: int
+    proceeds_usd: float
+    cost_basis_usd: float
+    method: CostBasisMethod
+    disposed_at: datetime
+
+
+# ---------------------------------------------------------------------------
+# Phase 3: buying, DCA and sends through Coinbase (separate write keys, see app/services/trading.py)
+# ---------------------------------------------------------------------------
+
+
+class DcaPlan(SQLModel, table=True):
+    """A recurring buy. Times are local (the Mac's time zone); next_run is stored in UTC."""
+
+    id: int | None = Field(default=None, primary_key=True)
+    asset: str = "BTC"
+    funding: str = "USD"  # USD | USDC
+    portfolio: str = "primary"  # Coinbase portfolio it buys in (primary | personal)
+    amount_usd: float = 0.0
+    frequency: str = "weekly"  # daily | weekly | biweekly | monthly
+    weekday: int = 0  # 0 = Monday (weekly, biweekly)
+    day_of_month: int = 1  # 1-28 (monthly)
+    hour: int = 9
+    minute: int = 0
+    mode: str = "maker"  # maker (post-only limit at the bid) | market
+    fallback: str = "market"  # maker only: market | reprice
+    paused: bool = False
+    next_run: datetime | None = None
+    last_run: datetime | None = None
+    last_status: str | None = None
+    created_at: datetime = Field(default_factory=utcnow)
+
+
+class TradeOrder(SQLModel, table=True):
+    """One buy the user asked for (by hand or from a DCA plan). A maker buy can take several Coinbase
+    orders (reprices, then maybe a market order for the rest); each is kept in `attempts` (JSON)."""
+
+    id: int | None = Field(default=None, primary_key=True)
+    client_order_id: str = Field(unique=True)  # idempotency key; attempt n uses "<id>-<n>"
+    plan_id: int | None = Field(default=None, index=True)
+    asset: str
+    funding: str = "USD"
+    portfolio: str = "primary"  # Coinbase portfolio the order was placed in (primary | personal)
+    product_id: str
+    amount_usd: float
+    mode: str = "maker"
+    fallback: str = "market"
+    status: str = Field(default="working", index=True)  # working | filled | partial | cancelled | failed
+    attempts: str = "[]"
+    filled_base: str = "0"  # decimal string, sum over attempts
+    filled_value: str = "0"  # quote currency spent (excl. fees)
+    fees: str = "0"
+    avg_price: float | None = None
+    error: str | None = None
+    deadline: datetime | None = None  # when the current maker attempt is cancelled
+    created_at: datetime = Field(default_factory=utcnow, index=True)
+    updated_at: datetime = Field(default_factory=utcnow)
+
+
+class PortfolioMove(SQLModel, table=True):
+    """Funds moved between two Coinbase portfolios (e.g. Primary -> Personal): instant, free, not a sale.
+    Each move changes which owner holds the funds, so it always carries a note. The CoinbaseTx ids of both
+    legs are filled in by the sync once Coinbase reports them (see app/services/moves.py match_legs)."""
+
+    id: int | None = Field(default=None, primary_key=True)
+    idem: str = Field(unique=True)  # one move per click, even if the request is retried
+    source: str  # portfolio slot: primary | personal
+    target: str
+    currency: str  # USD, USDC, BTC, ...
+    amount: str  # decimal string, in `currency`
+    usd_value: float | None = None
+    note: str
+    status: str = Field(default="completed", index=True)  # completed | failed
+    error: str | None = None
+    source_tx_id: str | None = None  # CoinbaseTx id of the outgoing leg (source portfolio)
+    target_tx_id: str | None = None  # CoinbaseTx id of the incoming leg (target portfolio)
+    created_at: datetime = Field(default_factory=utcnow, index=True)
+    updated_at: datetime = Field(default_factory=utcnow)
+
+
+class SendRequest(SQLModel, table=True):
+    """A send from Coinbase to one of the user's own Ledger addresses."""
+
+    id: int | None = Field(default=None, primary_key=True)
+    idem: str = Field(unique=True)
+    asset: str
+    amount: str  # decimal string, in the coin
+    usd_value: float | None = None
+    address: str
+    ledger_account: str  # account fingerprint (never the xpub)
+    coinbase_account_id: str
+    entity: str | None = None  # whose coins: "me" or a business id (Settings → Ownership)
+    coinbase_tx_id: str | None = None
+    status: str = Field(default="pending", index=True)  # pending | completed | failed | cancelled
+    network_hash: str | None = None
+    error: str | None = None
+    created_at: datetime = Field(default_factory=utcnow, index=True)
+    updated_at: datetime = Field(default_factory=utcnow)
+
+
+# ---------------------------------------------------------------------------
+# Coinbase (Phase 2): raw read-only mirror of the Coinbase App API (v2)
+# ---------------------------------------------------------------------------
+
+
+class CoinbaseAccount(SQLModel, table=True):
+    """One Coinbase wallet (one per currency, incl. the USD cash wallet). Amounts are decimal strings."""
+
+    id: str = Field(primary_key=True)  # Coinbase account uuid
+    currency: str = Field(index=True)
+    portfolio: str = Field(default="primary", index=True)  # Coinbase portfolio slot: primary | personal
+    name: str | None = None
+    kind: str | None = None  # wallet | fiat | vault
+    balance: str = "0"
+    tx_checked: datetime | None = None
+    updated_at: datetime = Field(default_factory=utcnow)
+
+
+class CoinbaseTx(SQLModel, table=True):
+    """Every Coinbase transaction as Coinbase reports it, for any currency (incl. USD deposits)."""
+
+    id: str = Field(primary_key=True)  # Coinbase transaction uuid
+    account_id: str = Field(index=True)
+    currency: str = Field(index=True)
+    portfolio: str = Field(default="primary", index=True)  # Coinbase portfolio slot: primary | personal
+    type: str = Field(index=True)  # buy, sell, send, receive, advanced_trade_fill, fiat_deposit, trade, ...
+    status: str = "completed"
+    amount: str = "0"  # signed, in `currency`
+    native_usd: float | None = None  # signed USD value from Coinbase
+    created_at: datetime = Field(index=True)
+    title: str | None = None
+    subtitle: str | None = None
+    network_hash: str | None = Field(default=None, index=True)
+    network_fee: str | None = None
+    network_fee_currency: str | None = None
+    side: str | None = None  # BUY / SELL (advanced trade fills)
+    product_id: str | None = None
+    order_id: str | None = Field(default=None, index=True)  # Advanced Trade order this fill belongs to
+    fill_price: float | None = None
+    commission: float | None = None  # in the quote currency (usually USD)
+
+
+# ---------------------------------------------------------------------------
+# Taxes: your own inputs. Everything else in a tax report is computed from the rows above.
+# ---------------------------------------------------------------------------
+
+
+class TaxImport(SQLModel, table=True):
+    """A row imported from a CSV (Coinbase Pro fills or statements, Coinbase transaction history,
+    or a hand-made file) for history the Coinbase API no longer returns."""
+
+    id: str = Field(primary_key=True)  # stable hash of the source row, so re-importing is harmless
+    file_name: str
+    wallet: str  # "Coinbase", "Coinbase Pro", ...
+    kind: str  # BUY | SELL | INCOME | IN | OUT
+    asset: str = Field(index=True)
+    qty: str  # positive decimal string
+    usd: float | None = None  # BUY: total cost incl. fees; SELL: net proceeds; INCOME: value received
+    ts: datetime = Field(index=True)
+    ref: str | None = None  # trade / transfer id from the file
+    network_hash: str | None = None
+    note: str | None = None
+    imported_at: datetime = Field(default_factory=utcnow)
+
+
+class ManualBasis(SQLModel, table=True):
+    """Your own record of where coins with no purchase on file came from: part (or all) of one
+    incoming transfer or uncovered sale, with its original purchase date and cost."""
+
+    id: int | None = Field(default=None, primary_key=True)
+    event_key: str = Field(index=True)
+    qty: str
+    acquired_on: datetime
+    cost_usd: float
+    note: str | None = None
+    created_at: datetime = Field(default_factory=utcnow)
+
+
+class TaxImportFile(SQLModel, table=True):
+    """The original CSV exactly as you imported it, so it can be downloaded again later."""
+
+    file_name: str = Field(primary_key=True)
+    text: str
+    format: str | None = None
+    imported_at: datetime = Field(default_factory=utcnow)
+
+
+# ---------------------------------------------------------------------------
+# Copilot Money (read-only, from the Copilot Mac app's local data): bank, investment, credit, loans
+# ---------------------------------------------------------------------------
+
+
+class CopilotAccount(SQLModel, table=True):
+    """One account as Copilot Money reports it. Rebuilt by every sync; your include/exclude
+    choices are kept separately in `setting` (copilot_include:<id>)."""
+
+    id: str = Field(primary_key=True)
+    name: str
+    institution: str | None = None
+    type: str | None = None  # Copilot's own type/subtype text
+    category: str = "other"  # cash | investment | credit | loan | crypto | other
+    balance: float = 0.0  # as Copilot reports it (debts may be positive)
+    currency: str = "USD"
+    hidden: bool = False
+    excluded_reason: str | None = None  # set when the dashboard already tracks it directly (Coinbase, Ledger)
+    balance_as_of: datetime | None = None  # when Copilot last refreshed this balance
+    updated_at: datetime = Field(default_factory=utcnow)
+
+
+# ---------------------------------------------------------------------------
+# Real estate: your properties and their value estimates (your own data, never rebuilt)
+# ---------------------------------------------------------------------------
+
+
+class Property(SQLModel, table=True):
+    """A home or other property counted in net worth. Its value is your override when set, otherwise
+    the median of its estimates: Zillow (through Copilot, when linked), RentCast and any you add."""
+
+    id: int | None = Field(default=None, primary_key=True)
+    label: str
+    address: str | None = None
+    copilot_account_id: str | None = Field(default=None, index=True)  # a Copilot real-estate account
+    override_value: float | None = None
+    override_note: str | None = None
+    rentcast_value: float | None = None
+    rentcast_low: float | None = None
+    rentcast_high: float | None = None
+    rentcast_at: datetime | None = None
+    rentcast_error: str | None = None
+    rentcast_subject: str | None = None  # JSON: the beds/baths/sq ft RentCast valued (from public records)
+    beds: float | None = None  # your corrections, sent to RentCast when set
+    baths: float | None = None
+    sqft: int | None = None
+    purchase_price: float | None = None  # last sale, carried forward with the FHFA house price index
+    purchase_date: date | None = None
+    hpi_cbsa: str | None = None  # FHFA metro area id, e.g. 12420 = Austin-Round Rock-San Marcos, TX
+    hpi_value: float | None = None
+    hpi_detail: str | None = None  # JSON: factor, quarters, metro name
+    excluded_sources: str | None = None  # JSON list of estimate keys left out of the median
+    created_at: datetime = Field(default_factory=utcnow)
+
+
+class PropertyEstimate(SQLModel, table=True):
+    """An estimate you entered yourself (Redfin, Realtor.com, an appraisal, ...)."""
+
+    id: int | None = Field(default=None, primary_key=True)
+    property_id: int = Field(index=True, foreign_key="property.id")
+    source: str
+    value: float
+    low: float | None = None
+    high: float | None = None
+    as_of: datetime = Field(default_factory=utcnow)
+
+
+class ManualAccount(SQLModel, table=True):
+    """A balance you enter yourself (e.g. a pension). Your own data: never rebuilt."""
+
+    id: int | None = Field(default=None, primary_key=True)
+    name: str
+    category: str = "retirement"  # retirement | investment | cash | other | loan
+    balance: float = 0.0
+    as_of: date | None = None
+    remind_days: int = 90  # flag the balance as needing an update after this many days (0 = never)
+    counted: bool = True  # counted in the net worth total
+    notes: str | None = None
+    created_at: datetime = Field(default_factory=utcnow)
+
+
+class ManualBalance(SQLModel, table=True):
+    """History of a manual account's balance, one row per update."""
+
+    id: int | None = Field(default=None, primary_key=True)
+    account_id: int = Field(index=True)
+    balance: float
+    as_of: date
+    created_at: datetime = Field(default_factory=utcnow)
+
+
+class MetalItem(SQLModel, table=True):
+    """Physical gold, silver, platinum or palladium you own. Your own data: never rebuilt.
+    Pure metal = quantity × weight (troy oz) × purity; value = pure oz × spot × (1 + premium)."""
+
+    id: int | None = Field(default=None, primary_key=True)
+    metal: str = "gold"  # gold | silver | platinum | palladium
+    product: str = ""  # e.g. "American Gold Eagle 1 oz"
+    form: str = "coin"  # coin | bar | round | other
+    quantity: float = 1.0
+    weight: float = 1.0  # gross weight of one piece
+    weight_unit: str = "ozt"  # ozt | g | kg
+    purity: float = 0.999  # fineness, 0-1
+    premium_pct: float = 0.0  # optional collector premium over melt value
+    purchase_date: date | None = None
+    cost_usd: float | None = None  # total paid for all pieces
+    location: str | None = None
+    notes: str | None = None
+    created_at: datetime = Field(default_factory=utcnow)
+    updated_at: datetime = Field(default_factory=utcnow)

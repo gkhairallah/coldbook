@@ -1,0 +1,23 @@
+{# Status text only. Polled while a sync runs; the button lives outside it so it never re-renders. #}
+{% set running = st.status == "running" %}
+<div id="sync-status" class="sync-line"
+     {% if poll %}hx-get="/ui/sync/status" hx-trigger="every 1s" hx-swap="outerHTML"{% endif %}
+     data-status="{{ st.status }}">
+  {% if running %}
+    <div class="text-[12.5px] text-fg-2">{{ st.message or "Syncing" }}</div>
+    <div class="text-[11.5px] text-fg-3 num">{{ st.addresses_scanned }} addresses · {{ st.tx_found }} transactions</div>
+  {% elif st.status == "error" %}
+    <div class="text-[12.5px] text-danger">Sync failed</div>
+    <div class="text-[11.5px] text-fg-3 max-w-[260px] truncate" title="{{ st.message }}">{{ st.message }}</div>
+  {% elif st.status == "partial" %}
+    <div class="text-[12.5px] text-fg-2">Synced <time data-rel="{{ st.last_success.isoformat() }}{% if not st.last_success.tzinfo %}Z{% endif %}"></time></div>
+    <div class="text-[11.5px] text-amber-300 max-w-[260px] truncate" title="{{ st.message }}">{{ st.message }}</div>
+  {% elif st.last_success %}
+    <div class="text-[12.5px] text-fg-2">Synced <time data-rel="{{ st.last_success.isoformat() }}{% if not st.last_success.tzinfo %}Z{% endif %}"></time></div>
+    <div class="text-[12px] text-fg-3">{% if st.tx_found %}{{ st.tx_found }} updated{% else %}Up to date{% endif %}</div>
+  {% elif not configured %}
+    <div class="text-[12.5px] text-fg-3">Ledger not configured</div>
+  {% else %}
+    <div class="text-[12.5px] text-fg-3">Never synced</div>
+  {% endif %}
+</div>

@@ -1,0 +1,473 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Taxes · Coldbook</title>
+  <meta name="theme-color" content="#0a0a0c">
+  <meta name="color-scheme" content="dark">
+  <link rel="manifest" href="/manifest.json">
+  <link rel="icon" href="/static/icons/icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/static/css/app.css?v={{ v }}">
+  <script src="/static/js/theme.js?v={{ v }}"></script>
+  <script src="/static/js/webauthn.js?v={{ v }}" defer></script>
+  <script src="/static/js/lock.js?v={{ v }}" defer></script>
+  <script src="/static/js/motion.js?v={{ v }}" defer></script>
+  <script src="/static/js/tax.js?v={{ v }}" defer></script>
+  <script src="/static/vendor/alpine.min.js" defer></script>
+</head>
+<body class="antialiased page-tax" x-data="tax" x-init="init()">
+  <div class="glow-bg"></div>
+  <div class="progress-bar" x-show="loading" x-cloak></div>
+
+  <div class="relative z-10 mx-auto max-w-[1120px] px-5 sm:px-8 pb-24">
+
+    <header class="tax-head pt-6 pb-8">
+      <div class="flex flex-wrap items-center justify-between gap-4">
+      <div class="flex items-center gap-3 enter" style="--i:0">
+        <a href="/" class="btn btn-ghost !px-2.5" aria-label="Back to portfolio" title="Back to portfolio">
+          <svg class="size-[18px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6"/></svg>
+        </a>
+        <div class="leading-tight">
+          <div class="text-[15px] font-semibold tracking-tight">Taxes</div>
+          <div class="text-[12px] text-fg-3">Cost basis and gains by tax year</div>
+        </div>
+      </div>
+      <div class="flex flex-wrap items-center justify-end gap-1.5 enter" style="--i:1">
+        <button type="button" class="btn btn-ghost !px-2.5 lock-btn" data-lock-now aria-label="Lock now" title="Lock now (L)">
+          <svg class="size-[18px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="4.5" y="10.5" width="15" height="10" rx="2.5"/><path class="lock-shackle" d="M8 10.5V7.5a4 4 0 0 1 8 0v3"/></svg>
+        </button>
+        <button type="button" class="btn btn-ghost !px-2.5 theme-toggle" data-theme-toggle aria-label="Switch between dark and light" title="Switch between dark and light">
+          <svg class="size-[18px] ico-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M20.5 14.2A8.5 8.5 0 1 1 9.8 3.5a6.8 6.8 0 0 0 10.7 10.7z"/></svg>
+          <svg class="size-[18px] ico-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2.5v2M12 19.5v2M4.6 4.6l1.4 1.4M18 18l1.4 1.4M2.5 12h2M19.5 12h2M4.6 19.4 6 18M18 6l1.4-1.4"/></svg>
+        </button>
+        <button class="btn btn-ghost !px-2.5" :class="discreet && '!text-btc'" @click="toggleDiscreet()" :aria-pressed="discreet ? 'true' : 'false'" aria-label="Discreet view" :title="discreet ? 'Discreet view is on: amounts hidden (press D)' : 'Discreet view: hide amounts (press D)'">
+          <svg class="size-[18px]" x-show="!discreet" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>
+          <svg class="size-[18px]" x-show="discreet" x-cloak viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M10.6 5.1A10.8 10.8 0 0 1 12 5c6.5 0 10 7 10 7a17.6 17.6 0 0 1-2.6 3.6M6.6 6.6A17.4 17.4 0 0 0 2 12s3.5 7 10 7a10.6 10.6 0 0 0 5.4-1.5"/><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2"/><path d="m3 3 18 18"/></svg>
+          <span class="hidden sm:inline" x-show="discreet" x-cloak>Discreet</span>
+        </button>
+        <a class="btn btn-ghost" :href="`/tax/report/${year}${entQ('?')}`" target="_blank" rel="noopener">Printable report</a>
+        <a class="btn btn-primary btn-export" :href="`/api/tax/export/${year}${entQ('?')}`" download :title="entity === 'all' ? 'Everything, with an Owner column' : 'Only ' + ownerName(entity)">
+          <svg class="size-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11"/><path d="m7 10 5 5 5-5"/><path d="M5 20h14"/></svg>
+          <span x-text="entity === 'all' || !multiOwner() ? 'Export for CPA' : 'Export ' + ownerName(entity)"></span>
+        </a>
+      </div>
+      </div>
+      <p class="legal-note enter" style="--i:2;margin-bottom:12px"><span><strong>US only, not tax advice.</strong> {{ LEGAL.TAX_NOTICE }}</span></p>
+      <div class="tax-filters flex flex-wrap items-center gap-2.5 enter" style="--i:2">
+        <div class="seg owner-seg" x-show="r && multiOwner()" x-cloak role="group" aria-label="Whose taxes">
+          <button type="button" class="!px-3 rounded-[9px]" :class="entity === 'all' && '!text-fg bg-ink-3 shadow'" :aria-pressed="entity === 'all'" @click="pickEntity('all')">All</button>
+          <template x-for="o in owners()" :key="o.id">
+            <button type="button" class="!px-3 rounded-[9px]" :class="entity === o.id && '!text-fg bg-ink-3 shadow'" :aria-pressed="entity === o.id" @click="pickEntity(o.id)" x-text="o.name"></button>
+          </template>
+        </div>
+        <div class="seg year-seg" x-show="r" x-cloak role="group" aria-label="Tax year" @click.outside="yrMenu = false" @keydown.escape="yrMenu = false">
+          <template x-for="y in recentYears()" :key="y">
+            <button type="button" class="!px-3 rounded-[9px] num" :class="year === y && '!text-fg bg-ink-3 shadow'" :aria-pressed="year === y" @click="pickYear(y)" x-text="y"></button>
+          </template>
+          <button type="button" class="!px-3 rounded-[9px] num yr-more" x-show="olderYears().length" :class="olderYears().includes(year) && '!text-fg bg-ink-3 shadow'"
+                  :aria-pressed="olderYears().includes(year)" aria-haspopup="menu" :aria-expanded="yrMenu" @click="yrMenu = !yrMenu">
+            <span x-text="olderYears().includes(year) ? year : 'Earlier'"></span>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>
+          </button>
+          <div class="yr-menu" x-show="yrMenu" x-cloak role="menu" aria-label="Earlier tax years"
+               x-transition:enter="pop-enter" x-transition:enter-start="pop-from" x-transition:enter-end="pop-to"
+               x-transition:leave="pop-leave" x-transition:leave-start="pop-to" x-transition:leave-end="pop-from">
+            <div class="ent-menu-h">Earlier years</div>
+            <div class="yr-grid">
+              <template x-for="y in olderYears()" :key="y">
+                <button type="button" role="menuitemradio" class="yr-opt num" :aria-checked="year === y" @click="pickYear(y); yrMenu = false" x-text="y"></button>
+              </template>
+            </div>
+          </div>
+        </div>
+      </div>
+    </header>
+
+    <template x-if="error">
+      <div class="card p-6 mb-5 text-[14px] text-danger" x-text="error"></div>
+    </template>
+
+    <!-- Missing basis banner -->
+    <template x-if="r && missingRows.length">
+      <section class="card p-5 sm:p-6 mb-5 enter border-amber-400/25" style="--i:2">
+        <div class="flex flex-wrap items-start gap-4 justify-between">
+          <div class="max-w-2xl">
+            <div class="text-[15px] font-semibold tracking-tight text-amber-200">Some <span x-text="year"></span> sales have no purchase on file</div>
+            <p class="text-[13.5px] text-fg-2 mt-1.5 leading-relaxed">
+              <span x-text="missingRows.length"></span> of <span x-text="r.disposals.length"></span> lots sold
+              (<span class="num" x-text="usd0(missingProceeds)"></span> of proceeds) came from transfers this app can't trace to a purchase.
+              Their gain isn't counted below. Import your Coinbase Pro history, or enter what you paid from your own records.
+            </p>
+          </div>
+          <button class="btn btn-ghost" @click="setTab('inputs')" x-text="`Fill in ${inputsForYear.length} ${inputsForYear.length === 1 ? 'item' : 'items'}`"></button>
+        </div>
+      </section>
+    </template>
+
+    <!-- Summary tiles -->
+    <section class="grid gap-4 sm:grid-cols-2 lg:grid-cols-4 mb-5">
+      <template x-if="!r"><div class="card p-6 h-[118px] skeleton sm:col-span-2 lg:col-span-4"></div></template>
+      <template x-if="r">
+        <div class="contents">
+          <div class="card p-5 enter" style="--i:3">
+            <div class="eyebrow mb-2">Short-term gain</div>
+            <div class="text-[26px] font-semibold tracking-tight num" :class="gainClass(s.short.gain)" x-text="signed(s.short.gain)"></div>
+            <div class="text-[12px] text-fg-3 mt-1 num" x-text="`${s.short.rows} lots · held a year or less`"></div>
+            <div class="text-[12px] text-amber-300/90 mt-0.5" x-show="s.short.missing_rows" x-text="`${s.short.missing_rows} without basis not included`"></div>
+          </div>
+          <div class="card p-5 enter" style="--i:4">
+            <div class="eyebrow mb-2">Long-term gain</div>
+            <div class="text-[26px] font-semibold tracking-tight num" :class="gainClass(s.long.gain)" x-text="signed(s.long.gain)"></div>
+            <div class="text-[12px] text-fg-3 mt-1 num" x-text="`${s.long.rows} lots · held over a year`"></div>
+            <div class="text-[12px] text-amber-300/90 mt-0.5" x-show="s.long.missing_rows" x-text="`${s.long.missing_rows} without basis not included`"></div>
+          </div>
+          <div class="card p-5 enter" style="--i:5">
+            <div class="eyebrow mb-2">Rewards income</div>
+            <div class="text-[26px] font-semibold tracking-tight num" x-text="usd(s.income)"></div>
+            <div class="text-[12px] text-fg-3 mt-1 num" x-text="`${r.income.length} payments · ordinary income`"></div>
+          </div>
+          <div class="card p-5 enter" style="--i:6">
+            <div class="eyebrow mb-2">Proceeds</div>
+            <div class="text-[26px] font-semibold tracking-tight num" x-text="usd0(s.short.proceeds + s.long.proceeds)"></div>
+            <div class="text-[12px] text-fg-3 mt-1 num" x-text="`Cost basis on file ${usd0(s.short.cost + s.long.cost)}`"></div>
+          </div>
+        </div>
+      </template>
+    </section>
+
+    <!-- Tabs -->
+    <section class="card p-3 sm:p-4 enter" style="--i:7" x-show="r" x-cloak>
+      <div class="flex flex-wrap items-center gap-3 justify-between px-3 pt-3 pb-4">
+        <div class="seg flex-wrap">
+          <template x-for="t in [['sales','Sales'],['income','Income'],['yearend','Held at year end'],['inputs','Needs your input'],['now','Holdings now'],['setup','Method & imports']]" :key="t[0]">
+            <button type="button" class="rounded-[9px] flex items-center gap-1.5" :class="tab === t[0] && '!text-fg bg-ink-3 shadow'" :aria-pressed="tab === t[0]" @click="setTab(t[0])">
+              <span x-text="t[1]"></span>
+              <span class="pill !h-[18px] !px-1.5 bg-amber-400/15 text-amber-300" x-show="t[0] === 'inputs' && openInputs.length" x-text="openInputs.length"></span>
+            </button>
+          </template>
+        </div>
+        <div class="text-[12px] text-fg-3" x-show="r" x-text="`Dates in ${r ? r.tz.replace('_',' ') : ''} time`"></div>
+      </div>
+
+      <!-- Sales -->
+      <div x-show="tab === 'sales'" x-transition:enter="tab-enter" x-transition:enter-start="tab-from" x-transition:enter-end="tab-to">
+        <template x-if="r && !r.disposals.length">
+          <div class="py-14 text-center text-[14px] text-fg-2">No sales in <span x-text="year"></span>.</div>
+        </template>
+        <div class="hidden md:grid grid-cols-[minmax(0,1.3fr)_minmax(0,0.9fr)_minmax(0,0.9fr)_minmax(0,0.9fr)_minmax(0,0.9fr)_56px] gap-4 px-4 pb-2 border-b border-line" x-show="r && r.disposals.length">
+          <div class="th">Sold</div><div class="th">Acquired</div><div class="th text-right">Proceeds</div><div class="th text-right">Cost basis</div><div class="th text-right">Gain</div><div class="th text-right">Box</div>
+        </div>
+        <template x-for="(d, i) in sales" :key="i + d.ref + d.acquired">
+          <div class="row enter-row" :style="`--i:${i}`">
+            <button type="button" class="w-full grid grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)] md:grid-cols-[minmax(0,1.3fr)_minmax(0,0.9fr)_minmax(0,0.9fr)_minmax(0,0.9fr)_minmax(0,0.9fr)_56px] gap-4 items-center px-4 py-3 text-left" @click="open = open === i ? null : i" :aria-expanded="open === i">
+              <div class="min-w-0">
+                <div class="text-[14px] font-medium flex items-center gap-2 flex-wrap">
+                  <span class="num" x-text="qty(d.qty)"></span>
+                  <span class="coin-tag" :style="`--coin:${color(d.asset)}`" x-text="d.asset"></span>
+                  <span class="pill" :class="d.term === 'Long' ? 'bg-in-soft text-in' : 'bg-white/[0.06] text-fg-2'" x-text="d.term + '-term'"></span>
+                </div>
+                <div class="text-[12.5px] text-fg-3 num" x-text="date(d.sold) + ' · ' + d.wallet + (multiOwner() && entity === 'all' ? ' · ' + d.owner : '')"></div>
+              </div>
+              <div class="hidden md:block text-[13px] num" :class="d.missing_basis ? 'text-amber-300' : 'text-fg-2'" x-text="d.missing_basis ? 'Unknown' : date(d.acquired)"></div>
+              <div class="hidden md:block text-right num text-[13.5px]" x-text="usd(d.proceeds)"></div>
+              <div class="hidden md:block text-right num text-[13.5px]" :class="d.missing_basis ? 'text-amber-300' : 'text-fg-2'" x-text="d.missing_basis ? 'Missing' : usd(d.cost)"></div>
+              <div class="text-right num text-[14px] font-semibold" :class="gainClass(d.gain)" x-text="d.gain == null ? '—' : signed(d.gain)"></div>
+              <div class="hidden md:block text-right"><span class="pill bg-white/[0.06] text-fg-2" x-text="d.box"></span></div>
+            </button>
+            <div class="expand" :data-open="open === i">
+              <div>
+                <div class="mx-4 mb-3 grid sm:grid-cols-4 gap-4 rounded-xl bg-ink-2 border border-line p-4 text-[12.5px]">
+                  <div><div class="eyebrow mb-1">Came from</div><div class="text-fg-2" x-text="d.origin"></div></div>
+                  <div><div class="eyebrow mb-1" x-text="d.missing_basis ? 'Arrived' : 'Acquired'"></div><div class="num text-fg-2" x-text="date(d.acquired)"></div></div>
+                  <div><div class="eyebrow mb-1">Lot method</div><div class="text-fg-2" x-text="d.method === 'HIFO' ? 'Highest cost first' : 'First in, first out'"></div></div>
+                  <div><div class="eyebrow mb-1">Form 8949</div><div class="text-fg-2" x-text="'Box ' + d.box"></div></div>
+                  <div class="sm:col-span-4 flex flex-wrap gap-2" x-show="d.flags.length">
+                    <template x-for="f in d.flags" :key="f"><span class="pill" :class="f === 'Basis missing' ? 'bg-amber-400/10 text-amber-300' : 'bg-white/[0.06] text-fg-2'" x-text="f"></span></template>
+                  </div>
+                  <div class="sm:col-span-4 flex flex-wrap items-center gap-2 text-fg-3" x-show="multiOwner()">
+                    <span>Owner</span>
+                    <select class="owner-pick" :value="d.entity" @change="setRowOwner(d.ref, $event.target.value)" :aria-label="'Owner of this sale'">
+                      <template x-for="o in owners()" :key="o.id"><option :value="o.id" :selected="o.id === d.entity" x-text="o.name"></option></template>
+                    </select>
+                    <button type="button" class="text-[12px] hover:text-fg" x-show="tagOf(d.ref)" @click="setRowOwner(d.ref, null)">Undo change</button>
+                    <span class="text-[11.5px]">A sale only uses its owner's coins.</span>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </template>
+        <div class="flex justify-center pt-3 pb-2" x-show="r && r.disposals.length > limit"><button class="btn btn-ghost" @click="limit += 60">Show more</button></div>
+        <template x-if="r && r.owner_moves.length">
+          <div class="mx-1 mt-4 rounded-2xl border border-amber-400/25 bg-amber-400/[0.04] p-4">
+            <div class="eyebrow mb-1">Moves between owners</div>
+            <p class="text-[12px] text-fg-3 mb-3">Not sales here: purchase dates and cost carry over. Your CPA decides how to book them (for example a contribution, distribution or loan).</p>
+            <div class="grid gap-1.5">
+              <template x-for="m in r.owner_moves" :key="m.ref">
+                <div class="om-row text-[13px]">
+                  <span class="text-fg-3 num" x-text="date(m.date)"></span>
+                  <span class="min-w-0 truncate"><span class="num" x-text="qty(m.qty)"></span> <span x-text="m.asset"></span> <span class="text-fg-3" x-text="'· ' + m.from_owner + ' → ' + m.to_owner + (m.label ? ' · ' + m.label : '')" :title="m.label"></span></span>
+                  <span class="om-basis text-right num text-fg-3" x-text="m.missing_basis ? 'Basis missing' : 'Basis ' + usd(m.cost)"></span>
+                  <span class="text-right num text-fg-2" x-text="m.usd == null ? '—' : 'Worth ' + usd(m.usd)"></span>
+                </div>
+              </template>
+            </div>
+          </div>
+        </template>
+        <template x-if="r && r.summary.boxes.length">
+          <div class="mx-1 mt-4 rounded-2xl border border-line bg-white/[0.015] p-4">
+            <div class="eyebrow mb-3">Form 8949 totals</div>
+            <div class="grid gap-2">
+              <template x-for="b in r.summary.boxes" :key="b.box">
+                <div class="grid grid-cols-[44px_minmax(0,1fr)_auto] sm:grid-cols-[44px_minmax(0,1fr)_120px_120px_120px] gap-3 items-center text-[13px]">
+                  <span class="pill bg-white/[0.06] text-fg justify-center" x-text="b.box"></span>
+                  <span class="text-fg-2 truncate" x-text="b.text"></span>
+                  <span class="hidden sm:block text-right num text-fg-2" x-text="usd(b.proceeds)"></span>
+                  <span class="hidden sm:block text-right num text-fg-3" x-text="usd(b.cost)"></span>
+                  <span class="text-right num font-semibold" :class="gainClass(b.gain)" x-text="signed(b.gain)"></span>
+                </div>
+              </template>
+            </div>
+          </div>
+        </template>
+      </div>
+
+      <!-- Income -->
+      <div x-show="tab === 'income'" x-cloak x-transition:enter="tab-enter" x-transition:enter-start="tab-from" x-transition:enter-end="tab-to">
+        <template x-if="r && !r.income.length"><div class="py-14 text-center text-[14px] text-fg-2">No rewards received in <span x-text="year"></span>.</div></template>
+        <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 px-3 pb-4" x-show="r && r.income_summary.length">
+          <template x-for="g in (r ? r.income_summary : [])" :key="g.asset + g.type">
+            <div class="rounded-2xl border border-line bg-white/[0.02] p-4">
+              <div class="flex items-center justify-between mb-2">
+                <div class="flex items-center gap-2"><span class="coin-tag" :style="`--coin:${color(g.asset)}`" x-text="g.asset"></span><span class="text-[13px] font-semibold" x-text="g.type"></span></div>
+                <span class="text-[11.5px] text-fg-3 num" x-text="g.count + (g.count === 1 ? ' payment' : ' payments')"></span>
+              </div>
+              <div class="text-[20px] font-semibold num" x-text="usd(g.usd)"></div>
+              <div class="text-[12px] text-fg-3 num" x-text="qty(g.qty) + ' ' + g.asset"></div>
+            </div>
+          </template>
+        </div>
+        <div class="px-4 pb-2 text-[12.5px] text-fg-3 leading-relaxed" x-show="r && r.income.length">Rewards are ordinary income at their value on the day received, and that value becomes their cost basis.</div>
+        <template x-for="(x, i) in (r ? r.income.slice(0, 200) : [])" :key="x.ref">
+          <div class="row grid grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)_minmax(0,0.8fr)] gap-4 items-center px-4 py-2.5 text-[13px]">
+            <div class="min-w-0"><span class="text-fg" x-text="x.type"></span> <span class="text-fg-3 num" x-text="' · ' + date(x.date)"></span>
+              <span class="pill bg-amber-400/10 text-amber-300 ml-1" x-show="x.review">Check</span></div>
+            <div class="text-right num text-fg-2" x-text="qty(x.qty_text) + ' ' + x.asset"></div>
+            <div class="text-right num" x-text="usd(x.usd)"></div>
+          </div>
+        </template>
+        <template x-if="r && r.reviews.length">
+          <div class="mx-1 mt-4 rounded-2xl border border-amber-400/20 bg-amber-400/[0.04] p-4 text-[13px]">
+            <div class="font-semibold text-amber-200 mb-1">Worth a check</div>
+            <template x-for="v in r.reviews" :key="v.date + v.qty">
+              <div class="text-fg-2 mt-1"><span class="num" x-text="date(v.date) + ' · ' + qty(v.qty) + ' ' + v.asset + ' (' + usd(v.usd) + '): '"></span><span x-text="v.detail"></span></div>
+            </template>
+          </div>
+        </template>
+      </div>
+
+      <!-- Held at year end -->
+      <div x-show="tab === 'yearend'" x-cloak x-transition:enter="tab-enter" x-transition:enter-start="tab-from" x-transition:enter-end="tab-to">
+        <div class="px-4 pb-3 text-[12.5px] text-fg-3" x-text="`Every lot you still held on December 31, ${year}, with its cost basis.`"></div>
+        <div class="lots-grid hidden md:grid grid-cols-[minmax(0,1.2fr)_minmax(0,0.9fr)_minmax(0,0.9fr)_minmax(0,0.9fr)_minmax(0,0.9fr)] gap-4 px-4 pb-2 border-b border-line">
+          <div class="th">Lot</div><div class="th">Acquired</div><div class="th">Wallet</div><div class="th text-right">Cost basis</div><div class="th text-right">Per coin</div>
+        </div>
+        <template x-for="(l, i) in (r ? r.holdings.slice(0, 300) : [])" :key="i">
+          <div class="lots-grid row grid grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)] md:grid-cols-[minmax(0,1.2fr)_minmax(0,0.9fr)_minmax(0,0.9fr)_minmax(0,0.9fr)_minmax(0,0.9fr)] gap-4 items-center px-4 py-2.5 text-[13px]">
+            <div class="flex items-center gap-2 min-w-0"><span class="num font-medium" x-text="qty(l.qty)"></span><span class="coin-tag" :style="`--coin:${color(l.asset)}`" x-text="l.asset"></span>
+              <template x-for="f in l.flags" :key="f"><span class="pill lot-flag hidden lg:inline-block" :class="f === 'Basis missing' ? 'bg-amber-400/10 text-amber-300' : 'bg-white/[0.06] text-fg-3'" :title="f" x-text="flagShort(f)"></span></template></div>
+            <div class="hidden md:block num text-fg-2" x-text="date(l.acquired)"></div>
+            <div class="hidden md:block text-fg-2" x-text="l.wallet"></div>
+            <div class="text-right num" :class="l.missing_basis ? 'text-amber-300' : ''" x-text="l.missing_basis ? 'Missing' : usd(l.cost)"></div>
+            <div class="hidden md:block text-right num text-fg-3" x-text="l.unit_cost == null ? '—' : usd(l.unit_cost)"></div>
+          </div>
+        </template>
+      </div>
+
+      <!-- Needs your input -->
+      <div x-show="tab === 'inputs'" x-cloak x-transition:enter="tab-enter" x-transition:enter-start="tab-from" x-transition:enter-end="tab-to">
+        <div class="px-4 pb-4 text-[13px] text-fg-2 leading-relaxed max-w-3xl">
+          These coins arrived from somewhere this app can't see (most often Coinbase Pro, which Coinbase's API no longer returns).
+          The best fix is to import your Coinbase Pro history under <button class="underline decoration-fg-3 underline-offset-2 hover:text-fg" @click="setTab('setup')">Method &amp; imports</button>.
+          Otherwise enter the original purchase from your own records. The value on arrival is shown only as a reference; it is not your cost.
+        </div>
+        <template x-if="r && !r.needs_input.length"><div class="py-12 text-center text-[14px] text-fg-2">Nothing to fill in. Every coin traces back to a purchase.</div></template>
+        <div class="grid gap-3 px-1">
+          <template x-for="n in (r ? r.needs_input : [])" :key="n.key">
+            <div class="rounded-2xl border p-4" :class="n.kind === 'resolved' ? 'border-line bg-white/[0.015]' : 'border-amber-400/20 bg-amber-400/[0.03]'">
+              <div class="flex flex-wrap items-start justify-between gap-3">
+                <div>
+                  <div class="text-[14px] font-semibold flex items-center gap-2 flex-wrap" x-show="n.kind !== 'resolved'">
+                    <span class="num" x-text="qty(n.qty)"></span><span class="coin-tag" :style="`--coin:${color(n.asset)}`" x-text="n.asset"></span>
+                    <span class="text-fg-2 font-medium" x-text="n.label + ' · ' + date(n.date)"></span>
+                  </div>
+                  <div class="text-[14px] font-semibold" x-show="n.kind === 'resolved'">Your entries (fully covered)</div>
+                  <div class="text-[12.5px] text-fg-3 mt-1 num" x-show="n.kind !== 'resolved'">
+                    <span x-text="n.wallet"></span><span x-show="n.value_then != null" x-text="' · worth ' + usd0(n.value_then) + ' when it arrived'"></span>
+                    <span x-show="n.years.length" x-text="' · affects ' + n.years.join(', ') + ' sales'"></span>
+                  </div>
+                  <div class="text-[11.5px] text-fg-3 font-mono mt-1 break-all" x-show="n.hash" x-text="n.hash"></div>
+                </div>
+                <span class="pill bg-white/[0.06] text-fg-2" x-show="n.kind !== 'resolved' && remaining(n) < Number(n.qty)" x-text="qty(remaining(n)) + ' left to fill'"></span>
+              </div>
+              <template x-for="e in n.entries" :key="e.id">
+                <div class="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-xl bg-ink-2 border border-line px-3 py-2 text-[12.5px]">
+                  <span class="num text-fg-2" x-text="`${qty(e.qty)} bought ${date(e.acquired_on)} for ${usd(e.cost_usd)}` + (e.note ? ` · ${e.note}` : '')"></span>
+                  <button class="text-fg-3 hover:text-danger transition-colors" @click="removeBasis(e.id)">Remove</button>
+                </div>
+              </template>
+              <template x-if="n.kind !== 'resolved' && remaining(n) > 0">
+                <form class="mt-3 grid gap-2 sm:grid-cols-[1fr_1fr_1fr_1.4fr_auto] items-end" @submit.prevent="saveBasis(n)">
+                  <label class="text-[11.5px] text-fg-3">Quantity<input class="input !pl-3 mt-1 num" inputmode="decimal" x-model="form(n).qty"></label>
+                  <label class="text-[11.5px] text-fg-3">Bought on<input class="input !pl-3 mt-1" type="date" x-model="form(n).acquired_on"></label>
+                  <label class="text-[11.5px] text-fg-3">Total paid, USD<input class="input !pl-3 mt-1 num" inputmode="decimal" placeholder="incl. fees" x-model="form(n).cost_usd"></label>
+                  <label class="text-[11.5px] text-fg-3">Note<input class="input !pl-3 mt-1" placeholder="e.g. GDAX buy, statement Jul 2017" x-model="form(n).note"></label>
+                  <button class="btn btn-primary" :disabled="saving === n.key" x-text="saving === n.key ? 'Saving' : 'Save'"></button>
+                  <div class="sm:col-span-5 text-[12px] text-danger" x-show="formErr[n.key]" x-text="formErr[n.key]"></div>
+                </form>
+              </template>
+            </div>
+          </template>
+        </div>
+      </div>
+
+      <!-- Holdings now -->
+      <div x-show="tab === 'now'" x-cloak x-transition:enter="tab-enter" x-transition:enter-start="tab-from" x-transition:enter-end="tab-to">
+        <template x-if="nowLoading || !now"><div class="p-4 space-y-3"><div class="skeleton h-16"></div><div class="skeleton h-16"></div></div></template>
+        <template x-if="now">
+          <div>
+            <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 px-3 pb-4">
+              <template x-for="a in now.by_asset.filter(a => a.value >= 1 || a.missing)" :key="a.asset">
+                <div class="rounded-2xl border border-line bg-white/[0.02] p-4">
+                  <div class="flex items-center justify-between mb-3"><span class="coin-tag" :style="`--coin:${color(a.asset)}`" x-text="a.asset"></span><span class="text-[11.5px] text-fg-3 num" x-text="a.lots + ' lots'"></span></div>
+                  <div class="grid grid-cols-2 gap-y-2 gap-x-4 text-[12px]">
+                    <div><div class="text-fg-3">Value</div><div class="num text-[13.5px] font-semibold" x-text="usd0(a.value)"></div></div>
+                    <div><div class="text-fg-3">Cost basis</div><div class="num text-[13.5px] font-semibold" x-text="usd0(a.cost)"></div></div>
+                    <div><div class="text-fg-3">Unrealized, short</div><div class="num" :class="gainClass(a.st_gain)" x-text="signed(a.st_gain)"></div></div>
+                    <div><div class="text-fg-3">Unrealized, long</div><div class="num" :class="gainClass(a.lt_gain)" x-text="signed(a.lt_gain)"></div></div>
+                  </div>
+                  <div class="text-[12px] text-amber-300 mt-2" x-show="a.missing" x-text="a.missing + (a.missing === 1 ? ' lot has' : ' lots have') + ' no basis yet'"></div>
+                </div>
+              </template>
+            </div>
+            <div class="grid gap-3 md:grid-cols-2 px-1 pb-2">
+              <div class="rounded-2xl border border-line bg-white/[0.015] p-4">
+                <div class="text-[14px] font-semibold">Turning long-term soon</div>
+                <div class="text-[12.5px] text-fg-3 mt-0.5 mb-3">Lots in profit that become long-term within 90 days. Selling after the date shown usually means a lower rate.</div>
+                <template x-if="!now.turning_long_soon.length"><div class="text-[13px] text-fg-3">None right now.</div></template>
+                <template x-for="l in now.turning_long_soon" :key="l.asset + l.acquired + l.qty">
+                  <div class="flex items-center justify-between text-[13px] py-1.5 border-t border-line">
+                    <span class="num"><span x-text="qty(l.qty) + ' ' + l.asset"></span> <span class="text-fg-3" x-text="'· ' + l.wallet"></span></span>
+                    <span class="num text-fg-2" x-text="'long-term ' + date(l.long_term_from)"></span>
+                  </div>
+                </template>
+              </div>
+              <div class="rounded-2xl border border-line bg-white/[0.015] p-4">
+                <div class="text-[14px] font-semibold">Lots below cost</div>
+                <div class="text-[12.5px] text-fg-3 mt-0.5 mb-3">Selling these realizes a loss that offsets gains. The wash-sale rule doesn't apply to crypto today, but Congress is considering it.</div>
+                <template x-if="!now.losses.length"><div class="text-[13px] text-fg-3">None right now.</div></template>
+                <template x-for="(l, i) in now.losses.filter(l => l.unrealized <= -1).slice(0, 8)" :key="i">
+                  <div class="flex items-center justify-between text-[13px] py-1.5 border-t border-line">
+                    <span class="num"><span x-text="qty(l.qty) + ' ' + l.asset"></span> <span class="text-fg-3" x-text="'· ' + date(l.acquired)"></span></span>
+                    <span class="num text-danger" x-text="signed(l.unrealized)"></span>
+                  </div>
+                </template>
+              </div>
+            </div>
+          </div>
+        </template>
+      </div>
+
+      <!-- Method & imports -->
+      <div x-show="tab === 'setup'" x-cloak class="px-1" x-transition:enter="tab-enter" x-transition:enter-start="tab-from" x-transition:enter-end="tab-to">
+        <div class="grid gap-3 lg:grid-cols-2">
+          <div class="rounded-2xl border border-line bg-white/[0.015] p-5">
+            <div class="text-[14px] font-semibold">Which coins are sold first</div>
+            <p class="text-[12.5px] text-fg-3 mt-1 leading-relaxed">The IRS default is first in, first out within each wallet. You can record a standing order to sell your highest-cost coins first, which usually means less gain. It applies only to sales after you record it and can't be backdated.</p>
+            <div class="seg mt-4">
+              <button type="button" class="rounded-[9px]" :class="method.current === 'FIFO' && '!text-fg bg-ink-3 shadow'" :aria-pressed="method.current === 'FIFO'" @click="setMethod('FIFO')">First in, first out</button>
+              <button type="button" class="rounded-[9px]" :class="method.current === 'HIFO' && '!text-fg bg-ink-3 shadow'" :aria-pressed="method.current === 'HIFO'" @click="setMethod('HIFO')">Highest cost first</button>
+            </div>
+            <template x-if="method.history.length">
+              <div class="mt-4 text-[12px] text-fg-3">
+                <div class="eyebrow mb-1">Recorded standing orders</div>
+                <template x-for="h in method.history" :key="h.recorded"><div class="num" x-text="(h.method === 'HIFO' ? 'Highest cost first' : 'First in, first out') + ' · from ' + new Date(h.effective).toLocaleString()"></div></template>
+              </div>
+            </template>
+            <p class="text-[12px] text-fg-3 mt-4 leading-relaxed">From 2027, for coins held at Coinbase, Coinbase's own lot setting applies unless you tell Coinbase which units to sell, so set the same method there.</p>
+          </div>
+          <div class="rounded-2xl border border-line bg-white/[0.015] p-5">
+            <div class="text-[14px] font-semibold">Import older history</div>
+            <p class="text-[12.5px] text-fg-3 mt-1 leading-relaxed">Coinbase's API doesn't return Coinbase Pro (GDAX) trades. On coinbase.com go to Statements, choose Generate custom statement, pick All portfolios and CSV, one year at a time, and drop the files here. Coinbase Pro fills reports and a simple file of your own (date, asset, type, quantity, usd) work too.</p>
+            <label class="mt-4 flex flex-col items-center justify-center gap-1 rounded-xl border border-dashed border-line-strong bg-ink-2 px-4 py-6 text-center cursor-pointer hover:border-fg-3 transition-colors"
+                   @dragover.prevent @drop.prevent="importFiles($event.dataTransfer.files)">
+              <span class="text-[13px] font-medium" x-text="importing ? 'Reading…' : 'Drop CSV files or click to choose'"></span>
+              <span class="text-[11.5px] text-fg-3">Stays on {{ P.this_machine }} · a copy is kept so you can download it again</span>
+              <input type="file" accept=".csv,text/csv" multiple class="sr-only" @change="importFiles($event.target.files); $event.target.value = ''">
+            </label>
+            <div class="text-[12.5px] text-in mt-2" x-show="importMsg" x-text="importMsg"></div>
+            <div class="text-[12.5px] text-danger mt-2" x-show="importErr" x-text="importErr"></div>
+            <template x-for="f in imports" :key="f.file_name">
+              <div class="mt-2 flex items-center justify-between gap-3 rounded-xl bg-ink-2 border border-line px-3 py-2 text-[12.5px]">
+                <span class="min-w-0 truncate"><span class="text-fg" x-text="f.file_name"></span> <span class="text-fg-3 num" x-text="`· ${f.rows} rows · ${f.assets.join(', ')} · ${f.first} to ${f.last}`"></span></span>
+                <span class="flex items-center gap-3 flex-none">
+                  <a class="text-fg-3 hover:text-fg transition-colors" x-show="f.has_original" :href="`/api/tax/imports/download?name=${encodeURIComponent(f.file_name)}`" download>Download</a>
+                  <span class="text-fg-3/70 text-[11.5px]" x-show="!f.has_original" title="Imported before copies were kept. Drop it again once to keep a copy.">No copy kept</span>
+                  <button class="text-fg-3 hover:text-danger transition-colors" @click="removeImport(f.file_name)">Remove</button>
+                </span>
+              </div>
+            </template>
+          </div>
+        </div>
+        <div class="rounded-2xl border border-line bg-white/[0.015] p-5 mt-3" x-show="own && own.owners.length > 1">
+          <div class="text-[14px] font-semibold">Who owns which history</div>
+          <p class="text-[12.5px] text-fg-3 mt-1 leading-relaxed">Each owner has separate books, so a sale only uses that owner's coins. Coinbase rows follow their portfolio's owner and Ledger rows their account's owner (Settings → Ownership on the dashboard). Everything else, like older Coinbase history and imported files, starts as <b class="text-fg-2" x-text="own?.default_name"></b>, the owner of the Primary portfolio. Add rules below for history that belongs to someone else; later rules win, and a change made on a single sale wins over all rules.</p>
+          <div class="flex flex-wrap gap-2 mt-3">
+            <template x-for="o in (own?.owners || [])" :key="o.id"><span class="pill bg-white/[0.06] text-fg-2 num" x-text="`${o.name}: ${o.events} rows`"></span></template>
+            <span class="pill bg-white/[0.06] text-fg-2" x-show="own?.tags.length" x-text="`${own?.tags.length} single-row change${own?.tags.length === 1 ? '' : 's'}`"></span>
+          </div>
+          <template x-for="r in (own?.rules || [])" :key="r.id">
+            <div class="mt-2 flex items-center justify-between gap-3 rounded-xl bg-ink-2 border border-line px-3 py-2 text-[12.5px]">
+              <span class="min-w-0"><span class="text-fg" x-text="ruleText(r)"></span> <span class="text-fg-3" x-text="'→ ' + r.owner + ' · ' + r.matches + ' rows' + (r.note ? ' · ' + r.note : '')"></span></span>
+              <button class="text-fg-3 hover:text-danger transition-colors flex-none" @click="removeRule(r.id)">Remove</button>
+            </div>
+          </template>
+          <div class="owner-rule mt-3">
+            <label><span>Belongs to</span>
+              <select class="input !pl-3" x-model="ruleForm.entity"><option value="">Pick…</option>
+                <template x-for="o in (own?.owners || []).filter((o) => o.id !== 'other')" :key="o.id"><option :value="o.id" x-text="o.name"></option></template></select></label>
+            <label><span>Coin</span>
+              <select class="input !pl-3" x-model="ruleForm.asset"><option value="">All coins</option>
+                <template x-for="a in (own?.assets || [])" :key="a"><option :value="a" x-text="a"></option></template></select></label>
+            <label><span>Wallet</span>
+              <select class="input !pl-3" x-model="ruleForm.wallet"><option value="">All wallets</option>
+                <template x-for="w in (own?.wallets || [])" :key="w"><option :value="w" x-text="w"></option></template></select></label>
+            <label><span>From</span><input type="date" class="input !pl-3" x-model="ruleForm.start"></label>
+            <label><span>To</span><input type="date" class="input !pl-3" x-model="ruleForm.end"></label>
+            <label class="owner-rule-note"><span>Note (optional)</span><input class="input !pl-3" x-model="ruleForm.note" maxlength="200" placeholder="e.g. my own ETH and LTC"></label>
+            <button class="btn btn-primary self-end" :disabled="ruleBusy" @click="addRule()" x-text="ruleBusy ? 'Adding…' : 'Add rule'"></button>
+          </div>
+          <div class="text-[12.5px] text-danger mt-2" x-show="ruleErr" x-text="ruleErr"></div>
+        </div>
+        <div class="rounded-2xl border border-line bg-white/[0.015] p-5 mt-3">
+          <div class="text-[14px] font-semibold mb-2">How these numbers are worked out</div>
+          <ul class="grid gap-1.5 text-[12.5px] text-fg-2 leading-relaxed list-disc pl-5">
+            <template x-for="n in (r ? r.method_notes : [])" :key="n"><li x-text="n"></li></template>
+          </ul>
+          <p class="text-[12px] text-fg-3 mt-3">This is a record-keeping tool for US federal rules only, not tax advice. Have your CPA review the method before filing.</p>
+        </div>
+      </div>
+    </section>
+
+    <footer class="app-foot">
+      <span>Computed on {{ P.this_machine }} from your synced history · nothing leaves this computer unless you export it</span>
+      <a class="ver-link" href="/#help/whatsnew" x-show="about" x-cloak title="What's New in this version" x-text="about ? `Version ${about.version} · build ${about.build}` : ''"></a>
+    </footer>
+  </div>
+
+  <div class="fixed bottom-6 left-1/2 -translate-x-1/2 z-50 rounded-xl bg-ink-3 border border-line-strong px-4 py-2.5 text-[13px] shadow-xl"
+       x-show="toast" x-cloak x-transition:enter="toast-enter" x-transition:enter-start="toast-from" x-transition:enter-end="toast-to"
+       x-transition:leave="toast-leave" x-transition:leave-start="toast-to" x-transition:leave-end="toast-from" x-text="toast" role="status"></div>
+</body>
+</html>

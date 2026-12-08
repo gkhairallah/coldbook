@@ -1,0 +1,30 @@
+[project]
+name = "coldbook"
+version = "0.5.0"
+description = "Coldbook: a private, local-only dashboard for your crypto and net worth (hardware wallets, Coinbase, US cost basis)."
+requires-python = ">=3.12"
+dependencies = [
+    "fastapi>=0.115",
+    "uvicorn>=0.30",
+    "sqlmodel>=0.0.22",
+    "pydantic-settings>=2.4",
+    "httpx>=0.27",
+    "tenacity>=9.0",
+    "apscheduler>=3.10,<4",
+    "jinja2>=3.1",
+    "keyring>=25.0",
+    "embit>=0.8",
+    "cryptography>=42",
+    "segno>=1.6",  # QR codes for Coinbase deposit addresses (pure Python)
+    "argon2-cffi>=23.1",  # login password and recovery code hashing (Argon2id)
+    "webauthn>=2.0",  # passkeys for the login lock
+]
+
+[dependency-groups]
+dev = [
+    "pytest>=8.0",
+    "respx>=0.21",
+]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

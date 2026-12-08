@@ -1,0 +1,117 @@
+from __future__ import annotations
+
+from collections.abc import Iterator
+
+from sqlalchemy import event
+from sqlmodel import Session, SQLModel, create_engine
+
+from app.config import get_settings
+
+_engine = None
+
+
+def get_engine():
+    global _engine
+    if _engine is None:
+        path = get_settings().DATABASE_PATH
+        path.parent.mkdir(parents=True, exist_ok=True)
+        _engine = create_engine(f"sqlite:///{path}", connect_args={"check_same_thread": False})
+
+        @event.listens_for(_engine, "connect")
+        def _pragmas(dbapi_conn, _):
+            cur = dbapi_conn.cursor()
+            cur.execute("PRAGMA journal_mode=WAL")
+            cur.execute("PRAGMA foreign_keys=ON")
+            cur.close()
+
+    return _engine
+
+
+def set_engine(engine) -> None:
+    """Used by tests to point the app at an in-memory database."""
+    global _engine
+    _engine = engine
+
+
+SCHEMA_VERSION = 4
+
+
+def init_db() -> None:
+    """Create tables. Everything except the `setting` table is derived from the blockchain (or,
+    later, Coinbase) and can be rebuilt by a sync, so older layouts are dropped instead of
+    migrated. Keys are not in the database at all (Keychain / .env), so nothing is lost."""
+    from sqlalchemy import inspect, text
+
+    from app import models  # noqa: F401  (register tables)
+
+    engine = get_engine()
+    tables = set(inspect(engine).get_table_names())
+    version = 0
+    if "setting" in tables:
+        with engine.connect() as conn:
+            row = conn.execute(text("SELECT value FROM setting WHERE key = 'schema_version'")).first()
+            version = int(row[0]) if row else 0
+    if tables - {"setting"} and version < SCHEMA_VERSION:
+        # v0.x (Bitcoin only) -> v4 (multi-coin): rebuild derived data on the next sync.
+        # Detected account types (`script:<id>`) and preferences are kept.
+        with engine.begin() as conn:
+            conn.execute(text("PRAGMA foreign_keys=OFF"))
+            for t in ("lotdisposal", "taxlot", "transaction", "walletaddress",
+                      "syncstate", "pricecache"):
+                if t in tables:
+                    conn.execute(text(f'DROP TABLE "{t}"'))
+            if "setting" in tables:
+                conn.execute(text("DELETE FROM setting WHERE key = 'ledger_accounts' OR key LIKE 'accounts:%' "
+                                  "OR key LIKE 'cursor:%'"))
+            conn.execute(text("PRAGMA foreign_keys=ON"))
+    if "property" in tables:
+        # Your own data: add new columns in place, never rebuild.
+        cols = {c["name"] for c in inspect(engine).get_columns("property")}
+        adds = {"rentcast_subject": "VARCHAR", "beds": "FLOAT", "baths": "FLOAT", "sqft": "INTEGER",
+                "purchase_price": "FLOAT", "purchase_date": "DATE", "hpi_cbsa": "VARCHAR", "hpi_value": "FLOAT",
+                "hpi_detail": "VARCHAR", "excluded_sources": "VARCHAR"}
+        with engine.begin() as conn:
+            for name, typ in adds.items():
+                if name not in cols:
+                    conn.execute(text(f'ALTER TABLE property ADD COLUMN "{name}" {typ}'))
+    if "copilotaccount" in tables:
+        # Derived from the Copilot app on every sync, so an older layout is simply rebuilt.
+        cols = {c["name"] for c in inspect(engine).get_columns("copilotaccount")}
+        if "balance_as_of" not in cols:
+            with engine.begin() as conn:
+                conn.execute(text('DROP TABLE "copilotaccount"'))
+    if "coinbasetx" in tables and "order_id" not in {c["name"] for c in inspect(engine).get_columns("coinbasetx")}:
+        with engine.begin() as conn:
+            conn.execute(text('ALTER TABLE coinbasetx ADD COLUMN order_id VARCHAR'))
+    if "dcaorder" in tables or ("dcaplan" in tables and "amount_usd" not in
+                                {c["name"] for c in inspect(engine).get_columns("dcaplan")}):
+        # The Phase 3 placeholders were never written; replace them with the real tables.
+        with engine.begin() as conn:
+            conn.execute(text("PRAGMA foreign_keys=OFF"))
+            conn.execute(text('DROP TABLE IF EXISTS "dcaorder"'))
+            conn.execute(text('DROP TABLE IF EXISTS "dcaplan"'))
+            conn.execute(text("PRAGMA foreign_keys=ON"))
+    # Coinbase portfolios (primary = the Coinbase default portfolio, personal = the owner's own): existing rows
+    # all belong to the default portfolio, so the new column starts at 'primary'.
+    tables = set(inspect(engine).get_table_names())
+    for t in ("coinbaseaccount", "coinbasetx", "tradeorder", "dcaplan"):
+        if t in tables and "portfolio" not in {c["name"] for c in inspect(engine).get_columns(t)}:
+            with engine.begin() as conn:
+                conn.execute(text(f"ALTER TABLE {t} ADD COLUMN portfolio VARCHAR NOT NULL DEFAULT 'primary'"))
+    if "transaction" in tables and "accounts" not in {c["name"] for c in inspect(engine).get_columns("transaction")}:
+        # Which Ledger account(s) each row touched (for taxes by owner); filled in by the next sync.
+        with engine.begin() as conn:
+            conn.execute(text('ALTER TABLE "transaction" ADD COLUMN accounts VARCHAR'))
+    if "sendrequest" in tables and "entity" not in {c["name"] for c in inspect(engine).get_columns("sendrequest")}:
+        with engine.begin() as conn:
+            conn.execute(text("ALTER TABLE sendrequest ADD COLUMN entity VARCHAR"))
+    SQLModel.metadata.create_all(engine)
+    if version < SCHEMA_VERSION:
+        with engine.begin() as conn:
+            conn.execute(text("INSERT OR REPLACE INTO setting (key, value) VALUES ('schema_version', :v)"),
+                         {"v": str(SCHEMA_VERSION)})
+
+
+def get_session() -> Iterator[Session]:
+    with Session(get_engine()) as session:
+        yield session

@@ -1,0 +1,91 @@
+"""Stop the local server from the UI (Settings → Sync and data).
+
+Closing the browser tab never stops the server; this does. It warns first when stopping would skip work:
+an open buy, a pending send, a running sync, or a recurring buy due within a day.
+"""
+from __future__ import annotations
+
+import logging
+import os
+import signal
+import sys
+import threading
+import time
+from datetime import timedelta
+
+from fastapi import APIRouter, Depends, HTTPException
+from pydantic import BaseModel
+from sqlmodel import Session, select
+
+from app.db import get_session
+from app.models import DcaPlan, SendRequest, TradeOrder, utcnow
+from app.services.sync import sync_in_progress
+from app.services.trading import _aware, _iso
+
+log = logging.getLogger(__name__)
+router = APIRouter()
+STARTED = time.time()
+LAUNCHD_LABEL = "com.local.coldbook"
+
+
+def _warnings(s: Session) -> list[dict]:
+    out: list[dict] = []
+    working = s.exec(select(TradeOrder).where(TradeOrder.status == "working")).all()
+    if working:
+        out.append({"kind": "order", "text": f"{len(working)} buy order{'s are' if len(working) > 1 else ' is'} still open. "
+                    "Without the server, nothing moves it to market or records the fill until you start it again."})
+    sends = s.exec(select(SendRequest).where(SendRequest.status == "pending")).all()
+    if sends:
+        out.append({"kind": "send", "text": f"{len(sends)} send{'s are' if len(sends) > 1 else ' is'} still being confirmed by Coinbase."})
+    if sync_in_progress():
+        out.append({"kind": "sync", "text": "A sync is running and will be stopped."})
+    soon = utcnow() + timedelta(hours=24)
+    for p in s.exec(select(DcaPlan).where(DcaPlan.paused == False)).all():  # noqa: E712
+        nr = _aware(p.next_run)
+        if nr and nr <= soon:
+            out.append({"kind": "dca", "at": _iso(nr), "text": f"A recurring buy of ${p.amount_usd:,.2f} {p.asset} is due. "
+                        "It is skipped if the server isn't running that day."})
+    return out
+
+
+def _shutdown() -> None:
+    """Ask uvicorn to stop the way Ctrl+C would: finish the reply, stop the scheduler, close the database.
+    On Windows os.kill(pid, SIGTERM) would end the process at once (TerminateProcess), so raise the signal
+    inside this process instead, where uvicorn's own handler catches it."""
+    if sys.platform == "win32":
+        signal.raise_signal(signal.SIGINT)
+    else:
+        os.kill(os.getpid(), signal.SIGTERM)
+
+
+def _managed_by_launchd() -> bool:
+    return os.environ.get("XPC_SERVICE_NAME") in (LAUNCHD_LABEL, "com.local.cryptodashboard")  # old label until reinstalled
+
+
+@router.get("/api/server")
+def server_status(s: Session = Depends(get_session)):
+    return {"pid": os.getpid(), "uptime_s": int(time.time() - STARTED), "launchd": _managed_by_launchd(),
+            "warnings": _warnings(s)}
+
+
+class StopBody(BaseModel):
+    force: bool = False
+
+
+@router.post("/api/server/stop")
+def stop_server(body: StopBody, s: Session = Depends(get_session)):
+    warnings = _warnings(s)
+    if warnings and not body.force:
+        raise HTTPException(409, detail={"warnings": warnings})
+    log.info("Server stop requested from Settings%s", " (after warnings)" if warnings else "")
+    # Reply first, then let uvicorn shut down cleanly (exit 0, so the launchd agent doesn't restart it).
+    threading.Timer(0.6, _shutdown).start()
+    return {"stopping": True, "launchd": _managed_by_launchd()}
+
+
+@router.get("/api/about")
+def about():
+    """Version, build number and release notes (Help → What's New)."""
+    from app import release_notes
+
+    return release_notes.about()
