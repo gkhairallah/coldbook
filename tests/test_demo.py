@@ -190,3 +190,42 @@ def test_network_guard_blocks_outside_connections():
                          env={**os.environ, "COLDBOOK_DEMO": "0"})
     assert out.returncode == 0, out.stderr
     assert "LEAK" not in out.stdout and "loopback ok" in out.stdout and "httpx blocked" in out.stdout
+
+
+def test_shipped_sample_is_current_and_clean():
+    """app/sample/demo.db ships with the app. Rebuild it with `scripts/make_demo_db.py --ship` when this fails."""
+    from app.db import SCHEMA_VERSION
+
+    path = demo.SHIPPED_DB
+    assert path.exists(), "run: uv run python scripts/make_demo_db.py --ship"
+    assert demo.schema_of(path) == SCHEMA_VERSION, "the shipped sample is out of date: scripts/make_demo_db.py --ship"
+    raw = path.read_bytes()
+    for bad in (b"PRIVATE KEY", b"xprv", b"zprv", b"Ltpv", b"zpub", b"xpub6", b"Ltub", b"/Users/"):
+        assert bad not in raw, bad
+    for name in (Path(str(path) + "-wal"), Path(str(path) + "-shm")):
+        assert not name.exists()
+    tables = {r[0] for r in _rows(path, "SELECT name FROM sqlite_master WHERE type = 'table'")}
+    from sqlmodel import SQLModel
+
+    import app.models  # noqa: F401
+    assert set(SQLModel.metadata.tables) <= tables, "the shipped sample is missing tables: --ship again"
+
+
+def test_turning_demo_on_copies_the_shipped_sample(monkeypatch, tmp_path):
+    monkeypatch.setattr(demo, "DEMO_DB", tmp_path / "demo.db")
+    monkeypatch.setattr(demo, "ACTIVE", False)
+    demo.ensure_db()
+    assert (tmp_path / "demo.db").read_bytes() == demo.SHIPPED_DB.read_bytes()
+    # An out-of-date copy (older app version) is replaced; a current one is left alone (keeps your edits).
+    con = sqlite3.connect(tmp_path / "demo.db")
+    con.execute("UPDATE setting SET value = '1' WHERE key = 'schema_version'")
+    con.commit()
+    con.close()
+    demo.ensure_db()
+    assert demo.schema_of(tmp_path / "demo.db") == demo.schema_of(demo.SHIPPED_DB)
+
+
+def test_demo_accounts_come_from_the_seed():
+    accts = demo_data.demo_keychain(7)["LEDGER_ACCOUNTS"]
+    assert [a["asset"] for a in accts] == ["BTC", "BTC", "ETH", "SOL", "XRP", "LTC"]
+    assert accts == demo_data.demo_keychain(7)["LEDGER_ACCOUNTS"]

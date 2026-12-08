@@ -10,6 +10,8 @@ data/*
 *.db-journal
 *.db-wal
 *.db-shm
+# The made-up sample data that ships with the app (demo mode); rebuilt by scripts/make_demo_db.py --ship
+!app/sample/demo.db
 
 # Python
 .venv/

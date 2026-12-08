@@ -30,6 +30,9 @@ DATA = ROOT / "data"
 MODE_FILE = DATA / "mode.json"
 DEMO_DB = DATA / "demo.db"
 NEXT_DB = DATA / "demo.next.db"  # a rebuilt sample, swapped in at the next start
+# The sample that ships with the app (built by `scripts/make_demo_db.py --ship`). Turning demo mode on copies it
+# to data/demo.db, so your copy can be clicked around and edited while the shipped one stays as it was.
+SHIPPED_DB = ROOT / "app" / "sample" / "demo.db"
 ENV = "COLDBOOK_DEMO"
 ENV_OPEN = "COLDBOOK_DEMO_OPEN"  # with COLDBOOK_DEMO=1: no sign-in (screenshot runs; demo data only)
 _TRUE, _FALSE = {"1", "true", "yes", "on"}, {"0", "false", "no", "off"}
@@ -146,8 +149,14 @@ class DemoKeychain:
                     from app.models import Setting
 
                     with Session(get_engine()) as s:
-                        row = s.get(Setting, "demo:keychain")
-                        data = json.loads(row.value) if row else {}
+                        old = s.get(Setting, "demo:keychain")  # samples made before keys were derived on the fly
+                        info = s.get(Setting, "demo:info")
+                    if old:
+                        data = json.loads(old.value)
+                    else:
+                        from app import demo_data
+
+                        data = demo_data.demo_keychain(int(json.loads(info.value)["seed"]) if info else demo_data.DEFAULT_SEED)
                     for k, v in data.items():
                         self._items[k] = v if isinstance(v, str) else json.dumps(v)
                 except Exception:
@@ -281,12 +290,51 @@ def ensure_db(rebuild: bool = False) -> None:
         for suffix in ("-wal", "-shm"):  # an old write-ahead log must never be applied to the new file
             DEMO_DB.with_name(DEMO_DB.name + suffix).unlink(missing_ok=True)
         NEXT_DB.replace(DEMO_DB)
-    if DEMO_DB.exists() and not rebuild:
+    if DEMO_DB.exists() and not rebuild and schema_of(DEMO_DB) >= _schema():
         return
+    for suffix in ("-wal", "-shm"):
+        DEMO_DB.with_name(DEMO_DB.name + suffix).unlink(missing_ok=True)
+    fresh_copy(DEMO_DB)
+
+
+def _schema() -> int:
+    from app.db import SCHEMA_VERSION
+
+    return SCHEMA_VERSION
+
+
+def schema_of(path: Path) -> int:
+    """The database layout version stored in a demo file (0 if unreadable)."""
+    import sqlite3
+
+    try:
+        con = sqlite3.connect(f"file:{path}?mode=ro", uri=True)
+        try:
+            row = con.execute("SELECT value FROM setting WHERE key = 'schema_version'").fetchone()
+        finally:
+            con.close()
+        return int(row[0]) if row else 0
+    except Exception:
+        return 0
+
+
+def fresh_copy(dest: Path) -> str:
+    """Put a fresh sample at `dest`: a copy of the shipped one when it matches this version of the app,
+    otherwise one built on the spot (a few seconds). Returns "shipped" or "built"."""
+    import shutil
+
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    if SHIPPED_DB.exists() and schema_of(SHIPPED_DB) == _schema():
+        tmp = dest.with_name(dest.name + ".copying")
+        shutil.copyfile(SHIPPED_DB, tmp)
+        tmp.replace(dest)
+        log.info("Demo data: copied the shipped sample to %s", dest.name)
+        return "shipped"
     from app import demo_data
 
-    log.info("Building the demo database (%s)", DEMO_DB)
-    demo_data.build(DEMO_DB)
+    log.info("Demo data: building the sample (%s)", dest.name)
+    demo_data.build(dest)
+    return "built"
 
 
 def _db_open() -> bool:

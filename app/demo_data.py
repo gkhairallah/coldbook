@@ -564,9 +564,10 @@ class Demo:
 # ---------------------------------------------------------------------------
 
 
-def demo_keychain(demo: Demo) -> dict:
-    """What demo mode's stand-in Keychain holds. Coinbase keys are placeholders created at runtime."""
-    return {"LEDGER_ACCOUNTS": demo.ledger}
+def demo_keychain(seed: int = DEFAULT_SEED) -> dict:
+    """What demo mode's stand-in Keychain holds: the sample's Ledger accounts, derived from the seed each time, so
+    no key (not even a made-up one) is stored in the sample file. Coinbase keys are placeholders made at runtime."""
+    return {"LEDGER_ACCOUNTS": Demo(seed, date(2026, 1, 1)).ledger}
 
 
 def build(path: Path, seed: int = DEFAULT_SEED, as_of: date | None = None) -> dict:
@@ -597,7 +598,6 @@ def build(path: Path, seed: int = DEFAULT_SEED, as_of: date | None = None) -> di
 
             kv("demo:info", {"seed": seed, "as_of": as_of.isoformat(), "built": datetime.now(timezone.utc).isoformat(),
                              "owner": OWNER})
-            kv("demo:keychain", demo_keychain(demo))
             kv("demo:prices", PRICES_NOW)
             for asset, path_ in demo.paths.items():
                 for d, usd in path_.items():
@@ -674,6 +674,9 @@ def build(path: Path, seed: int = DEFAULT_SEED, as_of: date | None = None) -> di
             }
         with engine.begin() as conn:
             conn.exec_driver_sql("PRAGMA wal_checkpoint(TRUNCATE)")
+            conn.exec_driver_sql("PRAGMA journal_mode=DELETE")  # one self-contained file (it ships with the app)
+        with engine.connect() as conn:
+            conn.exec_driver_sql("VACUUM")
     finally:
         engine.dispose()
         db.set_engine(old_engine)

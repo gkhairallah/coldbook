@@ -81,9 +81,7 @@ def rebuild():
     if not _switching.acquire(blocking=False):
         raise HTTPException(409, "Already switching")
     try:
-        from app import demo_data
-
-        demo_data.build(demo.NEXT_DB)  # swapped in at the restart, before the database is opened
+        demo.fresh_copy(demo.NEXT_DB)  # swapped in at the restart, before the database is opened
     except Exception:
         _switching.release()
         log.exception("Couldn't rebuild the demo database")

@@ -45,6 +45,9 @@ for p in "${INCLUDE[@]}"; do
       --exclude='*.db' --exclude='*.db-*' --exclude='*.sqlite*' --exclude='*.log' --exclude='.env' \
       --exclude='scripts/package.sh' "$p" | tar -xf - -C "$PKG"
 done
+# The made-up sample data for demo mode (app/demo.py) is the one database that ships; it's checked below.
+SAMPLE="app/sample/demo.db"
+[ -f "$SAMPLE" ] && { mkdir -p "$PKG/app/sample"; cp "$SAMPLE" "$PKG/$SAMPLE"; }
 : > "$PKG/data/.gitkeep"
 chmod +x "$PKG"/scripts/*.sh "$PKG"/*.command
 
@@ -56,7 +59,8 @@ mask() { local s="$1"; printf '%s…(%d chars)' "${s:0:4}" "${#s}"; }
 # Files that must never ship
 bad_files=$(cd "$PKG" && find . \( -name '*.db' -o -name '*.db-*' -o -name '*.sqlite*' -o -name '*.log' \
             -o -name '.env' -o -name '*.pem' -o -name '*.key' -o -name '*.app' -o -path './data/backups*' \
-            -o -path './.venv*' -o -path './_to_delete*' -o -name 'auth.json*' -o -name '.launcher_token' \) -print)
+            -o -path './.venv*' -o -path './_to_delete*' -o -name 'auth.json*' -o -name '.launcher_token' \) \
+            ! -path "./$SAMPLE" -print)
 [ -z "$bad_files" ] || problem "personal or secret files: $(echo $bad_files)"
 
 # Secret-shaped text (text files only)
@@ -76,6 +80,17 @@ scan "private key"         'BEGIN (EC |RSA |OPENSSH )?PRIVATE KEY-----[A-Za-z0-9
 scan "Coinbase key name"   'organizations/[0-9a-f-]{36}/apiKeys/[0-9a-f-]{36}'
 scan "Ledger account id"   'js:2:[a-z]+:[A-Za-z0-9]{20,}'
 scan "home folder path"    '/Users/[a-z]+'
+# The shipped sample database is binary: search its raw bytes for the same kinds of text.
+scan_sample() {  # scan_sample <label> <grep option> <pattern or -f file>
+  [ -f "$PKG/$SAMPLE" ] || return 0
+  local hits
+  hits=$(grep -ao $2 "$3" "$PKG/$SAMPLE" 2>/dev/null | sort -u || true)
+  [ -z "$hits" ] && return 0
+  while IFS= read -r h; do problem "$1 in $SAMPLE: $(mask "$h")"; done <<<"$hits"
+}
+scan_sample "extended public key" -E '[xyzXYZt]pub[1-9A-HJ-NP-Za-km-z]{100,}|(Ltub|Mtub)[1-9A-HJ-NP-Za-km-z]{100,}'
+scan_sample "private key" -E 'PRIVATE KEY|[xyz]prv[1-9A-HJ-NP-Za-km-z]{100,}'
+scan_sample "home folder path" -E '/Users/[a-z]+'
 # Your own words that must never ship (your name, business, street...), one per line, in a local file that is
 # never packaged or committed (data/ is ignored). Matched case-insensitively. Skipped if the file is missing.
 # LICENSE is exempt: its copyright line names the author on purpose.
@@ -87,6 +102,7 @@ if [ -s "$WORDS" ]; then
     if [ -n "$hits" ]; then
       while IFS= read -r h; do problem "private word in ${h%%:*}: $(mask "${h#*:}")"; done <<<"$hits"
     fi
+    scan_sample "private word" -Fi "-f$WORK/words.txt"
   fi
   echo "Checked the package against $(wc -l < "$WORK/words.txt" | tr -d ' ') word(s) from data/privacy_words.txt."
 else
@@ -124,6 +140,7 @@ if [ -f "$DB" ]; then
     if [ -n "$hits" ]; then
       while IFS= read -r h; do problem "value from your database in ${h%%:*}: $(mask "${h#*:}")"; done <<<"$hits"
     fi
+    scan_sample "value from your database" -F "-f$NEEDLES"
   fi
   echo "Checked the package against $n value(s) from your database."
 else
