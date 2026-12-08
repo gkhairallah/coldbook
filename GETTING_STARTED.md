@@ -185,7 +185,7 @@ finds it through its old icon or shortcut, or in `~/Crypto Portfolio`.
 
 - **The installer stops with a red ✗**: the line under it says what to do. Running it again after fixing
   that is safe.
-- **"Coldbook didn't start"**: the details are in `data/app.log` and `~/Library/Logs/coldbook.log` (Mac), or
+- **"Coldbook didn't start"**: the details are in `data/server.log` and `data/app.log` (Mac), or
   `data\server-err.log`, `data\app.log` and `data\launcher.log` (Windows). Running the installer again
   fixes most causes (a missing uv or libraries).
 - **Mac: double-clicking the installer does nothing, or says it can't be opened**: use the Terminal way:

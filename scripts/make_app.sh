@@ -40,7 +40,7 @@ PLIST
   echo '#!/bin/bash'
   printf 'PROJECT=%q\n' "$PROJECT"
   printf 'APP_NAME=%q\n' "$APP_NAME"
-  printf 'LOG=%q\n' "$HOME/Library/Logs/$LOG_NAME.log"
+  printf 'LOG=%q\n' "$PROJECT/data/server.log"
   printf 'AGENT="gui/$(id -u)/%s"\n' "$LAUNCHD_LABEL"
   cat <<'LAUNCH'
 # Finder starts apps with a bare PATH, so add the usual places uv lives.
@@ -84,7 +84,7 @@ fi
 if ! up; then
   STARTED=1
   if launchctl print "$AGENT" >/dev/null 2>&1; then
-    launchctl kickstart "$AGENT" >/dev/null 2>&1          # login agent installed: let launchd run it
+    launchctl kickstart -k "$AGENT" >/dev/null 2>&1       # login agent installed: (re)start it through launchd
   else
     cd "$PROJECT" || exit 1
     ( nohup "$PROJECT/scripts/run.sh" >>"$LOG" 2>&1 & )      # detached, keeps running after this exits
@@ -95,7 +95,7 @@ if ! up; then
     mark "server did not start"
     osascript - "$APP_NAME" "$LOG" >/dev/null <<'OSA'
 on run argv
-  display alert (item 1 of argv) & " didn't start" message "Details are in " & (item 2 of argv) & " and in data/app.log in the app folder." as critical
+  display alert (item 1 of argv) & " didn't start" message "Details are in " & (item 2 of argv) & " and data/app.log." as critical
 end run
 OSA
     exit 1

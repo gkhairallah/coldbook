@@ -15,7 +15,7 @@ cd "$(dirname "$0")/.."
 PROJECT="$(pwd -P)"
 # shellcheck source=app.conf
 . scripts/app.conf
-: "${APP_NAME:?scripts/app.conf must set APP_NAME}" "${LAUNCHD_LABEL:?}" "${LOG_NAME:?}"
+: "${APP_NAME:?scripts/app.conf must set APP_NAME}" "${LAUNCHD_LABEL:?}"
 
 ASSUME_YES=0; AUTOSTART=""; OPEN_APP=1; UNINSTALL=0; FROM_UPDATE=0
 for a in "$@"; do
@@ -214,7 +214,16 @@ stop_server
 if [ -f "$PROJECT/.venv/bin/activate" ] && ! grep -qF "$PROJECT/.venv" "$PROJECT/.venv/bin/activate"; then
   rm -rf "$PROJECT/.venv" && ok "The folder moved since the last install: rebuilding the Python environment"
 fi
+# A Python environment on another Python version than .python-version asks for is rebuilt too.
+WANT_PY=$(tr -d ' \r\n' < "$PROJECT/.python-version" 2>/dev/null || true)
+HAVE_PY=$( { sed -n 's/^version_info *= *\([0-9]*\.[0-9]*\).*/\1/p' "$PROJECT/.venv/pyvenv.cfg" 2>/dev/null || true; } | head -1)
+if [ -n "$WANT_PY" ] && [ -n "$HAVE_PY" ] && [ "$WANT_PY" != "$HAVE_PY" ]; then
+  rm -rf "$PROJECT/.venv" && ok "Switching the app to Python $WANT_PY (was $HAVE_PY)"
+fi
 note "Setting up Python and the libraries (the first time downloads about 60 MB)..."
+# The Python version comes from .python-version, and only uv's own copies are used: a Homebrew or system
+# Python can be upgraded or removed under the app.
+export UV_PYTHON_PREFERENCE=only-managed
 uv sync --project "$PROJECT" --quiet || die "Setting up the libraries failed (the messages above say why)." \
   "Check the internet connection and run the installer again."
 ok "Python $(uv run --project "$PROJECT" python -c 'import platform; print(platform.python_version())' 2>/dev/null) and libraries ready"
@@ -276,7 +285,7 @@ if [ "$OPEN_APP" = 1 ]; then
   ok "Opening $APP_NAME..."
 elif [ "$STOPPED" = 1 ] && ! up; then   # it was running before: start it again, without a window
   if launchctl print "$AGENT" >/dev/null 2>&1; then launchctl kickstart "$AGENT" >/dev/null 2>&1 || true
-  else (cd "$PROJECT" && nohup scripts/run.sh >>"$HOME/Library/Logs/$LOG_NAME.log" 2>&1 &); fi
+  else (cd "$PROJECT" && nohup scripts/run.sh >>"$PROJECT/data/server.log" 2>&1 &); fi
   ok "Started the server again"
 fi
 if [ "$FIRST_RUN" = 1 ]; then

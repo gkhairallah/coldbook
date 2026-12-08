@@ -34,7 +34,7 @@ PKG="$WORK/$NAME"
 mkdir -p "$PKG/data" "$OUTDIR"
 
 # 1) Copy the allow-list --------------------------------------------------------------------------
-INCLUDE=(app scripts deploy pyproject.toml uv.lock README.md GETTING_STARTED.md .env.example .gitignore
+INCLUDE=(app scripts deploy pyproject.toml uv.lock .python-version README.md GETTING_STARTED.md .env.example .gitignore
          "Install $APP_NAME.command" "Install $APP_NAME.cmd")
 # Included when present (the open-source files).
 for p in LICENSE DISCLAIMER.md SECURITY.md CONTRIBUTING.md; do [ -e "$p" ] && INCLUDE+=("$p"); done

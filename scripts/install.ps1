@@ -218,7 +218,19 @@ if ((Test-Path $act) -and -not (Select-String -LiteralPath $act -SimpleMatch -Qu
   Remove-Item -Recurse -Force (Join-Path $Project '.venv')
   Ok 'The folder moved since the last install: rebuilding the Python environment'
 }
+# A Python environment on another Python version than .python-version asks for is rebuilt too.
+$pv = Join-Path $Project '.python-version'; $cfg = Join-Path $Project '.venv\pyvenv.cfg'
+if ((Test-Path $pv) -and (Test-Path $cfg)) {
+  $want = (Get-Content $pv -Raw).Trim()
+  $m = Select-String -LiteralPath $cfg -Pattern '^version_info\s*=\s*(\d+\.\d+)' | Select-Object -First 1
+  if ($m -and $want -and $m.Matches[0].Groups[1].Value -ne $want) {
+    Remove-Item -Recurse -Force (Join-Path $Project '.venv')
+    Ok "Switching the app to Python $want (was $($m.Matches[0].Groups[1].Value))"
+  }
+}
 Note 'Setting up Python and the libraries (the first time downloads about 60 MB)...'
+# The Python version comes from .python-version, and only uv's own copies are used.
+$env:UV_PYTHON_PREFERENCE = 'only-managed'
 & uv sync --project $Project --quiet
 if ($LASTEXITCODE -ne 0) { Die 'Setting up the libraries failed (the messages above say why).' @('Check the internet connection and run the installer again.') }
 $ErrorActionPreference = 'Continue'   # PowerShell 5.1 turns any stderr line from a program into an error under 'Stop'
