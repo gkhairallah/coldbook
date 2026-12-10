@@ -172,8 +172,9 @@ def map_account(r: dict) -> dict | None:
 
 
 def _permission_help() -> str:
+    # The real binary, not the .venv link: macOS grants Full Disk Access to the file the link points to.
     return ("macOS blocked access to the Copilot app's data. Open System Settings → Privacy & Security → "
-            f"Full Disk Access and add {sys.executable}, then sync again")
+            f"Full Disk Access and add {os.path.realpath(sys.executable)}, then restart Coldbook")
 
 
 class CopilotSync:

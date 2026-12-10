@@ -465,7 +465,8 @@ def run_sync(s: Session, settings: Settings | None = None, *, clients: dict | No
             st.message = "; ".join(f"{_name(a)}: {e}" for a, e in errors.items())[:300]
         elif errors:
             st.status = "partial"
-            st.message = f"Couldn't sync {', '.join(_name(a) for a in errors)}"
+            # Short label in the sync line; the hover shows each reason (the template's title is st.message).
+            st.message = ("Couldn't sync " + "; ".join(f"{_name(a)}: {e}" for a, e in errors.items()))[:300]
             st.last_success = utcnow()
         else:
             st.status, st.message = "ok", f"Synced {st.tx_found} updated transaction(s)"
