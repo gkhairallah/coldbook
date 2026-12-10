@@ -232,15 +232,25 @@ def include_override(s: Session, acct_id: str) -> bool | None:
     return None if v is None else v == "1"
 
 
+class AlreadyCounted(ValueError):
+    """The account is Coinbase or a crypto wallet that this app already syncs itself."""
+
+
 def set_include(s: Session, acct_id: str, included: bool) -> bool:
-    if s.get(CopilotAccount, acct_id) is None:
+    a = s.get(CopilotAccount, acct_id)
+    if a is None:
         return False
+    if included and a.excluded_reason:
+        raise AlreadyCounted(f"{a.name} is already counted from this app's own sync. "
+                             "Counting Copilot's copy too would count it twice.")
     _kv_set(s, f"copilot_include:{acct_id}", "1" if included else "0")
     s.commit()
     return True
 
 
 def included(s: Session, a: CopilotAccount) -> bool:
+    if a.excluded_reason:  # Coinbase / crypto wallets: always from this app's own sync, never counted twice
+        return False
     o = include_override(s, a.id)
     if o is not None:
         return o
@@ -265,8 +275,8 @@ def accounts_view(s: Session) -> list[dict]:
         inc = included(s, a)
         reason = None
         if not inc:
-            reason = ("Excluded by you" if include_override(s, a.id) is False
-                      else a.excluded_reason or ("Closed or hidden in Copilot" if a.hidden else None))
+            reason = (a.excluded_reason or ("Excluded by you" if include_override(s, a.id) is False
+                      else "Closed or hidden in Copilot" if a.hidden else None))
         out.append({"id": a.id, "name": a.name, "institution": a.institution, "type": a.type,
                     "category": a.category, "category_label": label, "color": color, "liability": liability,
                     "balance": round(a.balance, 2), "value": round(signed_value(a), 2), "currency": a.currency,

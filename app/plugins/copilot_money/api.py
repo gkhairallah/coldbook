@@ -64,6 +64,10 @@ class Include(BaseModel):
 
 @router.put("/api/copilot/accounts/{acct_id:path}")
 def set_account_included(acct_id: str, body: Include, s: Session = Depends(get_session)):
-    if not copilot.set_include(s, acct_id, body.included):
+    try:
+        found = copilot.set_include(s, acct_id, body.included)
+    except copilot.AlreadyCounted as exc:
+        raise HTTPException(409, str(exc)) from exc
+    if not found:
         raise HTTPException(404, "Account not found")
     return {"ok": True}

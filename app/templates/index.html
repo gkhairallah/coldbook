@@ -898,8 +898,9 @@
                           <div class="text-[11.5px] text-fg-3 truncate" x-text="[a.institution, a.category_label, a.excluded_reason].filter(Boolean).join(' · ')"></div>
                         </div>
                         <span class="num text-[12.5px] text-fg-2 shrink-0" x-text="usd(a.value)"></span>
-                        <button type="button" role="switch" class="switch" x-show="!a.linked_property" :aria-checked="a.included ? 'true' : 'false'" :aria-label="'Count ' + a.name + ' in net worth'" @click="toggleCopilot(a)"></button>
+                        <button type="button" role="switch" class="switch" x-show="!a.linked_property && !a.auto_excluded" :aria-checked="a.included ? 'true' : 'false'" :aria-label="'Count ' + a.name + ' in net worth'" @click="toggleCopilot(a)"></button>
                         <span class="pill bg-white/5 text-fg-3 shrink-0" x-show="a.linked_property" title="Counted through Properties, using the median of its estimates">In Properties</span>
+                        <span class="pill bg-white/5 text-fg-3 shrink-0" x-show="a.auto_excluded && !a.linked_property" title="This app syncs it directly, so Copilot's copy is never counted">From this app</span>
                       </div>
                     </template>
                   </div>

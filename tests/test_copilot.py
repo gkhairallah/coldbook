@@ -215,6 +215,14 @@ def test_networth_api_toggle_and_disable(cache, session, monkeypatch):
         assert c.put("/api/copilot/accounts/a7", json={"included": False}, headers=H).status_code == 200
         assert c.get("/api/networth").json()["net_worth_usd"] == 604750.0 - 800000
         assert c.put("/api/copilot/accounts/a7", json={"included": True}).status_code == 403  # no app header
+        # Copilot's copy of a wallet this app syncs can't be switched on (that counted the BTC twice), even
+        # if an older version saved an override for it
+        assert c.put("/api/copilot/accounts/a6", json={"included": True}, headers=H).status_code == 409
+        assert c.put("/api/copilot/accounts/a4", json={"included": True}, headers=H).status_code == 409
+        copilot._kv_set(session, "copilot_include:a6", "1")
+        session.commit()
+        assert c.get("/api/networth").json()["net_worth_usd"] == 604750.0 - 800000
+        assert c.put("/api/copilot/accounts/a6", json={"included": False}, headers=H).status_code == 200
         assert c.get("/api/copilot/details").json()["accounts_found"] == 9
         assert c.delete("/api/settings/copilot", headers=H).json()["connected"] is False
         assert c.get("/api/networth").json()["accounts"] == []

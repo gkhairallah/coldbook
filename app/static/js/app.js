@@ -639,9 +639,13 @@
       get excludedNote() {
         const ex = this.nw?.copilot.excluded || [];
         if (!ex.length) return "";
-        const auto = ex.filter((a) => a.auto_excluded && a.excluded_reason !== "Excluded by you").length;
-        const names = ex.slice(0, 3).map((a) => a.name).join(", ") + (ex.length > 3 ? ` and ${ex.length - 3} more` : "");
-        return `Not counted: ${names}` + (auto ? ". Coinbase and crypto wallets come from this app's own sync, so they aren't counted twice." : ".");
+        // Accounts you switched off are named in full (a debt left out can hide a big number); duplicates are summarized.
+        const off = ex.filter((a) => !a.auto_excluded);
+        const auto = ex.length - off.length;
+        const parts = [];
+        if (off.length) parts.push("Not counted: " + off.map((a) => a.liability ? `${a.name} (${this.usd(a.value)})` : a.name).join(", ") + ".");
+        if (auto) parts.push(`${auto} Coinbase or crypto wallet account${auto > 1 ? "s" : ""} in Copilot ${auto > 1 ? "are" : "is"} left out because this app syncs ${auto > 1 ? "them" : "it"} directly, so nothing is counted twice.`);
+        return parts.join(" ");
       },
       get cpSummary() {
         const n = this.cp.accounts.length, on = this.cp.accounts.filter((a) => a.included).length;
