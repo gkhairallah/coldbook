@@ -13,6 +13,22 @@ ROOT = Path(__file__).resolve().parent.parent
 
 RELEASES: list[dict] = [
     {
+        "version": "0.5.1",
+        "build": 7,
+        "date": "2026-12-10",
+        "title": "Fixes for net worth, Copilot and the installer",
+        "highlights": [],
+        "fixes": [
+            "Net worth no longer counts a wallet or Coinbase twice when Copilot Money also tracks it. Copilot's copy "
+            "of an account Coldbook already syncs can't be switched on, and the Net worth note names every account "
+            "you switched off.",
+            "When macOS blocks Coldbook from reading the Copilot app's data, the sync now says so and names the "
+            "exact Python file to add under Full Disk Access, instead of saying the data wasn't found.",
+            "Hovering over \"Couldn't sync …\" under the Sync button now shows why each part failed.",
+            "The Mac installer retries setting up start at log in, and no longer stops halfway when macOS refuses it.",
+        ],
+    },
+    {
         "version": "0.5.0",
         "build": 6,
         "date": "2026-12-08",

@@ -1,6 +1,6 @@
 [project]
 name = "coldbook"
-version = "0.5.0"
+version = "0.5.1"
 description = "Coldbook: a private, local-only dashboard for your crypto and net worth (hardware wallets, Coinbase, US cost basis)."
 requires-python = ">=3.12"
 dependencies = [
