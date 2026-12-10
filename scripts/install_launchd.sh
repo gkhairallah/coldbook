@@ -14,6 +14,15 @@ esc() { printf '%s' "$1" | sed -e 's/[&#\\]/\\&/g'; }
 sed -e "s#__PROJECT_DIR__#$(esc "$DIR")#g" \
     -e "s#__LABEL__#$(esc "$LAUNCHD_LABEL")#g" -e "s#__PORT__#$PORT#g" \
     deploy/launchd.plist > "$DEST"
-launchctl bootout "gui/$(id -u)/$LAUNCHD_LABEL" 2>/dev/null || true
-launchctl bootstrap "gui/$(id -u)" "$DEST"
+SVC="gui/$(id -u)/$LAUNCHD_LABEL"
+# Unloading is asynchronous: bootstrapping again too soon fails with "5: Input/output error". Wait, then retry.
+launchctl bootout "$SVC" 2>/dev/null || true
+for _ in $(seq 1 40); do launchctl print "$SVC" >/dev/null 2>&1 || break; sleep 0.25; done
+ok=0
+for _ in 1 2 3 4 5; do
+  if launchctl bootstrap "gui/$(id -u)" "$DEST" 2>/dev/null; then ok=1; break; fi
+  launchctl print "$SVC" >/dev/null 2>&1 && { ok=1; break; }   # already loaded is fine too
+  sleep 1
+done
+[ "$ok" = 1 ] || { echo "macOS refused to load the login item ($DEST)." >&2; exit 1; }
 echo "Installed. Open http://localhost:$PORT (log: data/server.log)"
