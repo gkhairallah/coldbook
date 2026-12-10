@@ -175,6 +175,21 @@ def test_missing_app_is_a_clear_error(tmp_path, session):
         copilot.CopilotSync(session, tmp_path / "nope").run()
 
 
+def test_macos_privacy_block_is_not_reported_as_missing(cache, session, monkeypatch):
+    # macOS without Full Disk Access: the folder exists but listing it is refused. Path.glob would hide
+    # that and say "wasn't found"; the sync must name the permission and the real Python binary.
+    import os
+    import sys
+
+    def refuse(path):
+        raise PermissionError(1, "Operation not permitted", str(path))
+
+    monkeypatch.setattr(cl.os, "scandir", refuse)
+    with pytest.raises(copilot.CopilotError, match="Full Disk Access") as err:
+        copilot.CopilotSync(session, cache).run()
+    assert os.path.realpath(sys.executable) in str(err.value)
+
+
 def test_networth_api_toggle_and_disable(cache, session, monkeypatch):
     from app import main, scheduler
 
