@@ -353,11 +353,20 @@ def maybe_document(buf: bytes) -> FsDoc | None:
 # ---------------------------------------------------------------------------
 
 
+def _subdirs(path: Path | str) -> list[str]:
+    with os.scandir(path) as it:
+        return [e.path for e in it if e.is_dir()]
+
+
 def find_db(root: Path | None = None) -> Path:
     root = Path(root or DEFAULT_ROOT)
     if not root.exists():
         raise CopilotLocalError("The Copilot Money Mac app's data wasn't found. Is Copilot installed and signed in?")
-    candidates = [p for p in root.glob("*/*/main") if p.is_dir() and any(p.glob("*.ldb"))]
+    # os.scandir, not Path.glob: glob hides a "permission denied" and returns nothing, so a macOS privacy
+    # block (no Full Disk Access) would look like a missing database. Here it raises PermissionError.
+    candidates = [Path(main) for app in _subdirs(root) for project in _subdirs(app)
+                  if (main := os.path.join(project, "main")) in _subdirs(project)
+                  and any(n.endswith(".ldb") for n in os.listdir(main))]
     if not candidates:
         raise CopilotLocalError("Copilot's local database wasn't found (open the Copilot app once)")
     return max(candidates, key=lambda p: max(f.stat().st_mtime for f in p.glob("*")))
