@@ -268,8 +268,11 @@ if [ -z "$AUTOSTART" ]; then
   fi
 fi
 if [ "$AUTOSTART" = yes ]; then
-  "$PROJECT/scripts/install_launchd.sh" >/dev/null
-  ok "Starts at log in (turn off: run this installer with --no-autostart)"
+  if "$PROJECT/scripts/install_launchd.sh" >/dev/null; then
+    ok "Starts at log in (turn off: run this installer with --no-autostart)"
+  else
+    warn "Couldn't set up start at log in this time. The app icon still starts it. Run the installer again later to retry."
+  fi
 else
   if [ "$HAD_AGENT" = 1 ]; then
     launchctl bootout "$AGENT" 2>/dev/null || true; rm -f "$PLIST"; ok "Removed the login item"
