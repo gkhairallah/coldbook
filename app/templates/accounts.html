@@ -1,3 +1,36 @@
+{#- The outcome of reading a file: counts per sheet and the things to look at. `r` is the Alpine expression that
+   holds the report; `removed` adds the Removed column (only a linked workbook removes rows). -#}
+{%- macro report(r, removed=False) %}
+          <div class="ac-xl-report">
+            <div class="ac-xl-counts{% if removed %} has-removed{% endif %}" role="table" aria-label="Rows per sheet">
+              <div class="ac-xl-count is-head" role="row">
+                <span role="columnheader">Sheet</span><span role="columnheader">New</span><span role="columnheader">Changed</span><span role="columnheader">Same</span>{% if removed %}<span role="columnheader">Removed</span>{% endif %}<span role="columnheader">Skipped</span>
+              </div>
+              <template x-for="sh in {{ r }}.sheets.filter((x) => x.present)" :key="sh.key">
+                <div class="ac-xl-count num" role="row">
+                  <span role="cell" x-text="sh.sheet"></span>
+                  <span role="cell" :class="sh.new && 'is-on'" x-text="sh.new"></span>
+                  <span role="cell" :class="sh.changed && 'is-on'" x-text="sh.changed"></span>
+                  <span role="cell" x-text="sh.unchanged"></span>
+                  {% if removed %}<span role="cell" :class="sh.removed && 'is-bad'" x-text="sh.removed"></span>{% endif %}
+                  <span role="cell" :class="sh.skipped && 'is-bad'" x-text="sh.skipped"></span>
+                </div>
+              </template>
+            </div>
+            <div class="ac-xl-probs" x-show="{{ r }}.problems.length">
+              <div class="ac-xl-probs-h" x-text="xlProblemsTitle({{ r }})"></div>
+              <ul>
+                <template x-for="(p, pi) in {{ r }}.problems" :key="pi">
+                  <li :class="p.level === 'warning' ? 'is-warn' : 'is-err'">
+                    <span class="ac-xl-where" x-text="xlWhere(p)"></span>
+                    <span x-text="p.message"></span>
+                  </li>
+                </template>
+              </ul>
+              <div class="ac-hint" x-show="{{ r }}.problem_count > {{ r }}.problems.length" x-text="'And ' + ({{ r }}.problem_count - {{ r }}.problems.length) + ' more.'"></div>
+            </div>
+          </div>
+{% endmacro -%}
 <!doctype html>
 <html lang="en">
 <head>
@@ -78,6 +111,11 @@
             <a class="ent-foot" href="/#settings/ownership" x-show="entities.length < 2">Add a business in Settings →</a>
           </div>
         </div>
+        <button type="button" class="btn btn-ghost ac-xl-btn" @click="openExcel()" title="Use an Excel workbook: template, import, export, or a linked workbook">
+          <svg class="size-[18px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="4" width="17" height="16" rx="2.5"/><path d="M3.5 9.5h17M3.5 14.5h17M9.5 9.5V20"/></svg>
+          Excel
+          <span class="ac-xl-dot" x-show="xlLinked" x-cloak title="A workbook is linked"></span>
+        </button>
       </div>
     </header>
 
@@ -727,6 +765,149 @@
         </div>
       </div>
     </div>
+  </div>
+
+  <!-- Excel: the template, a one-time import, a linked workbook, the export -->
+  <div class="ac-modal-wrap" x-show="xl" x-cloak @click.self="closeExcel()"
+       x-transition:enter="transition-opacity duration-200" x-transition:enter-start="opacity-0" x-transition:enter-end="opacity-100">
+    <template x-if="xl">
+      <div class="ac-modal is-wide ac-xl" role="dialog" aria-modal="true" aria-label="Excel">
+        <div class="ac-form-head">
+          <div class="ac-modal-h">Excel</div>
+          <button type="button" class="btn btn-ghost !px-2.5" @click="closeExcel()" aria-label="Close">
+            <svg class="size-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg>
+          </button>
+        </div>
+        <p class="ac-hint">Keep your accounts in a spreadsheet if you like. Pick what you want to do.</p>
+
+        <div class="ac-xl-opts" role="group" aria-label="What to do">
+          <button type="button" class="ac-xl-opt" :aria-pressed="xl.mode === 'template' ? 'true' : 'false'" @click="xlPick('template')">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11M7.5 10.5 12 15l4.5-4.5M5 19.5h14"/></svg>
+            <b>Download the template</b>
+            <span>An empty workbook with the right sheets and columns, ready to fill in.</span>
+          </button>
+          <button type="button" class="ac-xl-opt" :aria-pressed="xl.mode === 'import' ? 'true' : 'false'" @click="xlPick('import')">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 15V4M7.5 8.5 12 4l4.5 4.5M5 19.5h14"/></svg>
+            <b>Import a file once</b>
+            <span>Copies its rows in. After that they are yours to change here.</span>
+          </button>
+          <button type="button" class="ac-xl-opt" :aria-pressed="xl.mode === 'link' ? 'true' : 'false'" @click="xlPick('link')">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1"/><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/></svg>
+            <b>Link a workbook</b>
+            <span>The file stays the source of truth. Its rows are read again on every sync.</span>
+            <em class="ac-chip is-locked" x-show="xl.link && xl.link.linked">Linked</em>
+          </button>
+        </div>
+
+        <!-- The template -->
+        <section class="ac-xl-pane" x-show="xl.mode === 'template'">
+          <p class="ac-hint">The workbook has a sheet each for accounts, transactions, balances, holdings and categories, and a Read me sheet that explains every column. Only the Accounts sheet is required. The grey example rows are never read.</p>
+          <div class="ac-actions">
+            <a class="btn btn-primary" href="/api/book/workbook/template" download="Coldbook-template.xlsx">Download the template</a>
+          </div>
+          <p class="ac-hint">Fill it in with Excel, Numbers or any spreadsheet app that saves .xlsx, then come back here to import it or link it.</p>
+        </section>
+
+        <!-- Import once -->
+        <section class="ac-xl-pane" x-show="xl.mode === 'import'">
+          <label class="ac-xl-drop" :class="{ 'is-over': xl.drag, 'is-busy': xl.busy }" x-show="!xl.report"
+                 @dragover.prevent="xl.drag = true" @dragleave.prevent="xl.drag = false" @drop.prevent="xl.drag = false; xlFile($event.dataTransfer.files[0])">
+            <input type="file" class="ac-xl-file" accept=".xlsx,.xlsm,.csv" @change="xlFile($event.target.files[0]); $event.target.value = ''" aria-label="Choose a workbook or CSV file">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 3.5H7.5a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2h9a2 2 0 0 0 2-2V8z"/><path d="M14 3.5V8h4.5M9 13h6M9 16.5h6"/></svg>
+            <b x-text="xl.busy ? 'Reading the file…' : 'Drop a workbook here, or choose a file'">Drop a workbook here, or choose a file</b>
+            <span>An Excel workbook (.xlsx) in the template's layout, or a .csv with one sheet's columns. You see what it would do before anything is added.</span>
+          </label>
+          <template x-if="xl.report">
+            <div class="ac-stack">
+              <div class="ac-xl-file-h">
+                <span class="ac-xl-name" x-text="xl.report.file_name"></span>
+                <span class="ac-hint" x-text="xlSummary(xl.report)"></span>
+              </div>
+              {{ report('xl.report') }}
+              <div class="ac-form-foot">
+                <button type="button" class="btn btn-ghost" @click="xl.report = null; xl.file = null; xl.err = ''">Choose another file</button>
+                <button type="button" class="btn btn-primary" @click="xlImport()" :disabled="xl.busy || xl.report.nothing_to_do" x-text="xl.report.nothing_to_do ? 'Nothing to import' : 'Import'">Import</button>
+              </div>
+            </div>
+          </template>
+          <div class="ac-xl-imports" x-show="xl.imports.length">
+            <div class="ac-label">Recent imports</div>
+            <template x-for="b in xl.imports" :key="b.id">
+              <div class="ac-xl-import" :class="b.undone && 'is-off'">
+                <span class="ac-xl-name" x-text="b.file_name"></span>
+                <span class="ac-hint" x-text="xlBatchLine(b)"></span>
+                <button type="button" class="btn btn-ghost" x-show="!b.undone" :disabled="xl.busy" @click="xlUndo(b)" title="Removes what this import added. Rows you changed since are kept.">Undo this import</button>
+              </div>
+            </template>
+          </div>
+        </section>
+
+        <!-- A linked workbook -->
+        <section class="ac-xl-pane" x-show="xl.mode === 'link'">
+          <template x-if="!xl.link || !xl.link.linked">
+            <form class="ac-stack" @submit.prevent="xlLink()">
+              <p class="ac-hint">Coldbook opens the file only to read it, on every sync, and never writes to it. Its accounts and transactions show a lock here: you change them in Excel. Your own notes and tags on those rows are kept.</p>
+              <label class="ac-field"><span class="ac-label">Where the workbook is on this computer</span>
+                <input class="input ac-input ac-xl-path" x-model="xl.path" @input="xl.test = null; xl.err = ''" placeholder="C:\Users\you\Documents\Money.xlsx" autocomplete="off" autocapitalize="off" spellcheck="false">
+              </label>
+              <p class="ac-hint">Paste the full path. On Windows: hold Shift, right-click the file and choose <b>Copy as path</b>. On a Mac: right-click the file, hold Option and choose <b>Copy as Pathname</b>.</p>
+              <template x-if="xl.test">
+                <div class="ac-stack">
+                  <div class="ac-xl-status">
+                    <span class="ac-chip is-ok">Found</span>
+                    <span class="ac-xl-name" x-text="xl.test.file_name"></span>
+                    <span class="ac-hint" x-text="xlSummary(xl.test.report)"></span>
+                  </div>
+                  {{ report('xl.test.report', True) }}
+                </div>
+              </template>
+              <div class="ac-form-foot">
+                <button type="button" class="btn btn-ghost" @click="xlTest()" :disabled="xl.busy || !xl.path.trim()">Test</button>
+                <button type="submit" class="btn btn-primary" :disabled="xl.busy || !xl.path.trim()">Link this workbook</button>
+              </div>
+            </form>
+          </template>
+          <template x-if="xl.link && xl.link.linked">
+            <div class="ac-stack">
+              <div class="ac-xl-linked">
+                <div class="ac-xl-status">
+                  <span class="ac-chip" :class="xl.link.found ? 'is-ok' : 'is-warn'" x-text="xl.link.found ? 'Found' : 'Not found'"></span>
+                  <span class="ac-chip is-warn" x-show="xl.link.open_in_excel" title="Changes show up here after you save the file">Open in Excel</span>
+                  <span class="ac-xl-name" x-text="xl.link.file_name"></span>
+                </div>
+                <div class="ac-xl-pathline" x-text="xl.link.path"></div>
+                <div class="ac-hint" x-text="xlLinkLine(xl.link)"></div>
+                <div class="ac-hint is-warn" x-show="xl.link.last_status === 'error'" x-text="xl.link.last_error"></div>
+              </div>
+              <template x-if="xl.link.sheets.length">
+                {{ report('xl.link', True) }}
+              </template>
+              <div class="ac-inline" x-show="xl.unlinking">
+                <div class="ac-modal-sub">Unlink this workbook?</div>
+                <p class="ac-hint">Coldbook stops reading the file. The file itself isn't touched. What should happen to the accounts and transactions that came from it?</p>
+                <div class="ac-actions">
+                  <button type="button" class="btn btn-primary" :disabled="xl.busy" @click="xlUnlink('keep')">Keep them here</button>
+                  <button type="button" class="btn btn-ghost !text-danger" :disabled="xl.busy" @click="xlUnlink('remove')">Remove them</button>
+                  <button type="button" class="btn btn-ghost" @click="xl.unlinking = false">Cancel</button>
+                </div>
+                <p class="ac-hint">Kept rows lose their lock and become yours to change in Coldbook.</p>
+              </div>
+              <div class="ac-form-foot" x-show="!xl.unlinking">
+                <button type="button" class="btn btn-ghost !text-danger" @click="xl.unlinking = true; xl.err = ''">Unlink</button>
+                <button type="button" class="btn btn-primary" :disabled="xl.busy" @click="xlSync()" x-text="xl.busy ? 'Reading…' : 'Sync now'">Sync now</button>
+              </div>
+            </div>
+          </template>
+        </section>
+
+        <div class="ac-err" x-show="xl.err" x-text="xl.err" role="alert"></div>
+
+        <div class="ac-xl-export">
+          <div><b>Export to Excel</b><span>Everything on this page as a workbook in the same layout, for a copy or to keep working in Excel.</span></div>
+          <a class="btn btn-ghost" href="/api/book/workbook/export" download>Export to Excel</a>
+        </div>
+      </div>
+    </template>
   </div>
 
   <div class="ac-toast" aria-live="polite">

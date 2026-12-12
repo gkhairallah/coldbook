@@ -417,6 +417,14 @@ def daily_track(s: Session, a: LedgerAccount, until: date) -> list[tuple[date, f
 
 def ensure_seeded(s: Session) -> bool:
     """Add the starter categories, once. Returns True when it did."""
+    if not seed(s):
+        return False
+    s.commit()
+    return True
+
+
+def seed(s: Session) -> bool:
+    """`ensure_seeded` without the commit (the preview of an Excel import does it and rolls back)."""
     if s.get(Setting, SEEDED_KEY) is not None:
         return False
     if s.exec(select(Category.id).limit(1)).first() is None:
@@ -427,7 +435,7 @@ def ensure_seeded(s: Session) -> bool:
             for child in children:
                 s.add(Category(name=child, kind=kind, parent_id=top.id))
     s.add(Setting(key=SEEDED_KEY, value="1"))
-    s.commit()
+    s.flush()
     return True
 
 
@@ -840,8 +848,10 @@ def bulk(s: Session, ids: list[int], action: str, category_id: int | None = None
                 link = s.get(LedgerTxTag, (tx.id, the_tag.id))
                 if action == "add_tag" and link is None:
                     s.add(LedgerTxTag(tx_id=tx.id, tag_id=the_tag.id))
+                    tx.updated_at = utcnow()
                 elif action == "remove_tag" and link is not None:
                     s.delete(link)
+                    tx.updated_at = utcnow()
         except Locked:
             skipped += 1
             continue
@@ -900,7 +910,9 @@ def _views(s: Session, rows: list[LedgerTx]) -> list[dict]:
             "transfer_account": pa.name if pa else None, "pending": t.pending, "source": t.source,
             "source_label": SOURCE_LABELS.get(t.source, t.source), "source_name": SOURCE_NAMES.get(t.source, t.source),
             "locked": locked, "can_annotate": is_locked(t) and bool(t.source_ref),
-            "tags": o_tags if is_locked(t) else tag_of.get(t.id, []), "note": o.note if o else None,
+            # A locked row shows the tags its source gave it and, after them, the ones you added yourself.
+            "tags": tag_of.get(t.id, []) + [n for n in o_tags if n.casefold() not in {x.casefold() for x in tag_of.get(t.id, [])}],
+            "own_tags": o_tags if is_locked(t) else None, "note": o.note if o else None,
             "import_batch_id": t.import_batch_id,
         })
     return out

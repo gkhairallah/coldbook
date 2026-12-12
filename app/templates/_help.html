@@ -281,6 +281,30 @@
             </ul>
             <h3>Rows with a lock</h3>
             <p>An account or transaction that comes from somewhere else, such as a linked workbook or a plugin, shows a lock and the name of its source. It is read-only here: change it at the source. You can still add your own note and tags to a locked transaction, and they stay with it.</p>
+            <h3>Excel</h3>
+            <p>If you'd rather keep your accounts in a spreadsheet, the <a class="help-link" href="/accounts#excel">Excel</a> button on the Accounts page works with one workbook layout. <b>Download the template</b> to get an empty one with a Read me sheet, or <b>Export to Excel</b> to get what you already have in the same layout.</p>
+            <p>There are two ways to bring a workbook in:</p>
+            <ul>
+              <li><b>Import a file once</b>: drop the file on the page. You first see what it would do: how many rows are new, changed, already here or skipped on each sheet, and a list of anything it couldn't read. After <b>Import</b>, the rows are yours to change here and the file is no longer needed. Importing the same file again adds nothing twice. <b>Undo this import</b> removes what an import added, except rows you have changed since.</li>
+              <li><b>Link a workbook</b>: paste where the file is on {{ P.this_machine }}. The workbook stays the source of truth: it is read again on every sync (and with <b>Sync now</b>), its rows show a lock here, and rows you add, change or delete in Excel follow. The app only ever reads the file. If you <b>Unlink</b> it, you choose whether its rows stay (and become yours to change) or are removed.</li>
+            </ul>
+            <p>An account comes from one place. If a linked workbook has an account with the same name as one you keep by hand, the two are not merged: the page tells you, and that account's rows in the workbook are skipped until you rename one of them.</p>
+            <div class="help-table">
+              <div><b>Accounts</b> (required)<span><b>Name</b>, <b>Type</b> (Cash, Investment, Retirement, Credit card, Loan or Other). Optional: Institution, Currency (USD when empty), Opening balance, Opening date, Owner, Notes.</span></div>
+              <div><b>Transactions</b><span><b>Date</b>, <b>Account</b>, <b>Amount</b> (negative is money out). Optional: Payee, Category (<code>Food &gt; Groceries</code> picks a subcategory), Tags (separated by commas), Memo, Transfer to account, ID.</span></div>
+              <div><b>Balances</b><span><b>Date</b>, <b>Account</b>, <b>Balance</b>: what the account held at the end of that day.</span></div>
+              <div><b>Holdings</b><span><b>Account</b>, <b>Symbol</b>, <b>Quantity</b>. Optional: Name, Cost basis, Price, Price date.</span></div>
+              <div><b>Categories</b><span><b>Name</b>, <b>Kind</b> (Income, Expense or Transfer). Optional: Parent.</span></div>
+            </div>
+            <ul>
+              <li>The columns in bold are needed; the rest can be left out. Column order doesn't matter, and other sheets and columns are ignored. A <code>.csv</code> file with one sheet's columns works too.</li>
+              <li>A row with a cell that starts with <code>Example:</code> is never read. That is how the template's grey sample rows are marked.</li>
+              <li>An account or category named on the Transactions sheet that doesn't exist yet is added, and the page tells you.</li>
+              <li>For a <b>transfer</b>, put the other account's name in <b>Transfer to account</b>. The other side is written for you; if the workbook lists it as its own row, it is recognized and not doubled.</li>
+              <li>A transaction is recognized by its <b>ID</b> when the row has one, otherwise by its account, date, amount and payee. Two identical rows stay two transactions.</li>
+              <li>Formulas are read as the value Excel last calculated, so save the workbook in Excel after changing it.</li>
+              <li><b>On Windows</b>, a workbook that is open in Excel sometimes can't be read. The page then says so and keeps what it had. Save and close the file in Excel, then choose <b>Sync now</b>.</li>
+            </ul>
             <h3>Net worth, ownership and history</h3>
             <ul>
               <li>Every account that is switched on, open and in US dollars counts in your net worth, and appears on the dashboard under its type. Use the switch on an account to leave it out, or <b>Close account</b> to keep its history and stop counting it.</li>

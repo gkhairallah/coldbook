@@ -5,7 +5,8 @@ your manual accounts, properties, metals, tax imports, the net worth history, th
 categories and tags of the Accounts page, preferences) and clears the logs.
 The net worth history (the `snapshot` table) is your own record of past days: a backup holds it, only Reset
 clears it, and rebuilding synced data (app/db.py init_db) never touches it. The same goes for the Accounts page
-tables (app/services/ledger.py). Keychain keys are
+tables (app/services/ledger.py), the list of Excel imports (`importbatch`) and the linked workbook (a `setting`
+row; the workbook file itself is never touched). Keychain keys are
 removed only when asked. To restore a backup: stop the server, copy the backup over data/crypto.db, delete
 data/crypto.db-wal and data/crypto.db-shm if present, and start the app again.
 """

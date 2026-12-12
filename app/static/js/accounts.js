@@ -1,5 +1,5 @@
-/* Accounts page (Alpine.js): the accounts and transactions you keep yourself. Talks only to this local server
-   (/api/book/...). Shares the All / Mine / Entity view, Discreet view and theme with the dashboard through
+/* Accounts page (Alpine.js): the accounts and transactions you keep yourself, and the Excel panel (template,
+   one-time import, linked workbook, export). Talks only to this local server (/api/book/...). Shares the All / Mine / Entity view, Discreet view and theme with the dashboard through
    localStorage. Rows that come from somewhere else (a linked workbook, a plugin) are read-only here: the server
    refuses to change them, and the page shows a lock and where they come from. */
 (() => {
@@ -68,6 +68,7 @@
         payeeList: [], payeeOpen: false, suggest: null, payeeSeq: 0,
         locked: null, lockedErr: "",   // read-only detail of a locked transaction
         catOpen: false, catForm: null, catErr: "", catDel: null, tagEdit: null,
+        xl: null, xlLinked: false,     // the Excel panel; whether a workbook is linked (the dot on the button)
 
         async init() {
           document.documentElement.classList.toggle("discreet", this.discreet);
@@ -86,11 +87,13 @@
           this.loading = false;
           this.readHash();
           fetch("/api/about").then((r) => r.json()).then((x) => (this.about = x)).catch(() => {});
+          api("/api/book/workbook/link").then((x) => (this.xlLinked = !!x.linked)).catch(() => {});
         },
 
         // ---- tabs and the address bar -------------------------------------------
         readHash() {
           const [name, id] = location.hash.replace(/^#/, "").split("/");
+          if (name === "excel") { if (!this.xl) this.openExcel(["template", "import", "link"].includes(id) ? id : ""); return; }
           const tab = name === "transactions" ? "transactions" : "accounts";
           if (tab !== this.tab) this.showTab(tab, false);
           else if (tab === "transactions" && !this.txLoaded) this.loadTx();
@@ -103,7 +106,8 @@
           if (tab === "transactions" && !this.txLoaded) this.loadTx();
         },
         closeTop() {
-          if (this.catDel) this.catDel = null;
+          if (this.xl) this.closeExcel();
+          else if (this.catDel) this.catDel = null;
           else if (this.catOpen) this.catOpen = false;
           else if (this.locked) this.locked = null;
           else if (this.formOpen) this.closeForm();
@@ -483,7 +487,7 @@
           this.$nextTick(() => { const el = this.$refs.payee; if (el && el.offsetParent) el.focus(); });
         },
         openRow(t) {
-          if (t.locked) { this.lockedErr = ""; this.locked = { ...t, noteText: t.note || "", tagText: t.tags.join(", ") }; return; }
+          if (t.locked) { this.lockedErr = ""; this.locked = { ...t, noteText: t.note || "", tagText: (t.own_tags || t.tags).join(", ") }; return; }
           this.formErr = ""; this.suggest = null; this.payeeList = [];
           const transfer = t.type === "transfer";
           this.form = { id: t.id, mode: transfer ? "transfer" : t.amount > 0 ? "in" : "out", date: t.date,
@@ -570,6 +574,130 @@
             await Promise.all([this.loadTx(), this.loadAccounts()]);
           } catch (e) { this.formErr = e.message; }
           this.busy = false;
+        },
+        // ---- Excel: template, one-time import, linked workbook, export -----------------
+        async openExcel(mode = "") {
+          this.xl = { mode, busy: false, err: "", drag: false, file: null, report: null, imports: [], link: null, path: "", test: null, unlinking: false };
+          await this.xlLoad();
+          if (this.xl && !mode && this.xl.link && this.xl.link.linked) this.xl.mode = "link";
+        },
+        closeExcel() {
+          this.xl = null;
+          if (location.hash.startsWith("#excel")) history.replaceState(null, "", "#" + this.tab);
+        },
+        async xlLoad() {
+          try {
+            const [imports, link] = await Promise.all([api("/api/book/imports"), api("/api/book/workbook/link")]);
+            this.xlLinked = !!link.linked;
+            if (this.xl) { this.xl.imports = imports.imports; this.xl.link = link; }
+          } catch (e) { if (this.xl) this.xl.err = e.message; }
+        },
+        xlPick(mode) { this.xl.mode = this.xl.mode === mode ? "" : mode; this.xl.err = ""; },
+        async xlSend(path, file) {
+          const r = await fetch(`${path}?name=${encodeURIComponent(file.name)}`, { method: "POST", headers: { ...H, "Content-Type": "application/octet-stream" }, body: file });
+          const d = await r.json().catch(() => ({}));
+          if (!r.ok) throw new Error(typeof d.detail === "string" ? d.detail : r.status === 413 ? "This file is too big to read." : `Request failed (${r.status})`);
+          return d;
+        },
+        async xlFile(file) {
+          if (!file || this.xl.busy) return;
+          this.xl.busy = true; this.xl.err = ""; this.xl.report = null; this.xl.file = file;
+          try { this.xl.report = await this.xlSend("/api/book/workbook/preview", file); }
+          catch (e) { this.xl.err = e.message; this.xl.file = null; }
+          this.xl.busy = false;
+        },
+        async xlImport() {
+          if (!this.xl.file || this.xl.busy) return;
+          this.xl.busy = true; this.xl.err = "";
+          try {
+            const r = await this.xlSend("/api/book/workbook/import", this.xl.file);
+            this.xl.report = null; this.xl.file = null;
+            this.say(r.batch_id ? `Imported: ${this.xlSummary(r)}` : "Nothing new in that file");
+            await this.xlRefresh();
+          } catch (e) { this.xl.err = e.message; }
+          if (this.xl) this.xl.busy = false;
+        },
+        async xlUndo(b) {
+          this.xl.busy = true; this.xl.err = "";
+          try {
+            const r = await api(`/api/book/imports/${b.id}/undo`, "POST");
+            this.say(r.message);
+            await this.xlRefresh();
+          } catch (e) { this.xl.err = e.message; }
+          if (this.xl) this.xl.busy = false;
+        },
+        async xlTest() {
+          this.xl.busy = true; this.xl.err = ""; this.xl.test = null;
+          try { this.xl.test = await api("/api/book/workbook/test", "POST", { path: this.xl.path }); this.xl.path = this.xl.test.path; }
+          catch (e) { this.xl.err = e.message; }
+          this.xl.busy = false;
+        },
+        async xlLink() {
+          if (!this.xl.path.trim() || this.xl.busy) return;
+          this.xl.busy = true; this.xl.err = "";
+          try {
+            const r = await api("/api/book/workbook/link", "PUT", { path: this.xl.path });
+            this.xl.test = null;
+            this.say("Workbook linked: " + this.xlSummary(r.report));
+            await this.xlRefresh();
+          } catch (e) { this.xl.err = e.message; }
+          if (this.xl) this.xl.busy = false;
+        },
+        async xlSync() {
+          this.xl.busy = true; this.xl.err = "";
+          try {
+            const r = await api("/api/book/workbook/sync", "POST");
+            this.say(r.report.nothing_to_do ? "The workbook was read: nothing has changed" : "Workbook read: " + this.xlSummary(r.report));
+          } catch (e) { this.xl.err = e.message; }
+          await this.xlRefresh();
+          if (this.xl) this.xl.busy = false;
+        },
+        async xlUnlink(rows) {
+          this.xl.busy = true; this.xl.err = "";
+          try {
+            await api(`/api/book/workbook/link?rows=${rows}`, "DELETE");
+            this.xl.unlinking = false; this.xl.path = "";
+            this.say(rows === "keep" ? "Unlinked. The rows are yours to change now." : "Unlinked, and its rows removed");
+            await this.xlRefresh();
+          } catch (e) { this.xl.err = e.message; }
+          if (this.xl) this.xl.busy = false;
+        },
+        async xlRefresh() {
+          this.sel = [];
+          await Promise.all([this.xlLoad(), this.loadAccounts(), this.loadCats(), this.txLoaded ? this.loadTx() : null]);
+        },
+        xlCount(n, one, many) { return `${n} ${n === 1 ? one : many || one + "s"}`; },
+        xlSummary(r) {
+          const t = r.totals, parts = [];
+          if (t.new) parts.push(`${t.new} new`);
+          if (t.changed) parts.push(`${t.changed} changed`);
+          if (t.removed) parts.push(`${t.removed} removed`);
+          if (t.unchanged) parts.push(`${t.unchanged} already here`);
+          if (t.skipped) parts.push(`${t.skipped} skipped`);
+          return parts.length ? parts.join(" · ") : "No rows found";
+        },
+        xlProblemsTitle(r) {
+          const n = r.problem_count, e = r.errors == null ? null : r.errors;
+          if (e == null) return this.xlCount(n, "thing") + " to look at";
+          if (e && n - e) return `${this.xlCount(e, "row or cell", "rows or cells")} left out, ${this.xlCount(n - e, "note")}`;
+          return e ? `${this.xlCount(e, "row or cell", "rows or cells")} left out` : `${this.xlCount(n, "note")} (everything was read)`;
+        },
+        xlWhere(p) { return [p.sheet, p.row ? "row " + p.row : "", p.column || ""].filter(Boolean).join(" · "); },
+        when(iso) {
+          if (!iso) return "";
+          const d = new Date(iso);
+          return Number.isNaN(d.getTime()) ? "" : d.toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
+        },
+        xlBatchLine(b) {
+          const n = b.new + b.changed;
+          return `${this.when(b.created_at)} · ${this.xlCount(n, "row")} ${b.changed && !b.new ? "changed" : "added"}${b.undone ? " · undone" : ""}`;
+        },
+        xlLinkLine(l) {
+          const parts = [];
+          parts.push(l.last_read ? "Last read " + this.when(l.last_read) : "Not read yet");
+          parts.push(this.xlCount(l.rows.accounts, "account"), this.xlCount(l.rows.transactions, "transaction"));
+          if (l.found && l.modified) parts.push("file saved " + this.when(l.modified));
+          return parts.join(" · ");
         },
         async saveNote() {
           const l = this.locked;

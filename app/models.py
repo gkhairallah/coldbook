@@ -532,6 +532,7 @@ class LedgerAccount(SQLModel, table=True):
     notes: str | None = None
     source: str = Field(default="manual", index=True)
     source_ref: str | None = None  # the row's id at its source; unique per source when set
+    import_batch_id: int | None = None  # the one-time import that created it (ImportBatch), for Undo
     closed: bool = False
     created_at: datetime = Field(default_factory=utcnow)
     updated_at: datetime = Field(default_factory=utcnow)
@@ -555,7 +556,7 @@ class LedgerTx(SQLModel, table=True):
     pending: bool = False
     source: str = Field(default="manual", index=True)
     source_ref: str | None = None
-    import_batch_id: int | None = Field(default=None, index=True)  # the import it came from (no table yet)
+    import_batch_id: int | None = Field(default=None, index=True)  # the one-time import that created it (ImportBatch)
     dedupe_hash: str = Field(default="", index=True)  # account, date, amount, normalized payee + occurrence count
     created_at: datetime = Field(default_factory=utcnow)
     updated_at: datetime = Field(default_factory=utcnow)
@@ -570,6 +571,7 @@ class Category(SQLModel, table=True):
     kind: str = "expense"  # income | expense | transfer
     source: str = "manual"
     archived: bool = False  # hidden from pickers, kept on the transactions that use it
+    import_batch_id: int | None = None
 
 
 class Tag(SQLModel, table=True):
@@ -611,6 +613,7 @@ class Holding(SQLModel, table=True):
     price_as_of: date | None = None
     source: str = "manual"
     source_ref: str | None = None
+    import_batch_id: int | None = None
     updated_at: datetime = Field(default_factory=utcnow)
 
 
@@ -624,6 +627,21 @@ class BalancePoint(SQLModel, table=True):
     date: _dt.date
     balance: float
     source: str = "manual"
+    import_batch_id: int | None = None
+
+
+class ImportBatch(SQLModel, table=True):
+    """One one-time import of an Excel workbook or CSV file (app/services/workbook.py). The rows it created
+    carry its id in `import_batch_id`, which is what Undo removes. Your own data: never rebuilt."""
+
+    id: int | None = Field(default=None, primary_key=True)
+    kind: str = "workbook"  # workbook | csv
+    file_name: str = ""
+    file_hash: str = ""  # sha256 of the file
+    counts: str = "{}"  # JSON: per sheet {new, changed, unchanged, removed, skipped}
+    undo: str = "{}"  # JSON: what the rows without a change time looked like when written (balances, categories)
+    undone_at: datetime | None = None
+    created_at: datetime = Field(default_factory=utcnow)
 
 
 class PayeeMemory(SQLModel, table=True):

@@ -424,7 +424,8 @@ BLOCKED: list[tuple[set[str] | None, re.Pattern, str]] = [
     (_WRITE, re.compile(r"^/api/auth/(password|recovery|passkey/register.*|settings)$"), "Changing your login"),
     ({"DELETE"}, re.compile(r"^/api/auth/passkey/"), "Changing your login"),
     (_WRITE, re.compile(r"^/api/terms/accept$"), "Accepting the terms"),
-    (_WRITE, re.compile(r"^/api/book/"), "Changing accounts and transactions"),
+    # The preview of an Excel import is the one POST under /api/book/ that writes nothing, so it stays on.
+    (_WRITE, re.compile(r"^/api/book/(?!workbook/preview$)"), "Changing accounts and transactions"),
 ]
 
 

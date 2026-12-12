@@ -41,7 +41,8 @@ def init_db() -> None:
     later, Coinbase) and can be rebuilt by a sync, so older layouts are dropped instead of
     migrated. Keys are not in the database at all (Keychain / .env), so nothing is lost.
     Your own data (properties, manual accounts, metals, the `snapshot` history, and everything on the Accounts
-    page: ledgeraccount, ledgertx, category, tag, ledgertxtag, txoverlay, holding, balancepoint, payeememory) is
+    page: ledgeraccount, ledgertx, category, tag, ledgertxtag, txoverlay, holding, balancepoint, payeememory,
+    importbatch) is
     never in the list below. New columns for those tables are added in place (ALTER TABLE), like `property`."""
     from sqlalchemy import inspect, text
 
@@ -77,6 +78,11 @@ def init_db() -> None:
             for name, typ in adds.items():
                 if name not in cols:
                     conn.execute(text(f'ALTER TABLE property ADD COLUMN "{name}" {typ}'))
+    for t in ("ledgeraccount", "holding", "balancepoint", "category"):
+        # Accounts page (your own data): which one-time import created the row, so it can be undone.
+        if t in tables and "import_batch_id" not in {c["name"] for c in inspect(engine).get_columns(t)}:
+            with engine.begin() as conn:
+                conn.execute(text(f"ALTER TABLE {t} ADD COLUMN import_batch_id INTEGER"))
     if "copilotaccount" in tables:
         # Derived from the Copilot app on every sync, so an older layout is simply rebuilt.
         cols = {c["name"] for c in inspect(engine).get_columns("copilotaccount")}

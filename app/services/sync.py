@@ -446,6 +446,26 @@ def run_sync(s: Session, settings: Settings | None = None, *, clients: dict | No
                 st = s.get(SyncState, Source.LEDGER) or st
                 errors["COPILOT"] = (str(exc) or type(exc).__name__)[:200]
 
+        # The Excel workbook linked on the Accounts page, if any: read again when the file has changed. A file
+        # that can't be read (open in Excel, moved) is reported like any other source and leaves its rows alone.
+        try:
+            from app.services import workbook
+
+            st.message = "Excel workbook: reading"
+            s.commit()
+            wb = workbook.sync_linked(s)
+            if wb is not None and not wb.get("ok"):
+                errors["WORKBOOK"] = (wb.get("error") or "couldn't be read")[:200]
+            elif wb is not None:
+                done.append("WORKBOOK")
+            st = s.get(SyncState, Source.LEDGER) or st
+        except Exception as exc:
+            log.error("Workbook sync failed: %s", type(exc).__name__)
+            log.debug("Workbook sync failure detail", exc_info=True)
+            s.rollback()
+            st = s.get(SyncState, Source.LEDGER) or st
+            errors["WORKBOOK"] = "The linked workbook couldn't be read"
+
         # Properties: adopt Copilot real-estate accounts. RentCast is NOT called here: it has its own
         # monthly cap, so it runs on its own schedule (scheduler.run_property_refresh).
         from app.services import properties
@@ -458,7 +478,7 @@ def run_sync(s: Session, settings: Settings | None = None, *, clients: dict | No
             st = s.get(SyncState, Source.LEDGER) or st
 
         def _name(code: str) -> str:
-            return {"COINBASE": "Coinbase", "COPILOT": "Copilot"}.get(code) or ASSETS[code].name
+            return {"COINBASE": "Coinbase", "COPILOT": "Copilot", "WORKBOOK": "Excel workbook"}.get(code) or ASSETS[code].name
 
         if errors and not done:
             st.status = "error"
