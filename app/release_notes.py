@@ -13,6 +13,27 @@ ROOT = Path(__file__).resolve().parent.parent
 
 RELEASES: list[dict] = [
     {
+        "version": "0.6.0",
+        "build": 8,
+        "date": "2026-12-12",
+        "title": "Performance: how your net worth moved",
+        "highlights": [
+            ("Performance", "A new page, opened from the Performance button at the top of the dashboard. It shows how "
+                            "your net worth changed over a week, a month, three months, this year, a year and since "
+                            "the start, with a chart, the change by category and account, and the biggest gains and "
+                            "drops. It follows the All, Mine and Entity switch and Discreet view."),
+            ("History", "Coldbook now records the value of everything in your net worth once a day. The first time, it "
+                        "also rebuilds earlier days from what it already has: crypto transactions and prices, manual "
+                        "account balances and dated property estimates. Everything stays on this computer."),
+            ("Like for like", "An account only counts in a change when it has a value on both dates. One that was first "
+                              "recorded later is marked New and left out, so starting to track something never shows "
+                              "up as a gain. The page says how much of today's total the comparison covers."),
+            ("Price or amount", "For crypto, the change is split into what prices did and what buying, selling and "
+                                "moving coins did."),
+        ],
+        "fixes": [],
+    },
+    {
         "version": "0.5.1",
         "build": 7,
         "date": "2026-12-10",

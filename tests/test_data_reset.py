@@ -87,3 +87,39 @@ def test_download_backup(client):
     _add_row(eng)
     r = c.get("/api/data/backup")
     assert r.status_code == 200 and r.content[:15] == b"SQLite format 3"
+
+
+def _add_history(eng):
+    from datetime import date
+
+    from app.models import Snapshot
+
+    with Session(eng) as s:
+        s.add(Snapshot(day=date(2026, 6, 1), kind="manual", ref="manual:1", label="Pension", category="retirement",
+                       value_usd=1000.0))
+        s.commit()
+
+
+def test_reset_clears_the_net_worth_history_and_the_backup_keeps_it(client):
+    c, tmp, eng = client
+    _add_history(eng)
+    assert c.post("/api/data/reset", json={"confirm": "RESET"}, headers=H).status_code == 200
+    assert _count(eng.url.database, "snapshot") == 0
+    assert _count(next((tmp / "backups").glob("crypto-*.db")), "snapshot") == 1
+
+
+def test_rebuilding_synced_data_keeps_the_net_worth_history(client):
+    """An older database layout drops what a sync can rebuild (app/db.py), never your own history."""
+    from sqlalchemy import text
+
+    from app.models import Source, Transaction, utcnow
+
+    c, _, eng = client
+    _add_history(eng)
+    with Session(eng) as s:
+        s.add(Transaction(asset="BTC", tx_hash="h1", timestamp_utc=utcnow(), source=Source.LEDGER, tx_type="BUY"))
+        s.commit()
+    with eng.begin() as conn:
+        conn.execute(text("UPDATE setting SET value = '1' WHERE key = 'schema_version'"))
+    db.init_db()
+    assert _count(eng.url.database, "transaction") == 0 and _count(eng.url.database, "snapshot") == 1

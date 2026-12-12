@@ -11,6 +11,7 @@
     { id: "ownership", label: "Ownership", sub: "Mine, businesses, Not mine", icon: ico('<circle cx="12" cy="12" r="9"/><path d="M12 3v9l6.4 6.4"/>') },
     { id: "taxes", label: "Taxes", sub: "Cost basis and CPA export", icon: ico('<path d="M7 3h7l5 5v13H7z"/><path d="M14 3v5h5"/><path d="M10 13h6M10 17h4"/>') },
     { id: "networth", label: "Net worth", sub: "Property, metals, plugins", icon: ico('<path d="M3 11l9-7 9 7"/><path d="M5 10v10h14V10"/>') },
+    { id: "performance", label: "Performance", sub: "Change over time, like for like", icon: ico('<path d="M3 17l6-6 4 4 8-8"/><path d="M15 7h6v6"/>') },
     { id: "security", label: "Password and lock", sub: "Unlock, auto-lock, recovery", icon: ico('<rect x="4.5" y="10.5" width="15" height="10" rx="2.5"/><path d="M8 10.5V7.5a4 4 0 0 1 8 0v3"/>') },
     { id: "data", label: "Sync and data", sub: "Backups, reset, the server", icon: ico('<path d="M20 12a8 8 0 1 1-2.34-5.66"/><path d="M20 4v5h-5"/>') },
     { id: "trouble", label: "Troubleshooting", sub: "Common messages and fixes", icon: ico('<circle cx="12" cy="12" r="9"/><path d="M9.5 9a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .9-1 1.6v.6"/><path d="M12 17h.01"/>') },

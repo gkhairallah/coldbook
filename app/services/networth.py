@@ -12,3 +12,91 @@ CATEGORIES = {  # id -> (label, color, is_liability)
     "credit": ("Credit cards", "#f26d6d", True),
     "loan": ("Loans", "#e879b9", True),
 }
+
+
+def own_key(ref: str) -> str:
+    """The ownership key (app/services/ownership.py) of an item ref: one key per account, so every coin of a
+    Coinbase portfolio and every metal share one setting."""
+    if ref.startswith("coinbase:"):
+        return ref.rsplit(":", 1)[0]
+    return "metals" if ref.startswith("metals:") else ref
+
+
+def items(s, prices=None) -> list[dict]:
+    """Every item net worth counts, one by one, at its FULL value (the All view), liabilities negative:
+    {kind, ref, label, category, asset, quantity, price, value_usd}. value_usd is None when the item is held but
+    has no price right now. Same sources and rules as /api/networth (app/api/networth.py), so the values add up
+    to its net_worth_usd; tests/test_history.py holds the two together."""
+    from decimal import Decimal
+
+    from sqlmodel import select
+
+    from app.api import routes
+    from app.assets import ASSETS
+    from app.models import ManualAccount, MetalItem, Property
+    from app.services import manual_assets as ma
+    from app.services.accounts import PORTFOLIOS
+    from app.services.coinbase import coinbase_holdings, to_base
+    from app.services.sync import ledger_accounts
+
+    prices = prices or routes._prices
+    spot = prices.current()
+    out: list[dict] = []
+
+    def add(kind, ref, label, category, value, asset=None, quantity=None, price=None):
+        out.append({"kind": kind, "ref": ref, "label": label, "category": category, "asset": asset,
+                    "quantity": quantity, "price": price, "value_usd": value})
+
+    # Crypto on a Ledger: one item per account (an account holds one coin).
+    labels = routes._account_labels()
+    for x in ledger_accounts(s):
+        a = ASSETS.get(x["asset"])
+        if a is None or not x["base"]:
+            continue
+        px = spot.get(a.code) or None
+        qty = x["base"] / a.base
+        add("crypto", "ledger:" + x["account"], labels.get(x["account"]) or f"{a.name} ({x['account_type'] or 'Ledger'})",
+            "crypto", qty * px if px else None, a.code, qty, px)
+
+    # Coinbase: one item per portfolio and currency. Cash (USD, USDC) counts at face value when it has no rate,
+    # other coins only when Coinbase has a price for them: the same rules as the dashboard total.
+    if routes._has_coinbase():
+        by: dict[tuple[str, str], Decimal] = {}
+        for r in coinbase_holdings(s, set(PORTFOLIOS)):
+            by[(r.portfolio, r.currency)] = by.get((r.portfolio, r.currency), Decimal(0)) + Decimal(r.balance)
+        for (port, cur), amt in sorted(by.items()):
+            name = "Coinbase" if port == "primary" else f"Coinbase {PORTFOLIOS[port]['label']}"
+            if cur in ASSETS:
+                px = spot.get(cur) or None
+                qty = to_base(cur, amt) * (1 if amt > 0 else -1) / ASSETS[cur].base
+            else:
+                px = prices.usd_of(cur)
+                qty = float(amt)
+                if px is None and cur in routes.CASH:
+                    px = 1.0
+            add("crypto", f"{PORTFOLIOS[port]['own_key']}:{cur}", f"{name} {cur}", "crypto",
+                qty * px if px is not None else None, cur, qty, px)
+
+    # Copilot accounts (plugin): included, in USD, and not already counted through a property.
+    from app.api.networth import _copilot
+
+    for a in _copilot(s)["accounts"]:
+        if a["included"] and not a["linked_property"] and a["currency"] == "USD" and a["category"] in CATEGORIES:
+            add("copilot", "copilot:" + a["id"], a["name"], a["category"], a["value"], "USD")
+
+    from app.services.properties import property_view
+
+    for p in s.exec(select(Property).order_by(Property.id)).all():
+        add("property", f"property:{p.id}", p.label, "property", property_view(s, p)["value"], "USD")
+
+    for m in s.exec(select(ManualAccount).order_by(ManualAccount.id)).all():
+        if m.counted:
+            add("manual", f"manual:{m.id}", m.name, m.category, ma.manual_view(s, m)["value"], "USD")
+
+    if s.exec(select(MetalItem.id).limit(1)).first() is not None:
+        mv = ma.metals_view(s, prices)
+        for b in mv["by_metal"]:
+            px = (mv["spot"].get(b["metal"]) or {}).get("price")
+            add("metals", "metals:" + b["metal"], b["label"], "metals", b["value_usd"] if b["priced"] else None,
+                b["metal"], b["fine_oz"], px)
+    return out

@@ -4,6 +4,8 @@ Current:    Coinbase public exchange rates (one call covers every coin); for BTC
 Historical: BTC from mempool.space /v1/historical-price; every coin (and BTC as a fallback) from
             Coinbase Exchange candles. One candle request returns up to 300 hours, and all of them
             are cached, so a wallet's history needs few requests.
+Daily:      closes for the net worth history (app/services/history.py) from Coinbase Exchange daily candles,
+            300 days per request, cached at the hour the day ends (00:00 UTC of the next day).
 Values are cached per coin per UTC hour in SQLite so re-syncs don't refetch.
 """
 from __future__ import annotations
@@ -11,10 +13,10 @@ from __future__ import annotations
 import logging
 import threading
 import time
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 
 import httpx
-from sqlmodel import Session
+from sqlmodel import Session, select
 
 from app.assets import ASSETS
 from app.models import PriceCache
@@ -177,3 +179,47 @@ class PriceService:
             if found:
                 return found
         return None
+
+    # -- daily closes --------------------------------------------------------
+
+    def daily_closes(self, session: Session, asset: str, days: list[date]) -> dict[date, float]:
+        """USD close of each UTC day asked for (the price at 00:00 UTC of the next day). Days already cached
+        cost nothing; the rest are fetched as daily candles, each 300-day stretch once (and committed). A day
+        with no candle falls back to the last hourly price cached within it, and is left out when there is none."""
+        if asset not in ASSETS or not days:
+            return {}
+        want = sorted(set(days))
+        lo, hi = _close_hour(want[0]) - timedelta(days=1), _close_hour(want[-1])
+        cached = {_hour(r.hour_utc): r.usd for r in session.exec(
+            select(PriceCache).where(PriceCache.asset == asset, PriceCache.hour_utc >= lo,
+                                     PriceCache.hour_utc <= hi)).all()}
+        out = {d: cached[_close_hour(d)] for d in want if _close_hour(d) in cached}
+        missing = [d for d in want if d not in out and _close_hour(d) <= datetime.now(timezone.utc)]
+        product = ASSETS[asset].coinbase_product
+        while missing:
+            start = missing[0]
+            end = start + timedelta(days=299)
+            try:
+                rows = self._get_candles(product, 86400, _close_hour(start) - timedelta(days=1), _close_hour(end))
+            except Exception as exc:
+                log.warning("%s daily prices unavailable from %s: %s", asset, start, exc or type(exc).__name__)
+                break
+            for row in rows if isinstance(rows, list) else []:
+                t = datetime.fromtimestamp(int(row[0]), tz=timezone.utc) + timedelta(days=1)  # when the candle closed
+                close = float(row[4])
+                if close > 0 and t not in cached:
+                    cached[t] = close
+                    session.add(PriceCache(asset=asset, hour_utc=t, usd=close))
+            session.commit()  # never hold the database locked across requests
+            out.update({d: cached[_close_hour(d)] for d in missing if _close_hour(d) in cached})
+            missing = [d for d in missing if d > end]
+        for d in want:  # gaps in the daily candles: the latest hourly price already cached for that day
+            if d not in out:
+                hours = [h for h in cached if _close_hour(d) - timedelta(days=1) < h < _close_hour(d)]
+                if hours:
+                    out[d] = cached[max(hours)]
+        return out
+
+
+def _close_hour(d: date) -> datetime:
+    return datetime(d.year, d.month, d.day, tzinfo=timezone.utc) + timedelta(days=1)

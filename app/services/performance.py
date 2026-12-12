@@ -1,0 +1,205 @@
+"""Performance: how net worth and each part of it moved against an earlier date, from the daily snapshots
+(app/services/history.py).
+
+Periods end on the latest snapshot day ("now") and start a week, a month, three months or a year earlier, at the
+end of last year (YTD), or at the first snapshot (ALL). "Then" is the latest snapshot day on or before the start.
+
+Like for like
+  History is not equally complete on every day: days rebuilt by the backfill hold crypto, manual accounts and
+  dated property values only, and an account added last month has nothing before that. Comparing plain totals
+  would show the day an item starts being recorded as a gain. So an item is compared only when it has a row on
+  the "then" day:
+    held    a row then and now: change = now - then
+    closed  a row then, none now: counts as a change to zero
+    new     no row then: listed with its first day, and left OUT of the change
+  `coverage_pct` says how much of today's holdings (by absolute value) the comparison covers. `partial` is set
+  when the period starts before the first day recorded as it happened (`rebuilt`) or before history starts at
+  all (`clipped`: the comparison then runs from the first snapshot instead).
+
+Crypto items store a quantity and a price, so their change is split in two:
+    price effect     quantity then x (price now - price then)
+    quantity effect  (quantity now - quantity then) x price now
+The two add up to the item's change. Views (all / mine / ent:<ids>) scale every row exactly like the history
+series do, with the shares as they are now.
+"""
+from __future__ import annotations
+
+import calendar
+from bisect import bisect_right
+from datetime import date, timedelta
+
+from sqlmodel import Session, select
+
+from app.models import Snapshot
+from app.services.history import _View, _iso
+from app.services.networth import CATEGORIES
+
+PERIODS = {"1W": "1 week", "1M": "1 month", "3M": "3 months", "YTD": "Year to date", "1Y": "1 year",
+           "ALL": "All time"}
+TOP = 5  # gainers and losers listed
+
+
+def _months_back(d: date, months: int) -> date:
+    y, m = divmod(d.year * 12 + d.month - 1 - months, 12)
+    return date(y, m + 1, min(d.day, calendar.monthrange(y, m + 1)[1]))
+
+
+def period_start(period: str, end: date, first_day: date | None = None) -> date | None:
+    """The day a period ending on `end` is compared with. YTD compares with the last day of the year before;
+    ALL with the first snapshot day."""
+    if period == "1W":
+        return end - timedelta(days=7)
+    if period == "1M":
+        return _months_back(end, 1)
+    if period == "3M":
+        return _months_back(end, 3)
+    if period == "YTD":
+        return date(end.year - 1, 12, 31)
+    if period == "1Y":
+        return _months_back(end, 12)
+    if period == "ALL":
+        return first_day
+    raise ValueError("period is one of " + ", ".join(PERIODS))
+
+
+def _pct(change: float, then: float) -> float | None:
+    return round(change / abs(then) * 100, 2) if abs(then) >= 0.005 else None
+
+
+def _compare(now: dict, then: dict, first: dict) -> tuple[list[dict], dict]:
+    """Item by item, like for like. `now` and `then` map (kind, ref) to (row, factor)."""
+    items = []
+    tot = {"now": 0.0, "compared_now": 0.0, "then": 0.0, "gross": 0.0, "gross_compared": 0.0, "new": 0, "closed": 0}
+    for key in list(now) + [k for k in then if k not in now]:
+        n, t = now.get(key), then.get(key)
+        r, f = n or t
+        v_now = n[0].value_usd * f if n else 0.0
+        v_then = t[0].value_usd * f if t else None
+        status = "held" if n and t else "new" if n else "closed"
+        it = {"kind": r.kind, "ref": r.ref, "label": r.label, "category": r.category, "asset": r.asset,
+              "status": status, "first_day": _iso(first.get(key)), "share_pct": round(f * 100, 4),
+              "now_usd": round(v_now, 2), "then_usd": None if v_then is None else round(v_then, 2),
+              "change_usd": None, "change_pct": None,
+              "quantity_now": n[0].quantity if n else None, "quantity_then": t[0].quantity if t else None,
+              "price_now": n[0].price if n else None, "price_then": t[0].price if t else None,
+              "price_effect_usd": None, "quantity_effect_usd": None}
+        tot["now"] += v_now
+        tot["gross"] += abs(v_now)
+        if status == "new":
+            tot["new"] += 1
+        else:
+            change = v_now - v_then
+            it["change_usd"], it["change_pct"] = round(change, 2), _pct(change, v_then)
+            tot["compared_now"] += v_now
+            tot["gross_compared"] += abs(v_now)
+            tot["then"] += v_then
+            tot["closed"] += status == "closed"
+            if status == "held" and r.kind == "crypto" and None not in (n[0].quantity, n[0].price, t[0].quantity, t[0].price):
+                price = t[0].quantity * (n[0].price - t[0].price) * f
+                it["price_effect_usd"] = round(price, 2)
+                it["quantity_effect_usd"] = round(change - price, 2)  # = (qty now - qty then) x price now
+        items.append(it)
+    return items, tot
+
+
+def _headline(tot: dict) -> dict:
+    change = tot["compared_now"] - tot["then"]
+    return {"now_usd": round(tot["now"], 2), "compared_now_usd": round(tot["compared_now"], 2),
+            "then_usd": round(tot["then"], 2), "change_usd": round(change, 2), "change_pct": _pct(change, tot["then"]),
+            "coverage_pct": round(tot["gross_compared"] / tot["gross"] * 100, 1) if tot["gross"] > 0 else 100.0,
+            "new_usd": round(tot["now"] - tot["compared_now"], 2), "new_count": tot["new"], "closed_count": tot["closed"]}
+
+
+def _categories(items: list[dict]) -> list[dict]:
+    out = []
+    for cid, (label, color, liability) in CATEGORIES.items():
+        rows = [i for i in items if i["category"] == cid]
+        if not rows:
+            continue
+        cmp_ = [i for i in rows if i["status"] != "new"]
+        now, cnow = sum(i["now_usd"] for i in rows), sum(i["now_usd"] for i in cmp_)
+        then = sum(i["then_usd"] for i in cmp_)
+        cat = {"id": cid, "label": label, "color": color, "liability": liability,
+               "now_usd": round(now, 2), "compared_now_usd": round(cnow, 2),
+               "then_usd": round(then, 2) if cmp_ else None,
+               "change_usd": round(cnow - then, 2) if cmp_ else None, "change_pct": _pct(cnow - then, then) if cmp_ else None,
+               "new_usd": round(now - cnow, 2), "new_count": len(rows) - len(cmp_),
+               "closed_count": sum(i["status"] == "closed" for i in rows),
+               "status": "new" if not cmp_ else "closed" if all(i["status"] == "closed" for i in rows) else "held"}
+        split = [i for i in cmp_ if i["price_effect_usd"] is not None]
+        if split:  # crypto: what the prices did, what buying, selling and moving did
+            cat["price_effect_usd"] = round(sum(i["price_effect_usd"] for i in split), 2)
+            cat["quantity_effect_usd"] = round(sum(i["quantity_effect_usd"] for i in split), 2)
+            cat["unsplit_usd"] = round(sum((i["change_usd"] for i in cmp_ if i["price_effect_usd"] is None), 0.0), 2)
+        rows.sort(key=lambda i: (i["status"] == "closed", -abs(i["now_usd"]), -abs(i["then_usd"] or 0.0)))
+        cat["items"] = rows
+        out.append(cat)
+    return out
+
+
+def performance(session: Session, view: str = "all", period: str = "1M") -> dict:
+    """Every period's headline numbers, and the selected period's detail (categories with their items, gainers
+    and losers, the series for the chart)."""
+    period = period.upper()
+    if period not in PERIODS:
+        raise ValueError("period is one of " + ", ".join(PERIODS))
+    v = _View(session, view)
+    days = sorted(session.exec(select(Snapshot.day).distinct()).all())  # every snapshot day, whatever the view
+    by_day = v.by_day()
+    end = days[-1] if days else None
+    head = {"view": view, "period": period, "as_of": _iso(end), "first_day": _iso(v.first_day),
+            "first_live_day": _iso(v.first_live_day), "snapshot_days": len(days)}
+    if len(days) < 2 or v.first_day is None or v.first_day >= end:
+        now = sum(r.value_usd * f for r, f in by_day.get(end, [])) if end else None
+        return {**head, "enough": False, "net_worth_usd": None if now is None else round(now, 2), "periods": [],
+                "detail": None}
+
+    def rows_on(day: date) -> dict:
+        return {(r.kind, r.ref): (r, f) for r, f in by_day.get(day, [])}
+
+    now = rows_on(end)
+    periods, detail = [], None
+    for pid, label in PERIODS.items():
+        start = period_start(pid, end, v.first_day)
+        i = bisect_right(days, start)
+        then_day = days[i - 1] if i else None
+        clipped = then_day is None or then_day < v.first_day  # history starts later: compare with its first day
+        if clipped:
+            then_day = v.first_day
+        rebuilt = v.first_live_day is None or then_day < v.first_live_day
+        then = rows_on(then_day)
+        items, tot = _compare(now, then, v.first)
+        p = {"id": pid, "label": label, "start": start.isoformat(), "then_day": then_day.isoformat(),
+             **_headline(tot), "partial": clipped or rebuilt, "clipped": clipped, "rebuilt": rebuilt}
+        periods.append(p)
+        if pid != period:
+            continue
+        cats = _categories(items)
+        moved = [i for i in items if i["status"] != "new" and abs(i["change_usd"]) >= 0.005]
+        span = [d for d in days if then_day <= d <= end]
+        nw, like, flags = [], [], []
+        per_cat: dict[str, list] = {c["id"]: [] for c in cats}
+        for d in span:
+            rows = by_day.get(d, [])
+            nw.append(round(sum(r.value_usd * f for r, f in rows), 2))
+            like.append(round(sum(r.value_usd * f for r, f in rows if (r.kind, r.ref) in then), 2))
+            flags.append(bool(rows) and all(r.backfilled for r, _ in rows))
+            sums: dict[str, float] = {}
+            for r, f in rows:
+                sums[r.category] = sums.get(r.category, 0.0) + r.value_usd * f
+            for cid, vals in per_cat.items():
+                first = v.first_cat.get(cid)
+                vals.append(round(sums.get(cid, 0.0), 2) if first and d >= first else None)
+        detail = {
+            **p, "categories": cats,
+            "gainers": sorted((i for i in moved if i["change_usd"] > 0), key=lambda i: -i["change_usd"])[:TOP],
+            "losers": sorted((i for i in moved if i["change_usd"] < 0), key=lambda i: i["change_usd"])[:TOP],
+            "new": [i for i in items if i["status"] == "new"],
+            "closed": [i for i in items if i["status"] == "closed"],
+            "series": {"days": [d.isoformat() for d in span], "net_worth": nw, "like_for_like": like,
+                       "backfilled": flags,
+                       "categories": [{"id": c["id"], "label": c["label"], "color": c["color"],
+                                       "liability": c["liability"], "values": per_cat[c["id"]]} for c in cats]},
+        }
+    return {**head, "enough": True, "net_worth_usd": round(sum(r.value_usd * f for r, f in now.values()), 2),
+            "periods": periods, "detail": detail}

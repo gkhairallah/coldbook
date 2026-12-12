@@ -156,6 +156,10 @@ class DemoPrices:
     def usd_of(self, code: str) -> float | None:
         return {"USD": 1.0, "USDC": 1.0}.get(code.upper()) or PRICES_NOW.get(code.upper())
 
+    def daily_closes(self, session, asset: str, days) -> dict[date, float]:
+        p = self.paths.get(asset, {})
+        return {d: round(p[d], 6 if asset == "XRP" else 2) for d in days if d in p}
+
 
 # ---------------------------------------------------------------------------
 # Keys and addresses
@@ -665,6 +669,7 @@ def build(path: Path, seed: int = DEFAULT_SEED, as_of: date | None = None) -> di
             s.commit()
 
             _other_assets(s, demo, kv)
+            _history(s, demo)
             kv("schema_version", str(db.SCHEMA_VERSION))
             s.commit()
             summary = {
@@ -756,4 +761,67 @@ def _other_assets(s: Session, demo: Demo, kv) -> None:
                         cost_usd=round(oz * then * 1.05, 2), location="Home safe"))
     kv("metals:spot", {m: {"price": p, "as_of": when.isoformat(), "source": "Demo prices"} for m, p in METALS_NOW.items()})
     kv("metals:spot_checked", "9999999999")  # never refreshed (demo mode makes no network calls anyway)
+    s.commit()
+
+
+def _history(s: Session, demo: Demo) -> None:
+    """The net worth history (app/services/history.py): today's snapshot, the past rebuilt by the app's own
+    backfill (crypto from the invented transactions and prices, the pension from its balance history), and made-up
+    paths for what has no history to rebuild from (bank and card accounts, properties, metals). Every path ends
+    exactly at today's value. Its own random stream, so the rest of the sample is the same as before."""
+    from app import demo as demo_mode
+    from app.models import Snapshot
+    from app.services import accounts, history
+
+    as_of = demo.as_of
+    keychain = accounts.keychain
+    accounts.keychain = demo_mode.DemoKeychain()  # account names and Coinbase "connected", as demo mode shows them
+    try:
+        history.backfill(s, prices=demo.prices, today_=as_of, tz=timezone.utc)
+        history.take_snapshot(s, day=as_of, prices=demo.prices)
+    finally:
+        accounts.keychain = keychain
+    days = sorted({d for d in s.exec(select(Snapshot.day).where(Snapshot.backfilled == True)).all()})  # noqa: E712
+    for r in s.exec(select(Snapshot).where(Snapshot.kind == "property", Snapshot.backfilled == True)).all():  # noqa: E712
+        s.delete(r)  # two dated estimates would make a staircase; the sample gets a smooth path instead
+    s.flush()
+    if not days:
+        return
+    rng = random.Random(f"coldbook-demo-history:{demo.seed}")
+    span = (as_of - days[0]).days
+
+    def wander(vol: float) -> list[float]:
+        """A smooth random walk indexed by days before today, 0 today."""
+        n, out = 0.0, [0.0]
+        for _ in range(span):
+            n = 0.97 * n + rng.gauss(0, vol)
+            out.append(n)
+        return out
+
+    def cycle(d: date) -> float:  # a card balance builds up over the month and is paid off
+        return 0.45 + ((d.day + 10) % 30) / 30
+
+    now = s.exec(select(Snapshot).where(Snapshot.day == as_of, Snapshot.kind.in_(("copilot", "property", "metals")))
+                 .order_by(Snapshot.kind, Snapshot.ref)).all()
+    for item in now:
+        # (growth a year, day-to-day movement): how much smaller the value was a year earlier, and how bumpy.
+        growth, vol = {"cash": (0.05, 0.012), "investment": (0.09, 0.006), "retirement": (0.12, 0.005),
+                       "property": (0.045, 0.0006), "metals": (0.20, 0.007), "credit": (0.0, 0.0),
+                       "loan": (0.0, 0.0)}.get(item.category, (0.0, 0.0))
+        if item.ref == "copilot:cp-chk":
+            growth, vol = 0.0, 0.035  # a checking account goes up and down around the same level
+        noise = wander(vol)
+        for d in days:
+            back = (as_of - d).days
+            m = exp(-growth * back / 365 + noise[back])
+            if item.category == "credit":
+                m = cycle(d) / cycle(as_of)
+            elif item.ref == "copilot:cp-auto":
+                m = min(2.4, 1 + 450 * back / 30.4 / abs(item.value_usd))  # paid down by about $450 a month
+            elif item.category == "loan":
+                m = 1 + 0.021 * back / 365  # a mortgage shrinks slowly
+            price = round(item.price * m, 2) if item.price else None
+            s.add(Snapshot(day=d, kind=item.kind, ref=item.ref, label=item.label, category=item.category,
+                           asset=item.asset, quantity=item.quantity, price=price,
+                           value_usd=round(item.value_usd * m, 2), backfilled=True))
     s.commit()

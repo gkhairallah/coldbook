@@ -1,4 +1,4 @@
-"""Background jobs (APScheduler, in-process): sync, property estimates, and the trading tick."""
+"""Background jobs (APScheduler, in-process): sync, property estimates, the trading tick, and history snapshots."""
 from __future__ import annotations
 
 import logging
@@ -23,11 +23,31 @@ def run_ledger_sync(full_scan: bool = False) -> None:
 
     settings = get_settings()
     with Session(get_engine()) as s:
-        run_sync(s, settings, full_scan=full_scan)
+        st = run_sync(s, settings, full_scan=full_scan)
+        ok = st.status == "ok"
+    if ok:
+        run_history_snapshot()  # today's values, fresh from the sync
 
 
 def trigger_ledger_sync_async() -> None:
     threading.Thread(target=run_ledger_sync, name="ledger-sync", daemon=True).start()
+
+
+def run_history_snapshot() -> None:
+    """Record today's net worth items (app/services/history.py); the first time, rebuild the past too.
+    Runs after every successful sync and a few times a day, so a day is never missed while the app runs."""
+    from app.services import history
+    from app.services.sync import sync_in_progress
+
+    try:
+        if sync_in_progress():
+            return  # balances are being rewritten; the sync takes the snapshot when it finishes
+        with Session(get_engine()) as s:
+            if history.backfill_needed(s):
+                history.backfill(s)
+            history.take_snapshot(s)
+    except Exception:
+        log.exception("History snapshot failed")
 
 
 def run_property_refresh() -> None:
@@ -113,6 +133,11 @@ def start() -> None:
                       coalesce=True, replace_existing=True)
     scheduler.add_job(run_trade_tick, "interval", seconds=60, id="trade_tick", max_instances=1, coalesce=True,
                       replace_existing=True)
+    # History: shortly after start (also rebuilds the past once), then every few hours; each run updates the
+    # day's rows in place, so the last one before midnight is what the day keeps.
+    scheduler.add_job(run_history_snapshot, "interval", hours=3, id="history_snapshot", max_instances=1,
+                      coalesce=True, replace_existing=True,
+                      next_run_time=datetime.now(timezone.utc) + timedelta(seconds=45))
 
 
 def stop() -> None:
