@@ -252,6 +252,27 @@
             <p>Every one of these can have an owner too, so the Mine view of your net worth only counts your share.</p>
           </div>
 
+          <!-- Performance -->
+          <div x-show="helpTab === 'performance'" class="settings-pane">
+            <div class="settings-h">Performance</div>
+            <p class="settings-p">How your net worth and each part of it moved against an earlier date. Open it with the <a class="help-link" href="/performance">Performance</a> button at the top of the dashboard.</p>
+            <h3>Where the numbers come from</h3>
+            <p>Once a day (and after every sync) Coldbook records the value of everything net worth counts: each wallet and Coinbase balance, every account, property and metal. Performance compares the latest of those records with the one on or before the start of the period: a week, a month, three months or a year ago, the end of last year (YTD), or the first record (All). Nothing is sent anywhere, and no market data is looked up for this page.</p>
+            <h3>Like for like</h3>
+            <ul>
+              <li>An account is compared only when it has a value on both dates. So the change is real movement, never the app starting to track something.</li>
+              <li><b>New</b>: first recorded after the period started. It's listed with the date, and left out of the change. The page says how much of what you hold today the comparison covers.</li>
+              <li><b>Closed</b>: had a value then and is gone now. It counts as a change to zero.</li>
+            </ul>
+            <h3>Rebuilt history</h3>
+            <p>The first time, Coldbook rebuilds the days before it started recording from what it already knows: your crypto transactions and daily prices, the balance history of manual accounts, and dated property estimates. Those days are drawn as a dashed line. Accounts with no history to rebuild from (plugin accounts, metals) start on the first recorded day, and show as New for periods that begin earlier.</p>
+            <h3>Price and amount held</h3>
+            <p>For crypto, the change is split in two. <b>Price</b> is what the coins you already held gained or lost. <b>Amount held</b> is what buying, selling, or moving coins between your accounts added or took away, at today's price. A move from Coinbase to your Ledger shows as less in one account and more in the other, and nets out in the Crypto total.</p>
+            <h3>Views and privacy</h3>
+            <p>The All, Mine and Entity switch works like on the dashboard and uses your ownership shares as they are today. Discreet view (<kbd>D</kbd>) hides the amounts and keeps the percentages.</p>
+            <p>These are changes in value, not investment returns: money you add or take out moves the numbers too. Not financial advice.</p>
+          </div>
+
           <!-- Sync and data -->
           <div x-show="helpTab === 'data'" class="settings-pane">
             <div class="settings-h">Sync and data</div>
