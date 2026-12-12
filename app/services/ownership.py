@@ -1,7 +1,7 @@
 """Who owns what: businesses with an owner %, and per-account "Mine" settings.
 
 Powers the Personal ("Mine") view. Each account (Ledger account, Coinbase, Copilot account, manual account,
-property, the metals inventory) can be:
+an account from the Accounts page, property, the metals inventory) can be:
   - left as fully yours (the default: 100%),
   - assigned to a business, so it counts at that business's owner % (one % per business), or
   - excluded from your personal net worth entirely.
@@ -10,7 +10,9 @@ The "All" view ignores all of this and shows the full totals, exactly as before.
 Stored in the Setting table (user data; never dropped):
   own:businesses        JSON list [{"id": "b1", "name": "Acme LLC", "pct": 50.0}]
   own:acct:<key>        JSON {"include": bool, "business": "b1" | null}
-Account keys: ledger:<account id>, coinbase (the Primary portfolio), coinbase:personal, copilot:<id>, manual:<id>, property:<id>, metals.
+Account keys: ledger:<account id> (a Ledger hardware wallet account), coinbase (the Primary portfolio),
+coinbase:personal, copilot:<id>, manual:<id>, ledger_account:<id> (an account kept on the Accounts page),
+property:<id>, metals.
 """
 from __future__ import annotations
 

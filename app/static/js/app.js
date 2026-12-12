@@ -630,8 +630,12 @@
         }
         const manual = (this.nw?.manual || []).filter((m) => m.category === cat)
           .map((m) => ({ id: "m" + m.id, name: m.name, institution: m.stale ? "Needs updating · " + this.manAge(m) : this.manAge(m), value: m.value, included: m.counted, stale: m.stale, own: m.key ? m : null }));
+        // Accounts kept on the Accounts page: shown like manual accounts; ones left out of the total are dimmed.
+        const kept = (this.nw?.ledger || []).filter((a) => a.category === cat)
+          .map((a) => ({ id: "l" + a.id, name: a.name, institution: a.in_net_worth ? (a.institution || "") : a.currency !== "USD" ? a.currency + ", not in the total" : "Not counted",
+                         value: a.currency === "USD" ? a.value : null, included: a.in_net_worth, own: a.key ? a : null }));
         if (cat === "metals") return (this.nw?.metals?.by_metal || []).map((b) => ({ id: "x" + b.metal, name: b.label, institution: this.oz(b.fine_oz) + " pure", value: b.value_usd, included: true, own: this.nw.metals.ownership || null }));
-        const accts = (this.nw?.accounts || []).filter((a) => a.category === cat).map((a) => ({ ...a, own: a.key ? a : null })).concat(manual);
+        const accts = (this.nw?.accounts || []).filter((a) => a.category === cat).map((a) => ({ ...a, own: a.key ? a : null })).concat(manual, kept);
         if (cat !== "property") return accts;
         const homes = (this.nw?.properties || []).map((h) => ({ id: "p" + h.id, name: h.label, institution: h.method, value: h.value, included: true, own: h.key ? h : null }));
         return homes.concat(accts);

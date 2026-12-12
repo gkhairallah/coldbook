@@ -1,0 +1,737 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Accounts · Coldbook</title>
+  <meta name="theme-color" content="#0a0a0c">
+  <meta name="color-scheme" content="dark">
+  <link rel="manifest" href="/manifest.json">
+  <link rel="icon" href="/static/icons/icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/static/css/app.css?v={{ v }}">
+  <script src="/static/js/theme.js?v={{ v }}"></script>
+  <script src="/static/js/webauthn.js?v={{ v }}" defer></script>
+  <script src="/static/js/lock.js?v={{ v }}" defer></script>
+  <script src="/static/js/motion.js?v={{ v }}" defer></script>
+  <script src="/static/js/accounts.js?v={{ v }}" defer></script>
+  <script src="/static/vendor/alpine.min.js" defer></script>
+</head>
+<body class="antialiased page-accounts" x-data="book">
+  <div class="glow-bg"></div>
+  <div class="progress-bar" x-show="loading || txLoading" x-cloak></div>
+
+  <div class="relative z-10 mx-auto max-w-[1120px] px-5 sm:px-8 pb-24">
+
+    <header class="tax-head pt-6 pb-8">
+      <div class="flex flex-wrap items-center justify-between gap-4">
+        <div class="flex items-center gap-3 enter" style="--i:0">
+          <a href="/" class="btn btn-ghost !px-2.5" aria-label="Back to portfolio" title="Back to portfolio">
+            <svg class="size-[18px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6"/></svg>
+          </a>
+          <div class="leading-tight">
+            <div class="text-[15px] font-semibold tracking-tight">Accounts</div>
+            <div class="text-[12px] text-fg-3">Balances and transactions you keep yourself</div>
+          </div>
+          {% if DEMO.ACTIVE %}<a class="demo-badge" href="/#settings/demo" title="You're looking at made-up sample data, not your own">Demo data</a>{% endif %}
+        </div>
+        <div class="flex flex-wrap items-center justify-end gap-1.5 enter" style="--i:1">
+          <button type="button" class="btn btn-ghost !px-2.5 lock-btn" data-lock-now aria-label="Lock now" title="Lock now (L)">
+            <svg class="size-[18px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="4.5" y="10.5" width="15" height="10" rx="2.5"/><path class="lock-shackle" d="M8 10.5V7.5a4 4 0 0 1 8 0v3"/></svg>
+          </button>
+          <button type="button" class="btn btn-ghost !px-2.5 theme-toggle" data-theme-toggle aria-label="Switch between dark and light" title="Switch between dark and light">
+            <svg class="size-[18px] ico-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M20.5 14.2A8.5 8.5 0 1 1 9.8 3.5a6.8 6.8 0 0 0 10.7 10.7z"/></svg>
+            <svg class="size-[18px] ico-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2.5v2M12 19.5v2M4.6 4.6l1.4 1.4M18 18l1.4 1.4M2.5 12h2M19.5 12h2M4.6 19.4 6 18M18 6l1.4-1.4"/></svg>
+          </button>
+          <button class="btn btn-ghost !px-2.5" :class="discreet && '!text-btc'" @click="toggleDiscreet()" :aria-pressed="discreet ? 'true' : 'false'" aria-label="Discreet view" :title="discreet ? 'Discreet view is on: amounts hidden (press D)' : 'Discreet view: hide amounts (press D)'">
+            <svg class="size-[18px]" x-show="!discreet" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>
+            <svg class="size-[18px]" x-show="discreet" x-cloak viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M10.6 5.1A10.8 10.8 0 0 1 12 5c6.5 0 10 7 10 7a17.6 17.6 0 0 1-2.6 3.6M6.6 6.6A17.4 17.4 0 0 0 2 12s3.5 7 10 7a10.6 10.6 0 0 0 5.4-1.5"/><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2"/><path d="m3 3 18 18"/></svg>
+            <span class="hidden sm:inline" x-show="discreet" x-cloak>Discreet</span>
+          </button>
+          <a class="btn btn-ghost !px-2.5" href="/#help/accounts" aria-label="Help for this page" title="How accounts and transactions work">
+            <svg class="size-[18px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M9.5 9a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .9-1 1.6v.6"/><path d="M12 17h.01"/></svg>
+          </a>
+        </div>
+      </div>
+      <div class="app-subbar pf-bar enter" style="--i:2">
+        <div class="seg ac-tabs" role="group" aria-label="What to show">
+          <button type="button" :aria-pressed="tab === 'accounts' ? 'true' : 'false'" @click="showTab('accounts')">Accounts</button>
+          <button type="button" :aria-pressed="tab === 'transactions' ? 'true' : 'false'" @click="showTab('transactions')">Transactions</button>
+        </div>
+        <div class="view-seg" role="group" aria-label="Whose balances to show" x-show="tab === 'accounts'" @click.outside="entMenu = false" @keydown.escape="entMenu = false">
+          <button type="button" :aria-pressed="view === 'all' ? 'true' : 'false'" @click="setView('all')" title="Full balances of every account">All</button>
+          <button type="button" :aria-pressed="view === 'mine' ? 'true' : 'false'" @click="setView('mine')" title="Only your share (Settings → Ownership)">Mine</button>
+          <button type="button" class="view-ent" :aria-pressed="view === 'entity' ? 'true' : 'false'" :aria-expanded="entMenu ? 'true' : 'false'" aria-haspopup="true"
+                  @click="setView('entity')" title="One or more entities alone, each account in full">
+            <span class="view-ent-label" x-text="view === 'entity' ? entLabel() : 'Entity'">Entity</span>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>
+          </button>
+          <div class="ent-menu" x-show="entMenu" x-cloak role="menu"
+               x-transition:enter="pop-enter" x-transition:enter-start="pop-from" x-transition:enter-end="pop-to"
+               x-transition:leave="pop-leave" x-transition:leave-start="pop-to" x-transition:leave-end="pop-from">
+            <div class="ent-menu-h">Show these entities</div>
+            <template x-for="e in entities" :key="e.id">
+              <button type="button" class="ent-opt" role="menuitemcheckbox" :aria-checked="entOn(e.id) ? 'true' : 'false'" @click="toggleEnt(e.id)">
+                <span class="ent-check"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12 5 5 9-10"/></svg></span>
+                <span x-text="e.name"></span>
+              </button>
+            </template>
+            <a class="ent-foot" href="/#settings/ownership" x-show="entities.length < 2">Add a business in Settings →</a>
+          </div>
+        </div>
+      </div>
+    </header>
+
+    <template x-if="error">
+      <div class="card p-6 mb-5 text-[14px] text-danger" x-text="error"></div>
+    </template>
+
+    <!-- Loading -->
+    <template x-if="loading">
+      <div>
+        <div class="card p-7 sm:p-8 mb-5"><div class="skeleton h-4 w-24 mb-6"></div><div class="skeleton h-14 w-72 mb-4"></div><div class="skeleton h-5 w-56"></div></div>
+        <div class="card p-7 sm:p-8 mb-5"><div class="skeleton h-5 w-56 mb-4"></div><div class="skeleton h-5 w-72 mb-4"></div><div class="skeleton h-5 w-56"></div></div>
+      </div>
+    </template>
+
+    <!-- ============================ Accounts ============================ -->
+    <div x-show="tab === 'accounts' && !loading" x-cloak>
+
+      <!-- Nothing yet: what this page is for -->
+      <template x-if="noAccounts">
+        <section class="card pf-empty enter" style="--i:2">
+          <div class="pf-empty-ico" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="3"/><path d="M3 10h18M7 15h4"/></svg>
+          </div>
+          <h2 class="text-2xl font-semibold tracking-tight mb-2">Keep your own accounts here</h2>
+          <p class="text-fg-2 text-[14px] leading-relaxed pf-empty-p">For a bank account, card, loan or brokerage that nothing else reads for you. Add it with a name and today's balance, and it counts in your net worth.</p>
+          <div class="ac-ways">
+            <div class="ac-way"><b>Balances only</b><span>Type in the new balance whenever you check the account. Nothing else to do.</span></div>
+            <div class="ac-way"><b>With transactions</b><span>Also write down what comes in and goes out. The balance then keeps itself up to date, and you can see where the money went.</span></div>
+          </div>
+          <button type="button" class="btn btn-primary mt-4" @click="newAccount()">Add your first account</button>
+        </section>
+      </template>
+
+      <template x-if="a && !noAccounts">
+        <div>
+          <section class="card p-6 sm:p-8 mb-5 enter" style="--i:2">
+            <div class="ac-hero">
+              <div class="min-w-0">
+                <div class="eyebrow mb-5" x-text="heroLabel()">These accounts</div>
+                <div class="font-display font-semibold tracking-[-0.035em] leading-none num">
+                  <span class="nw-big" x-text="usdMain(a.totals.net_usd)"></span><span class="nw-cents text-fg-3" x-text="usdCents(a.totals.net_usd)"></span>
+                </div>
+              </div>
+              <button type="button" class="btn btn-primary" @click="newAccount()">
+                <svg class="size-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
+                Add account
+              </button>
+            </div>
+            <div class="nw-stats ac-stats">
+              <div class="nw-stat"><div class="nw-stat-label">Assets</div><div class="nw-stat-value num" x-text="cash(a.totals.assets_usd, 'USD', 0)"></div></div>
+              <div class="nw-stat"><div class="nw-stat-label">Debts</div><div class="nw-stat-value num" x-text="cash(a.totals.debts_usd ? -a.totals.debts_usd : 0, 'USD', 0)"></div></div>
+            </div>
+            <ul class="pf-notes" x-show="totalNotes().length">
+              <template x-for="n in totalNotes()" :key="n"><li x-text="n"></li></template>
+            </ul>
+          </section>
+
+          <template x-for="(g, gi) in a.groups" :key="g.id">
+            <section class="card ac-group enter" :style="`--i:${3 + gi}`">
+              <div class="ac-group-h">
+                <span class="nw-dot" :style="`background:${g.color}`"></span>
+                <span class="ac-group-name" x-text="g.label"></span>
+                <span class="ac-group-n" x-text="g.accounts.length + (g.accounts.length === 1 ? ' account' : ' accounts')"></span>
+                <span class="ac-group-total num" :class="g.total_usd < 0 && 'text-danger'" x-text="cash(g.total_usd)"></span>
+              </div>
+              <template x-for="acct in g.accounts" :key="acct.id">
+                <div class="ac-acct" :class="!acct.counted && 'is-off'" role="button" tabindex="0" @click="openAccount(acct.id)" @keydown.enter.self="openAccount(acct.id)"
+                     :aria-label="'Open ' + acct.name">
+                  <div class="ac-acct-main">
+                    <div class="ac-acct-name" x-text="acct.name"></div>
+                    <div class="ac-acct-sub">
+                      <span x-show="acct.institution" x-text="acct.institution"></span>
+                      <span class="ac-chip" :class="acct.locked && 'is-locked'" :title="acct.locked ? 'Read-only here: change it in ' + acct.source_label : ''">
+                        <svg x-show="acct.locked" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>
+                        <span x-text="acct.source_label"></span>
+                      </span>
+                      <span class="ac-chip" x-show="acct.currency !== 'USD'" x-text="acct.currency + ' · not in dollar totals'"></span>
+                      <span class="ac-chip is-warn" x-show="acct.unpriced.length" :title="'No price entered for ' + acct.unpriced.join(', ')" x-text="acct.unpriced.length + ' without a price'"></span>
+                      <span class="own-tag" x-show="shareTag(acct)" x-text="shareTag(acct)"></span>
+                      <span x-show="!acct.counted">Not counted</span>
+                    </div>
+                  </div>
+                  <div class="ac-acct-val">
+                    <div class="ac-acct-bal num" :class="acct.value < 0 && 'text-danger'"><span x-text="cash(acct.balance, acct.currency)"></span><span class="ac-owed" x-show="acct.liability && acct.balance > 0"> owed</span></div>
+                    <div class="ac-acct-asof" x-text="asOf(acct)"></div>
+                  </div>
+                  <button type="button" role="switch" class="switch" :aria-checked="acct.counted ? 'true' : 'false'" :aria-label="'Count ' + acct.name + ' in net worth'"
+                          :title="acct.locked ? 'Comes from ' + acct.source_label + ': change it there' : acct.counted ? 'Counted in net worth' : 'Not counted in net worth'"
+                          :disabled="acct.locked" @click.stop="toggleCounted(acct)"></button>
+                </div>
+              </template>
+            </section>
+          </template>
+
+          <section class="ac-closed" x-show="a.closed.length">
+            <button type="button" class="btn btn-ghost" @click="showClosed = !showClosed" :aria-expanded="showClosed ? 'true' : 'false'">
+              <svg class="nw-chev" :class="showClosed && 'open'" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m9 6 6 6-6 6"/></svg>
+              <span x-text="a.closed.length + (a.closed.length === 1 ? ' closed account' : ' closed accounts')"></span>
+            </button>
+            <div class="card ac-group" x-show="showClosed" x-transition:enter="tab-enter" x-transition:enter-start="tab-from" x-transition:enter-end="tab-to">
+              <template x-for="acct in a.closed" :key="acct.id">
+                <div class="ac-acct is-off" role="button" tabindex="0" @click="openAccount(acct.id)" @keydown.enter.self="openAccount(acct.id)">
+                  <div class="ac-acct-main">
+                    <div class="ac-acct-name" x-text="acct.name"></div>
+                    <div class="ac-acct-sub"><span x-text="acct.category_label"></span><span>Closed, not counted</span></div>
+                  </div>
+                  <div class="ac-acct-val">
+                    <div class="ac-acct-bal num" x-text="cash(acct.balance, acct.currency)"></div>
+                    <div class="ac-acct-asof" x-text="asOf(acct)"></div>
+                  </div>
+                </div>
+              </template>
+            </div>
+          </section>
+        </div>
+      </template>
+    </div>
+
+    <!-- ============================ Transactions ============================ -->
+    <div x-show="tab === 'transactions' && !loading" x-cloak>
+
+      <template x-if="noAccounts">
+        <section class="card pf-empty enter" style="--i:2">
+          <div class="pf-empty-ico" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M4 12h16M4 17h10"/></svg>
+          </div>
+          <h2 class="text-2xl font-semibold tracking-tight mb-2">Transactions need an account</h2>
+          <p class="text-fg-2 text-[14px] leading-relaxed pf-empty-p">Add an account first. Transactions are optional: an account works fine with just a balance you update now and then.</p>
+          <button type="button" class="btn btn-primary mt-4" @click="showTab('accounts'); newAccount()">Add an account</button>
+        </section>
+      </template>
+
+      <div x-show="!noAccounts">
+        <!-- Add (inline) or edit (the same form, shown as a dialog) -->
+        <div class="ac-form-wrap" :class="formOpen && 'is-modal'" @click.self="formOpen && closeForm()">
+          <form class="card ac-form enter" style="--i:2" @submit.prevent="saveTx()" :role="formOpen ? 'dialog' : null" :aria-modal="formOpen ? 'true' : null"
+                :aria-label="form.id ? 'Edit transaction' : 'Add a transaction'">
+            <div class="ac-form-head">
+              <div class="ac-form-title" x-text="form.id ? 'Edit transaction' : 'Add a transaction'">Add a transaction</div>
+              <div class="seg ac-mode" role="group" aria-label="Kind of transaction">
+                <button type="button" :aria-pressed="form.mode === 'out' ? 'true' : 'false'" @click="setMode('out')">Money out</button>
+                <button type="button" :aria-pressed="form.mode === 'in' ? 'true' : 'false'" @click="setMode('in')">Money in</button>
+                <button type="button" :aria-pressed="form.mode === 'transfer' ? 'true' : 'false'" @click="setMode('transfer')">Transfer</button>
+              </div>
+              <button type="button" class="btn btn-ghost !px-2.5 ac-form-x" x-show="formOpen" @click="closeForm()" aria-label="Close">
+                <svg class="size-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg>
+              </button>
+            </div>
+            <div class="ac-form-grid">
+              <label class="ac-field ac-f-date"><span class="ac-label">Date</span>
+                <input type="date" class="input ac-input" x-model="form.date" required></label>
+              <label class="ac-field ac-f-acct"><span class="ac-label" x-text="form.mode === 'transfer' ? 'From account' : 'Account'">Account</span>
+                <select class="input ac-input" x-model="form.account_id">
+                  <template x-for="x in writable" :key="x.id"><option :value="String(x.id)" x-text="x.name" :selected="String(x.id) === form.account_id"></option></template>
+                </select></label>
+              <label class="ac-field ac-f-payee" x-show="form.mode === 'transfer'"><span class="ac-label">To account</span>
+                <select class="input ac-input" x-model="form.to_account_id">
+                  <option value="">Somewhere else (not one of these accounts)</option>
+                  <template x-for="x in writable" :key="x.id"><option :value="String(x.id)" x-text="x.name" :selected="String(x.id) === form.to_account_id" :disabled="String(x.id) === form.account_id"></option></template>
+                </select></label>
+              <div class="ac-field ac-f-payee ac-payee" x-show="form.mode !== 'transfer'" @click.outside="payeeOpen = false">
+                <label class="ac-label" for="ac-payee" x-text="form.mode === 'in' ? 'From' : 'Paid to'">Paid to</label>
+                <input id="ac-payee" x-ref="payee" class="input ac-input" x-model="form.payee" maxlength="120" autocomplete="off" placeholder="Shop, person or company"
+                       @input.debounce.180ms="payeeTyped()" @focus="payeeList.length && (payeeOpen = true)" @keydown.escape.stop="payeeOpen = false"
+                       role="combobox" aria-autocomplete="list" :aria-expanded="payeeOpen ? 'true' : 'false'" aria-controls="ac-payee-list">
+                <div class="ac-payee-menu" id="ac-payee-list" role="listbox" x-show="payeeOpen" x-cloak
+                     x-transition:enter="pop-enter" x-transition:enter-start="pop-from" x-transition:enter-end="pop-to">
+                  <template x-for="p in payeeList" :key="p.payee">
+                    <button type="button" class="ac-payee-opt" role="option" @click="pickPayee(p)">
+                      <span x-text="p.payee"></span><span class="ac-payee-cat" x-show="p.category" x-text="p.category"></span>
+                    </button>
+                  </template>
+                </div>
+              </div>
+              <label class="ac-field ac-f-amt"><span class="ac-label" x-text="'Amount' + (acctCur(form.account_id) !== 'USD' ? ' (' + acctCur(form.account_id) + ')' : '')">Amount</span>
+                <input class="input ac-input num" inputmode="decimal" x-model="form.amount" placeholder="0.00" autocomplete="off"></label>
+              <label class="ac-field ac-f-amt2" x-show="twoCurrencies"><span class="ac-label" x-text="'Amount received (' + acctCur(form.to_account_id) + ')'">Amount received</span>
+                <input class="input ac-input num" inputmode="decimal" x-model="form.to_amount" placeholder="0.00" autocomplete="off"></label>
+              <div class="ac-field ac-f-cat">
+                <label class="ac-label" for="ac-cat">Category</label>
+                <select id="ac-cat" class="input ac-input" x-model="form.category_id" @change="suggest = null">
+                  <option value="">No category</option>
+                  <template x-for="c in pickCats(form.category_id)" :key="c.id">
+                    <optgroup :label="c.name">
+                      <template x-if="c.usable"><option :value="String(c.id)" x-text="c.children.length ? c.name + ' (general)' : c.name" :selected="String(c.id) === form.category_id"></option></template>
+                      <template x-for="k in c.children" :key="k.id"><option :value="String(k.id)" x-text="k.name" :selected="String(k.id) === form.category_id"></option></template>
+                    </optgroup>
+                  </template>
+                </select>
+                <button type="button" class="ac-suggest" x-show="suggest && form.mode !== 'transfer'" x-cloak @click="useSuggestion()">
+                  Last time: <b x-text="suggest ? suggest.category : ''"></b> · use it
+                </button>
+              </div>
+              <label class="ac-field ac-f-tags"><span class="ac-label">Tags</span>
+                <input class="input ac-input" x-model="form.tags" list="ac-tags" placeholder="Separate with commas" autocomplete="off"></label>
+              <label class="ac-field ac-f-memo"><span class="ac-label">Note</span>
+                <input class="input ac-input" x-model="form.memo" maxlength="300" placeholder="Optional" autocomplete="off"></label>
+            </div>
+            <datalist id="ac-tags"><template x-for="t in tags" :key="t.id"><option :value="t.name"></option></template></datalist>
+            <div class="ac-form-foot">
+              <label class="ac-check"><input type="checkbox" x-model="form.pending"> Not cleared yet</label>
+              <div class="ac-err" x-show="formErr" x-text="formErr" role="alert"></div>
+              <button type="button" class="btn btn-ghost !text-danger" x-show="form.id" @click="deleteTx()" :disabled="busy">Delete</button>
+              <button type="button" class="btn btn-ghost" x-show="formOpen" @click="closeForm()">Cancel</button>
+              <button type="submit" class="btn btn-primary" :disabled="busy" x-text="form.id ? 'Save' : form.mode === 'transfer' ? 'Add transfer' : 'Add'">Add</button>
+            </div>
+          </form>
+        </div>
+
+        <!-- Filters -->
+        <section class="card ac-list enter" style="--i:3">
+          <div class="ac-filters">
+            <label class="ac-filter ac-search">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+              <input class="input" type="search" x-model="filter.q" @input.debounce.250ms="applyFilter()" placeholder="Search" aria-label="Search payee or note" title="Search payee or note">
+            </label>
+            <select class="input ac-input ac-filter" x-model="filter.account_id" @change="applyFilter()" aria-label="Account">
+              <option value="">All accounts</option>
+              <template x-for="x in (a ? a.accounts : [])" :key="x.id"><option :value="String(x.id)" x-text="x.name + (x.closed ? ' (closed)' : '')" :selected="String(x.id) === filter.account_id"></option></template>
+            </select>
+            <select class="input ac-input ac-filter" x-model="filter.period" @change="applyFilter()" aria-label="Period">
+              <template x-for="p in periods" :key="p[0]"><option :value="p[0]" x-text="p[1]" :selected="p[0] === filter.period"></option></template>
+            </select>
+            <select class="input ac-input ac-filter" x-model="filter.category_id" @change="filter.uncategorized = false; applyFilter()" aria-label="Category">
+              <option value="">All categories</option>
+              <template x-for="c in cats" :key="c.id">
+                <optgroup :label="c.name">
+                  <option :value="String(c.id)" x-text="c.children.length ? 'All of ' + c.name : c.name" :selected="String(c.id) === filter.category_id"></option>
+                  <template x-for="k in c.children" :key="k.id"><option :value="String(k.id)" x-text="k.name" :selected="String(k.id) === filter.category_id"></option></template>
+                </optgroup>
+              </template>
+            </select>
+            <select class="input ac-input ac-filter" x-model="filter.tag" @change="applyFilter()" aria-label="Tag" x-show="tags.length">
+              <option value="">All tags</option>
+              <template x-for="t in tags" :key="t.id"><option :value="t.name" x-text="t.name" :selected="t.name === filter.tag"></option></template>
+            </select>
+            <button type="button" class="chip" :aria-pressed="filter.uncategorized ? 'true' : 'false'" @click="filter.uncategorized = !filter.uncategorized; filter.category_id = ''; applyFilter()">No category</button>
+            <button type="button" class="btn btn-ghost ac-clear" x-show="filtered" @click="clearFilter()">Clear</button>
+            <button type="button" class="btn btn-ghost ac-cats-btn" @click="openCats()" title="Add, rename or remove categories and tags">Categories</button>
+          </div>
+          <div class="ac-dates" x-show="filter.period === 'custom'" x-cloak>
+            <label class="ac-field"><span class="ac-label">From</span><input type="date" class="input ac-input" x-model="filter.start" @change="applyFilter()"></label>
+            <label class="ac-field"><span class="ac-label">To</span><input type="date" class="input ac-input" x-model="filter.end" @change="applyFilter()"></label>
+          </div>
+
+          <!-- Totals for what the filter shows -->
+          <div class="ac-totals" x-show="txTotals" :title="totalsNote()">
+            <div class="ac-total"><span class="ac-total-k">Money in</span><span class="ac-total-v num text-in" x-text="txTotals ? cash(txTotals.in) : ''"></span></div>
+            <div class="ac-total"><span class="ac-total-k">Money out</span><span class="ac-total-v num" x-text="txTotals ? cash(txTotals.out) : ''"></span></div>
+            <div class="ac-total"><span class="ac-total-k">Net</span><span class="ac-total-v num" :class="txTotals && tone(txTotals.net)" x-text="txTotals ? signed(txTotals.net) : ''"></span></div>
+            <div class="ac-total"><span class="ac-total-k" x-text="filtered ? 'Matching' : 'Transactions'">Transactions</span><span class="ac-total-v num" x-text="txCount.toLocaleString('en-US')"></span></div>
+          </div>
+          <div class="ac-totals-note" x-show="txTotals && txTotals.other_currency" x-text="totalsNote()"></div>
+
+          <!-- The list -->
+          <div class="ac-tx-table" role="table" aria-label="Transactions">
+            <div class="ac-tx ac-tx-h" role="row" x-show="tx.length">
+              <span class="ac-c-check" role="columnheader"><input type="checkbox" :checked="allSel" @change="toggleAll()" aria-label="Select all shown" :disabled="!selectable.length"></span>
+              <span class="th ac-c-date" role="columnheader">Date</span>
+              <span class="th ac-c-payee" role="columnheader">Payee</span>
+              <span class="th ac-c-acct" role="columnheader">Account</span>
+              <span class="th ac-c-cat" role="columnheader">Category</span>
+              <span class="th ac-c-amt" role="columnheader">Amount</span>
+            </div>
+            <template x-for="t in tx" :key="t.id">
+              <div class="ac-tx ac-tx-row" role="row" :class="[isSel(t.id) && 'is-sel', t.locked && 'is-locked', t.pending && 'is-pending']">
+                <span class="ac-c-check" role="cell">
+                  <input type="checkbox" x-show="!t.locked" :checked="isSel(t.id)" @change="toggleSel(t)" :aria-label="'Select ' + (t.payee || 'transaction')">
+                  <svg class="ac-lock" x-show="t.locked" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" role="img" :aria-label="'Locked: comes from ' + t.source_label"><title x-text="'Comes from ' + t.source_label + ': change it there'"></title><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>
+                </span>
+                <span class="ac-c-date num" role="cell" x-text="dateShort(t.date)"></span>
+                <button type="button" class="ac-c-payee" role="cell" @click="openRow(t)" :title="t.locked ? 'See details and add your own note' : 'Edit'">
+                  <span class="ac-payee-name" x-text="t.payee || (t.type === 'transfer' ? 'Transfer' : 'No payee')"></span>
+                  <span class="ac-tx-sub" x-show="txSub(t)" x-text="txSub(t)"></span>
+                  <span class="ac-tx-tags" x-show="t.tags.length || t.locked">
+                    <span class="ac-chip is-locked" x-show="t.locked"><span x-text="t.source_label"></span></span>
+                    <template x-for="g in t.tags" :key="g"><span class="ac-tag" x-text="g"></span></template>
+                  </span>
+                  <span class="ac-tx-m"><span x-text="dateShort(t.date)"></span> · <span x-text="t.account"></span><span x-show="t.category" x-text="' · ' + t.category"></span></span>
+                </button>
+                <span class="ac-c-acct" role="cell" x-text="t.account"></span>
+                <span class="ac-c-cat" role="cell" :class="!t.category && 'is-none'" x-text="t.category || (t.type === 'transfer' ? 'Transfer' : 'No category')"></span>
+                <span class="ac-c-amt num" role="cell" :class="txAmountClass(t)" x-text="signed(t.amount, t.currency)"></span>
+              </div>
+            </template>
+          </div>
+          <div class="ac-none" x-show="txLoaded && !tx.length">
+            <template x-if="filtered"><span>Nothing matches these filters. <button type="button" class="help-link" @click="clearFilter()">Show everything</button></span></template>
+            <template x-if="!filtered"><span>No transactions yet. They're optional: add them with the form above if you want to see where the money goes, or just keep the balances up to date on the Accounts tab.</span></template>
+          </div>
+          <div class="ac-more" x-show="txMore">
+            <button type="button" class="btn btn-ghost" @click="loadTx(true)" :disabled="txLoading" x-text="'Show more (' + (txCount - tx.length).toLocaleString('en-US') + ' left)'">Show more</button>
+          </div>
+        </section>
+      </div>
+    </div>
+
+    <footer class="app-foot">
+      <span>Kept on {{ P.this_machine }}. Nothing here is sent anywhere.</span>
+      <a class="ver-link" href="/#help/whatsnew" x-show="about" x-cloak title="What's New in this version" x-text="about ? `Version ${about.version} · build ${about.build}` : ''"></a>
+    </footer>
+  </div>
+
+  <!-- Several selected: change them together -->
+  <div class="ac-bulk" x-show="sel.length && tab === 'transactions'" x-cloak role="region" aria-label="Change the selected transactions"
+       x-transition:enter="toast-enter" x-transition:enter-start="toast-from" x-transition:enter-end="toast-to"
+       x-transition:leave="toast-leave" x-transition:leave-start="toast-to" x-transition:leave-end="toast-from">
+    <span class="ac-bulk-n" x-text="sel.length + ' selected'"></span>
+    <span class="ac-bulk-set">
+      <select class="input ac-input" x-model="bulkCat" aria-label="Category for the selected">
+        <option value="">Set category…</option>
+        <option value="none">No category</option>
+        <template x-for="c in pickCats()" :key="c.id">
+          <optgroup :label="c.name">
+            <template x-if="c.usable"><option :value="String(c.id)" x-text="c.children.length ? c.name + ' (general)' : c.name"></option></template>
+            <template x-for="k in c.children" :key="k.id"><option :value="String(k.id)" x-text="k.name"></option></template>
+          </optgroup>
+        </template>
+      </select>
+      <button type="button" class="btn btn-ghost" @click="bulk('categorize')" :disabled="busy || !bulkCat">Apply</button>
+    </span>
+    <span class="ac-bulk-set">
+      <input class="input ac-input" x-model="bulkTag" list="ac-tags" placeholder="Tag" aria-label="Tag for the selected" maxlength="40">
+      <button type="button" class="btn btn-ghost" @click="bulk('add_tag')" :disabled="busy">Add</button>
+      <button type="button" class="btn btn-ghost" @click="bulk('remove_tag')" :disabled="busy">Remove</button>
+    </span>
+    <button type="button" class="btn btn-ghost !text-danger" @click="bulk('delete')" :disabled="busy">Delete</button>
+    <button type="button" class="btn btn-ghost" @click="sel = []">Done</button>
+    <span class="ac-err" x-show="bulkMsg" x-text="bulkMsg" role="alert"></span>
+  </div>
+
+  <!-- Account detail (slide-over) -->
+  <div x-show="det" x-cloak class="fixed inset-0 z-40">
+    <div class="absolute inset-0 bg-black/55 backdrop-blur-[6px]" @click="closeAccount()"
+         x-show="det" x-transition:enter="transition-opacity duration-300" x-transition:enter-start="opacity-0" x-transition:enter-end="opacity-100"
+         x-transition:leave="transition-opacity duration-200" x-transition:leave-start="opacity-100" x-transition:leave-end="opacity-0"></div>
+    <aside class="sheet ac-sheet absolute right-0 top-0 h-full overflow-y-auto" role="dialog" aria-modal="true" :aria-label="det ? det.name : 'Account'"
+           x-show="det" x-transition:enter="sheet-enter" x-transition:enter-start="sheet-from" x-transition:enter-end="sheet-to"
+           x-transition:leave="sheet-leave" x-transition:leave-start="sheet-to" x-transition:leave-end="sheet-from">
+      <template x-if="det">
+        <div>
+          <div class="ac-sheet-head">
+            <div class="min-w-0">
+              <div class="ac-sheet-title" x-text="det.name"></div>
+              <div class="ac-acct-sub">
+                <span x-text="det.category_label"></span>
+                <span x-show="det.institution" x-text="det.institution"></span>
+                <span class="ac-chip" :class="det.locked && 'is-locked'">
+                  <svg x-show="det.locked" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>
+                  <span x-text="det.source_label"></span>
+                </span>
+                <span class="ac-chip" x-show="det.closed">Closed</span>
+              </div>
+            </div>
+            <button class="btn btn-ghost !px-2.5" @click="closeAccount()" aria-label="Close">
+              <svg class="size-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg>
+            </button>
+          </div>
+
+          <div class="ac-sheet-body">
+            <div class="ac-locked-note" x-show="det.locked">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>
+              <span x-text="'This account comes from ' + det.source_label + ', so it is read-only here. Change it there.'"></span>
+            </div>
+
+            <div>
+              <div class="eyebrow" x-text="det.liability ? 'You owe' : det.has_holdings ? 'Value' : 'Balance'"></div>
+              <div class="ac-sheet-bal num" :class="det.value < 0 && 'text-danger'" x-text="cash(det.balance, det.currency)"></div>
+              <div class="ac-acct-asof" x-text="asOf(det) + (det.transactions ? ' · ' + det.transactions + (det.transactions === 1 ? ' transaction' : ' transactions') : ' · no transactions')"></div>
+              <div class="ac-sheet-split num" x-show="det.has_holdings">
+                <span>Holdings <b x-text="cash(det.holdings_value, det.currency)"></b></span>
+                <span x-show="det.cash">Cash <b x-text="cash(det.cash, det.currency)"></b></span>
+              </div>
+              <div class="ac-acct-asof" x-show="det.currency !== 'USD'" x-text="'Kept in ' + det.currency + '. Listed here, but left out of the dollar totals and net worth.'"></div>
+              <div class="ac-acct-asof" x-show="det.notes" x-text="det.notes"></div>
+            </div>
+
+            <div class="ac-actions" x-show="!det.locked">
+              <button type="button" class="btn btn-primary" @click="startBalance()" x-text="det.has_holdings ? 'Update cash balance' : det.liability ? 'Update amount owed' : 'Update balance'">Update balance</button>
+              <button type="button" class="btn btn-ghost" @click="editAccount(det)">Edit</button>
+              <button type="button" class="btn btn-ghost" @click="seeTransactions(det)">Transactions</button>
+            </div>
+            <div class="ac-actions" x-show="det.locked">
+              <button type="button" class="btn btn-ghost" @click="seeTransactions(det)">Transactions</button>
+            </div>
+
+            <form class="ac-inline" x-show="balForm" @submit.prevent="saveBalance()">
+              <template x-if="balForm">
+                <div class="ac-inline-grid">
+                  <label class="ac-field"><span class="ac-label" x-text="balanceWord(det) + (det.currency !== 'USD' ? ' (' + det.currency + ')' : '')"></span>
+                    <input class="input ac-input num" inputmode="decimal" x-model="balForm.balance" placeholder="0.00" autocomplete="off"></label>
+                  <label class="ac-field"><span class="ac-label">On</span>
+                    <input type="date" class="input ac-input" x-model="balForm.date" :max="today"></label>
+                </div>
+              </template>
+              <div class="ac-hint" x-show="det.transactions">Transactions dated after that day are added on top of it.</div>
+              <div class="ac-form-foot"><button type="button" class="btn btn-ghost" @click="balForm = null">Cancel</button><button type="submit" class="btn btn-primary" :disabled="busy">Save</button></div>
+            </form>
+            <div class="ac-err" x-show="detErr" x-text="detErr" role="alert"></div>
+
+            <!-- Holdings -->
+            <section x-show="det.can_hold">
+              <div class="ac-sec-h">
+                <div class="eyebrow">Holdings</div>
+                <button type="button" class="btn btn-ghost" x-show="!det.locked && !holdForm" @click="startHolding()">+ Add holding</button>
+              </div>
+              <p class="ac-hint" x-show="!det.holdings.length && !holdForm">Optional. List what the account holds (a symbol, how many, and the latest price) and its value is worked out from that. Or skip it and just keep the balance.</p>
+              <div class="ac-hint is-warn" x-show="det.unpriced.length" x-text="'No price entered for ' + det.unpriced.join(', ') + ': left out of the value until you add one.'"></div>
+              <div class="ac-hold-table" role="table" aria-label="Holdings" x-show="det.holdings.length">
+                <div class="ac-hold ac-hold-h" role="row">
+                  <span class="th" role="columnheader">Holding</span><span class="th" role="columnheader">Quantity</span><span class="th" role="columnheader">Price</span>
+                  <span class="th" role="columnheader">Value</span><span class="th ac-h-cost" role="columnheader">Cost</span><span class="th" role="columnheader">Gain</span>
+                </div>
+                <template x-for="h in det.holdings" :key="h.id">
+                  <button type="button" class="ac-hold ac-hold-row" role="row" @click="!det.locked && !h.locked && startHolding(h)" :disabled="det.locked || h.locked"
+                          :title="det.locked || h.locked ? '' : 'Edit'">
+                    <span class="ac-h-name" role="cell"><b x-text="h.symbol"></b><span x-show="h.name" x-text="h.name"></span></span>
+                    <span class="num" role="cell" x-text="qty(h.quantity)"></span>
+                    <span class="num" role="cell" x-text="h.price == null ? 'No price' : cash(h.price, det.currency)"></span>
+                    <span class="num" role="cell" x-text="cash(h.value, det.currency)"></span>
+                    <span class="num ac-h-cost" role="cell" x-text="cash(h.cost_basis, det.currency)"></span>
+                    <span class="num" role="cell" :class="tone(h.gain)"><span x-text="signed(h.gain, det.currency)"></span><span class="ac-h-pct" x-show="h.gain_pct != null" x-text="(h.gain_pct > 0 ? '+' : '') + h.gain_pct + '%'"></span></span>
+                  </button>
+                </template>
+              </div>
+              <form class="ac-inline" x-show="holdForm" @submit.prevent="saveHolding()">
+                <template x-if="holdForm">
+                  <div class="ac-inline-grid is-hold">
+                    <label class="ac-field"><span class="ac-label">Symbol</span><input class="input ac-input" x-model="holdForm.symbol" maxlength="20" placeholder="VTI" autocomplete="off"></label>
+                    <label class="ac-field ac-f-wide"><span class="ac-label">Name</span><input class="input ac-input" x-model="holdForm.name" maxlength="80" placeholder="Optional" autocomplete="off"></label>
+                    <label class="ac-field"><span class="ac-label">Quantity</span><input class="input ac-input num" inputmode="decimal" x-model="holdForm.quantity" placeholder="0" autocomplete="off"></label>
+                    <label class="ac-field"><span class="ac-label">Price each</span><input class="input ac-input num" inputmode="decimal" x-model="holdForm.price" placeholder="Latest price" autocomplete="off"></label>
+                    <label class="ac-field"><span class="ac-label">Total cost</span><input class="input ac-input num" inputmode="decimal" x-model="holdForm.cost_basis" placeholder="What you paid" autocomplete="off"></label>
+                  </div>
+                </template>
+                <div class="ac-hint">Prices aren't looked up for you: type the latest one when you update the account.</div>
+                <div class="ac-form-foot">
+                  <button type="button" class="btn btn-ghost !text-danger" x-show="holdForm && holdForm.id" @click="removeHolding()">Remove</button>
+                  <button type="button" class="btn btn-ghost" @click="holdForm = null">Cancel</button><button type="submit" class="btn btn-primary" :disabled="busy">Save</button>
+                </div>
+              </form>
+            </section>
+
+            <!-- Balance history -->
+            <section>
+              <div class="ac-sec-h"><div class="eyebrow" x-text="det.has_holdings ? 'Cash balances you entered' : 'Balances you entered'"></div></div>
+              <p class="ac-hint" x-show="!det.balances.length" x-text="'Started at ' + cash(det.opening_balance, det.currency) + (det.opening_date ? ' on ' + date(det.opening_date) : '') + '. Each time you update the balance, it is listed here.'"></p>
+              <template x-for="p in det.balances" :key="p.id">
+                <div class="ac-bal-row">
+                  <span x-text="date(p.date)"></span>
+                  <span class="num" x-text="cash(p.balance, det.currency)"></span>
+                  <button type="button" class="ac-x" x-show="!det.locked && !p.locked" @click="removeBalance(p)" :aria-label="'Remove the balance of ' + date(p.date)" title="Remove">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg>
+                  </button>
+                </div>
+              </template>
+              <div class="ac-bal-row is-open" x-show="det.balances.length">
+                <span x-text="det.opening_date ? date(det.opening_date) + ' · starting balance' : 'Starting balance'"></span>
+                <span class="num" x-text="cash(det.opening_balance, det.currency)"></span><span></span>
+              </div>
+            </section>
+
+            <section class="ac-danger" x-show="!det.locked">
+              <button type="button" class="btn btn-ghost" x-show="!det.closed" @click="setClosed(true)" title="Keeps the history, stops counting it">Close account</button>
+              <button type="button" class="btn btn-ghost" x-show="det.closed" @click="setClosed(false)">Reopen account</button>
+              <button type="button" class="btn btn-ghost !text-danger" @click="deleteAccount()">Delete</button>
+            </section>
+          </div>
+        </div>
+      </template>
+    </aside>
+  </div>
+
+  <!-- Add or edit an account -->
+  <div class="ac-modal-wrap" x-show="acctForm" x-cloak @click.self="acctForm = null"
+       x-transition:enter="transition-opacity duration-200" x-transition:enter-start="opacity-0" x-transition:enter-end="opacity-100">
+    <template x-if="acctForm">
+      <form class="ac-modal" role="dialog" aria-modal="true" :aria-label="acctForm.id ? 'Edit account' : 'Add an account'" @submit.prevent="saveAccount()">
+        <div class="ac-modal-h" x-text="acctForm.id ? 'Edit account' : 'Add an account'"></div>
+        <p class="ac-hint" x-show="!acctForm.id">A name, what kind it is and the balance today. That's all it needs; transactions are optional.</p>
+        <label class="ac-field"><span class="ac-label">Name</span>
+          <input class="input ac-input" x-model="acctForm.name" maxlength="80" placeholder="Everyday checking" autocomplete="off" x-init="$nextTick(() => $el.focus())"></label>
+        <div class="form-2">
+          <label class="ac-field"><span class="ac-label">Type</span>
+            <select class="input ac-input" x-model="acctForm.category">
+              <template x-for="t in a.types" :key="t.id"><option :value="t.id" x-text="t.label" :selected="t.id === acctForm.category"></option></template>
+            </select></label>
+          <label class="ac-field" x-show="!acctForm.id || acctMore"><span class="ac-label" x-text="(typeOf(acctForm.category).liability ? (acctForm.id ? 'Amount owed at the start' : 'Amount owed') : (acctForm.id ? 'Starting balance' : 'Balance')) + (acctForm.currency && acctForm.currency !== 'USD' ? ' (' + acctForm.currency + ')' : '')"></span>
+            <input class="input ac-input num" inputmode="decimal" x-model="acctForm.balance" placeholder="0.00" autocomplete="off"></label>
+        </div>
+        <div class="ac-hint" x-show="typeOf(acctForm.category).liability">Enter what you owe as a plain number, like 1250. It counts against your net worth.</div>
+        <button type="button" class="ac-more-btn" x-show="!acctMore" @click="acctMore = true">More options</button>
+        <div class="ac-stack" x-show="acctMore">
+          <div class="form-2">
+            <label class="ac-field"><span class="ac-label">Bank or company</span><input class="input ac-input" x-model="acctForm.institution" maxlength="80" placeholder="Optional" autocomplete="off"></label>
+            <label class="ac-field"><span class="ac-label" x-text="acctForm.id ? 'Starting balance as of' : 'Balance as of'"></span><input type="date" class="input ac-input" x-model="acctForm.opening_date" :max="today"></label>
+            <label class="ac-field"><span class="ac-label">Currency</span><input class="input ac-input" x-model="acctForm.currency" maxlength="3" placeholder="USD" autocomplete="off" style="text-transform:uppercase"></label>
+            <label class="ac-field"><span class="ac-label">Notes</span><input class="input ac-input" x-model="acctForm.notes" maxlength="500" placeholder="Optional" autocomplete="off"></label>
+          </div>
+          <div class="ac-hint" x-show="acctForm.currency && acctForm.currency.toUpperCase() !== 'USD'">An account in another currency is listed with its own balance, and left out of the dollar totals and net worth.</div>
+          <label class="ac-check"><input type="checkbox" x-model="acctForm.counted"> Count it in the net worth total</label>
+        </div>
+        <div class="ac-err" x-show="acctErr" x-text="acctErr" role="alert"></div>
+        <div class="ac-form-foot">
+          <button type="button" class="btn btn-ghost" @click="acctForm = null">Cancel</button>
+          <button type="submit" class="btn btn-primary" :disabled="busy" x-text="acctForm.id ? 'Save' : 'Add account'"></button>
+        </div>
+      </form>
+    </template>
+  </div>
+
+  <!-- A locked transaction: read-only, with your own note and tags -->
+  <div class="ac-modal-wrap" x-show="locked" x-cloak @click.self="locked = null"
+       x-transition:enter="transition-opacity duration-200" x-transition:enter-start="opacity-0" x-transition:enter-end="opacity-100">
+    <template x-if="locked">
+      <form class="ac-modal" role="dialog" aria-modal="true" aria-label="Transaction details" @submit.prevent="saveNote()">
+        <div class="ac-modal-h" x-text="locked.payee || 'Transaction'"></div>
+        <div class="ac-locked-note">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>
+          <span x-text="'This transaction comes from ' + locked.source_label + ', so it can only be changed there. You can still add your own note and tags.'"></span>
+        </div>
+        <dl class="ac-facts">
+          <div><dt>Amount</dt><dd class="num" :class="txAmountClass(locked)" x-text="signed(locked.amount, locked.currency)"></dd></div>
+          <div><dt>Date</dt><dd x-text="date(locked.date)"></dd></div>
+          <div><dt>Account</dt><dd x-text="locked.account"></dd></div>
+          <div><dt>Category</dt><dd x-text="locked.category || 'No category'"></dd></div>
+          <div x-show="locked.memo"><dt>Note from the source</dt><dd x-text="locked.memo"></dd></div>
+        </dl>
+        <template x-if="locked.can_annotate">
+          <div class="ac-stack">
+            <label class="ac-field"><span class="ac-label">Your note</span><input class="input ac-input" x-model="locked.noteText" maxlength="500" placeholder="Only kept in Coldbook" autocomplete="off"></label>
+            <label class="ac-field"><span class="ac-label">Your tags</span><input class="input ac-input" x-model="locked.tagText" list="ac-tags" placeholder="Separate with commas" autocomplete="off"></label>
+          </div>
+        </template>
+        <div class="ac-hint" x-show="!locked.can_annotate">Its account is read-only here, so this transaction can't be changed.</div>
+        <div class="ac-err" x-show="lockedErr" x-text="lockedErr" role="alert"></div>
+        <div class="ac-form-foot">
+          <button type="button" class="btn btn-ghost" @click="locked = null" x-text="locked.can_annotate ? 'Cancel' : 'Close'"></button>
+          <button type="submit" class="btn btn-primary" x-show="locked.can_annotate" :disabled="busy">Save note</button>
+        </div>
+      </form>
+    </template>
+  </div>
+
+  <!-- Categories and tags -->
+  <div class="ac-modal-wrap" x-show="catOpen" x-cloak @click.self="catOpen = false"
+       x-transition:enter="transition-opacity duration-200" x-transition:enter-start="opacity-0" x-transition:enter-end="opacity-100">
+    <div class="ac-modal is-wide" role="dialog" aria-modal="true" aria-label="Categories and tags">
+      <div class="ac-form-head">
+        <div class="ac-modal-h">Categories</div>
+        <button type="button" class="btn btn-ghost" x-show="!catForm && !catDel" @click="newCat()">+ Add category</button>
+        <button type="button" class="btn btn-ghost !px-2.5" @click="catOpen = false" aria-label="Close">
+          <svg class="size-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg>
+        </button>
+      </div>
+      <div class="ac-err" x-show="catErr" x-text="catErr" role="alert"></div>
+
+      <form class="ac-inline" x-show="catForm" @submit.prevent="saveCat()">
+        <template x-if="catForm">
+          <div class="ac-inline-grid is-cat">
+            <label class="ac-field"><span class="ac-label">Name</span><input class="input ac-input" x-model="catForm.name" maxlength="60" autocomplete="off" x-init="$nextTick(() => $el.focus())"></label>
+            <label class="ac-field"><span class="ac-label">Under</span>
+              <select class="input ac-input" x-model="catForm.parent_id" :disabled="catForm.hasKids" :title="catForm.hasKids ? 'It has subcategories, so it stays at the top level' : ''">
+                <option value="">Nothing (top level)</option>
+                <template x-for="c in cats.filter((c) => c.id !== catForm.id && !c.locked)" :key="c.id"><option :value="String(c.id)" x-text="c.name" :selected="String(c.id) === catForm.parent_id"></option></template>
+              </select></label>
+            <label class="ac-field" x-show="!catForm.parent_id"><span class="ac-label">Kind</span>
+              <select class="input ac-input" x-model="catForm.kind">
+                <option value="expense" :selected="catForm.kind === 'expense'">Spending</option>
+                <option value="income" :selected="catForm.kind === 'income'">Income</option>
+                <option value="transfer" :selected="catForm.kind === 'transfer'">Transfers</option>
+              </select></label>
+          </div>
+        </template>
+        <div class="ac-form-foot"><button type="button" class="btn btn-ghost" @click="catForm = null">Cancel</button><button type="submit" class="btn btn-primary" x-text="catForm && catForm.id ? 'Save' : 'Add'"></button></div>
+      </form>
+
+      <form class="ac-inline" x-show="catDel" @submit.prevent="deleteCat()">
+        <template x-if="catDel">
+          <div class="ac-stack">
+            <div class="ac-modal-sub" x-text="'Delete ' + catDel.cat.name + '?'"></div>
+            <div class="ac-hint" x-text="catDel.cat.transactions ? catDel.cat.transactions + (catDel.cat.transactions === 1 ? ' transaction uses it.' : ' transactions use it.') + ' Choose where they go.' : 'No transactions use it.'"></div>
+            <div class="ac-hint" x-show="catDel.cat.children && catDel.cat.children.length">Its subcategories are kept and move to the top level.</div>
+            <label class="ac-field" x-show="catDel.cat.transactions"><span class="ac-label">Move its transactions to</span>
+              <select class="input ac-input" x-model="catDel.to">
+                <option value="">No category</option>
+                <template x-for="c in pickCats()" :key="c.id">
+                  <optgroup :label="c.name">
+                    <template x-if="c.usable && c.id !== catDel.cat.id"><option :value="String(c.id)" x-text="c.children.length ? c.name + ' (general)' : c.name"></option></template>
+                    <template x-for="k in c.children.filter((k) => k.id !== catDel.cat.id)" :key="k.id"><option :value="String(k.id)" x-text="k.name"></option></template>
+                  </optgroup>
+                </template>
+              </select></label>
+          </div>
+        </template>
+        <div class="ac-form-foot"><button type="button" class="btn btn-ghost" @click="catDel = null">Cancel</button><button type="submit" class="btn btn-primary">Delete category</button></div>
+      </form>
+
+      <div class="ac-cat-list" x-show="!catDel">
+        <template x-for="c in cats" :key="c.id">
+          <div class="ac-cat-group">
+            <div class="ac-cat" :class="c.archived && 'is-off'">
+              <span class="ac-cat-name"><b x-text="c.name"></b><span class="ac-chip" x-text="kindWord(c.kind)"></span><span class="ac-chip" x-show="c.archived">Archived</span><span class="ac-chip is-locked" x-show="c.locked" x-text="c.source_label"></span></span>
+              <span class="ac-cat-n num" x-text="c.transactions ? c.transactions : ''"></span>
+              <span class="ac-cat-acts" x-show="!c.locked">
+                <button type="button" @click="newCat(c)" title="Add a subcategory">+ Sub</button>
+                <button type="button" @click="editCat(c)">Rename</button>
+                <button type="button" @click="archiveCat(c)" x-text="c.archived ? 'Bring back' : 'Archive'" :title="c.archived ? 'Show it in the pickers again' : 'Hide it from the pickers; transactions keep it'"></button>
+                <button type="button" class="is-danger" @click="askDeleteCat(c)">Delete</button>
+              </span>
+            </div>
+            <template x-for="k in c.children" :key="k.id">
+              <div class="ac-cat is-child" :class="k.archived && 'is-off'">
+                <span class="ac-cat-name"><span x-text="k.name"></span><span class="ac-chip" x-show="k.archived">Archived</span></span>
+                <span class="ac-cat-n num" x-text="k.transactions ? k.transactions : ''"></span>
+                <span class="ac-cat-acts" x-show="!k.locked">
+                  <button type="button" @click="editCat(k)">Rename or move</button>
+                  <button type="button" @click="archiveCat(k)" x-text="k.archived ? 'Bring back' : 'Archive'"></button>
+                  <button type="button" class="is-danger" @click="askDeleteCat(k)">Delete</button>
+                </span>
+              </div>
+            </template>
+          </div>
+        </template>
+        <div class="ac-hint" x-show="!cats.length">No categories. Add one to start sorting your transactions.</div>
+      </div>
+
+      <div x-show="!catDel && tags.length">
+        <div class="ac-sec-h"><div class="ac-modal-h">Tags</div></div>
+        <p class="ac-hint">Tags are made when you type them on a transaction. Rename or remove them here.</p>
+        <div class="ac-tag-list">
+          <template x-for="t in tags" :key="t.id">
+            <div class="ac-cat">
+              <span class="ac-cat-name" x-show="!tagEdit || tagEdit.id !== t.id"><span class="ac-tag" x-text="t.name"></span></span>
+              <form class="ac-cat-name" x-show="tagEdit && tagEdit.id === t.id" @submit.prevent="saveTag()">
+                <template x-if="tagEdit && tagEdit.id === t.id"><input class="input ac-input" x-model="tagEdit.name" maxlength="40" aria-label="Tag name" x-init="$nextTick(() => $el.focus())"></template>
+              </form>
+              <span class="ac-cat-n num" x-text="t.transactions ? t.transactions : ''"></span>
+              <span class="ac-cat-acts">
+                <button type="button" x-show="!tagEdit || tagEdit.id !== t.id" @click="tagEdit = { id: t.id, name: t.name }">Rename</button>
+                <button type="button" x-show="tagEdit && tagEdit.id === t.id" @click="saveTag()">Save</button>
+                <button type="button" class="is-danger" @click="deleteTag(t)">Remove</button>
+              </span>
+            </div>
+          </template>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="ac-toast" aria-live="polite">
+    <div x-show="toast" x-cloak x-transition:enter="toast-enter" x-transition:enter-start="toast-from" x-transition:enter-end="toast-to"
+         x-transition:leave="toast-leave" x-transition:leave-start="toast-to" x-transition:leave-end="toast-from" x-text="toast"></div>
+  </div>
+</body>
+</html>

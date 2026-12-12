@@ -13,10 +13,11 @@ XRP drops (1e-6). The API layer converts to whole coins for display.
 """
 from __future__ import annotations
 
+import datetime as _dt
 from datetime import date, datetime, timezone
 from enum import Enum
 
-from sqlalchemy import UniqueConstraint
+from sqlalchemy import Index, UniqueConstraint, text
 from sqlmodel import Field, SQLModel
 
 
@@ -475,8 +476,10 @@ class Snapshot(SQLModel, table=True):
 
     id: int | None = Field(default=None, primary_key=True)
     day: date  # local calendar day (the unique index starts with it)
-    kind: str  # crypto | copilot | manual | property | metals
-    ref: str  # ledger:<account>, coinbase[:personal]:<CUR>, copilot:<id>, manual:<id>, property:<id>, metals:<metal>
+    kind: str  # crypto | copilot | manual | ledger | property | metals
+    # ledger:<account> (a Ledger hardware wallet account, kind crypto), coinbase[:personal]:<CUR>, copilot:<id>,
+    # manual:<id>, ledger_account:<id> (an account kept on the Accounts page, kind ledger), property:<id>, metals:<metal>
+    ref: str
     label: str = ""
     category: str = "other"  # an id from app/services/networth.py CATEGORIES
     asset: str | None = None  # coin or currency code (crypto), metal (metals)
@@ -485,3 +488,148 @@ class Snapshot(SQLModel, table=True):
     value_usd: float = 0.0
     backfilled: bool = False  # rebuilt from history after the fact, not recorded on the day
     created_at: datetime = Field(default_factory=utcnow)
+
+
+# ---------------------------------------------------------------------------
+# Accounts & transactions: the hand-kept book (your own data, never rebuilt)
+#
+# "Ledger" here means a book of accounts, NOT the Ledger hardware wallet (that is `Source.LEDGER`,
+# `WalletAddress` and the `ledger:<fingerprint>` refs above). The page calls it "Accounts" / "Transactions".
+#
+# Every row carries a `source`: who keeps it. `manual` (typed in here) and `import` (a one-time file import) can
+# be changed in the app. `workbook` (a linked Excel workbook) and `copilot` (the Copilot Money plugin) are
+# locked: the app only reads them, and every write is refused by app/services/ledger.py `ensure_editable`.
+# ---------------------------------------------------------------------------
+
+LEDGER_SOURCES = ("manual", "import", "workbook", "copilot")
+LOCKED_SOURCES = frozenset({"workbook", "copilot"})
+
+
+class LedgerAccount(SQLModel, table=True):
+    """A bank, card, loan, investment or other account you keep yourself.
+
+    Signs. Transactions are always signed from the account's point of view: negative = money out (a purchase,
+    a withdrawal), positive = money in (a deposit, a payment made to the card or loan).
+    Balances (`opening_balance`, `BalancePoint.balance`) are stored the way you'd say them out loud:
+      - cash, investment, retirement, other: what is in the account (positive).
+      - credit, loan: the amount you OWE, as a positive number, like `ManualAccount` loans and Copilot debts.
+        A purchase (negative) therefore raises it and a payment (positive) lowers it. Net worth counts the
+        account at minus that amount. Unlike ManualAccount (which takes -abs), the sign is kept: a negative
+        amount owed means the lender owes you (an overpaid card) and counts as an asset.
+    `category` is an id from app/services/networth.py CATEGORIES (cash, investment, retirement, credit, loan,
+    other). A non-USD account is kept in its own currency and left out of the USD totals."""
+
+    __table_args__ = (UniqueConstraint("source", "source_ref", name="uq_ledgeraccount_source_ref"),)
+
+    id: int | None = Field(default=None, primary_key=True)
+    name: str
+    institution: str | None = None
+    category: str = "cash"
+    currency: str = "USD"
+    opening_balance: float = 0.0
+    opening_date: date | None = None
+    counted: bool = True  # counted in the net worth total
+    notes: str | None = None
+    source: str = Field(default="manual", index=True)
+    source_ref: str | None = None  # the row's id at its source; unique per source when set
+    closed: bool = False
+    created_at: datetime = Field(default_factory=utcnow)
+    updated_at: datetime = Field(default_factory=utcnow)
+
+
+class LedgerTx(SQLModel, table=True):
+    """One transaction in a LedgerAccount, in the account's currency (see LedgerAccount for the sign).
+    A transfer between two of your accounts is two rows, each pointing at the other with `transfer_pair_id`."""
+
+    __table_args__ = (Index("ix_ledgertx_source_ref", "source", "source_ref"),)
+
+    id: int | None = Field(default=None, primary_key=True)
+    account_id: int = Field(index=True, foreign_key="ledgeraccount.id")
+    date: _dt.date = Field(index=True)
+    amount: float = 0.0
+    payee: str = ""
+    memo: str | None = None
+    category_id: int | None = Field(default=None, index=True)
+    type: str = Field(default="expense", index=True)  # income | expense | transfer | trade
+    transfer_pair_id: int | None = Field(default=None, index=True)
+    pending: bool = False
+    source: str = Field(default="manual", index=True)
+    source_ref: str | None = None
+    import_batch_id: int | None = Field(default=None, index=True)  # the import it came from (no table yet)
+    dedupe_hash: str = Field(default="", index=True)  # account, date, amount, normalized payee + occurrence count
+    created_at: datetime = Field(default_factory=utcnow)
+    updated_at: datetime = Field(default_factory=utcnow)
+
+
+class Category(SQLModel, table=True):
+    """A spending or income category. Two levels at most: a category with a `parent_id` has no children."""
+
+    id: int | None = Field(default=None, primary_key=True)
+    name: str
+    parent_id: int | None = Field(default=None, index=True)
+    kind: str = "expense"  # income | expense | transfer
+    source: str = "manual"
+    archived: bool = False  # hidden from pickers, kept on the transactions that use it
+
+
+class Tag(SQLModel, table=True):
+    """A free label for transactions. Names are unique whatever the capitals."""
+
+    __table_args__ = (Index("uq_tag_name_nocase", text("lower(name)"), unique=True),)
+
+    id: int | None = Field(default=None, primary_key=True)
+    name: str
+
+
+class LedgerTxTag(SQLModel, table=True):
+    tx_id: int = Field(primary_key=True, foreign_key="ledgertx.id")
+    tag_id: int = Field(primary_key=True, foreign_key="tag.id", index=True)
+
+
+class TxOverlay(SQLModel, table=True):
+    """Your own note and tags on a LOCKED transaction (one that comes from the workbook or Copilot). Keyed by
+    where the row comes from, not by its id here, so it is still attached after the source is read again."""
+
+    source: str = Field(primary_key=True)
+    source_ref: str = Field(primary_key=True)
+    note: str | None = None
+    tags: str = "[]"  # JSON list of tag names
+    updated_at: datetime = Field(default_factory=utcnow)
+
+
+class Holding(SQLModel, table=True):
+    """A position in an investment or retirement LedgerAccount. Value = quantity x price; a holding without a
+    price is left out of the value and reported as unpriced."""
+
+    id: int | None = Field(default=None, primary_key=True)
+    account_id: int = Field(index=True, foreign_key="ledgeraccount.id")
+    symbol: str
+    name: str | None = None
+    quantity: float = 0.0
+    cost_basis: float | None = None  # total paid, not per unit
+    price: float | None = None  # per unit, entered by you
+    price_as_of: date | None = None
+    source: str = "manual"
+    source_ref: str | None = None
+    updated_at: datetime = Field(default_factory=utcnow)
+
+
+class BalancePoint(SQLModel, table=True):
+    """A known balance of a LedgerAccount at the end of one day (see LedgerAccount for the sign of debts)."""
+
+    __table_args__ = (UniqueConstraint("account_id", "date", name="uq_balancepoint_account_date"),)
+
+    id: int | None = Field(default=None, primary_key=True)
+    account_id: int = Field(index=True, foreign_key="ledgeraccount.id")
+    date: _dt.date
+    balance: float
+    source: str = "manual"
+
+
+class PayeeMemory(SQLModel, table=True):
+    """The category you last gave a payee, offered again the next time you type it (a suggestion only)."""
+
+    payee_key: str = Field(primary_key=True)  # normalized payee (app/services/ledger.py normalize_payee)
+    payee: str  # as you last typed it
+    category_id: int | None = None
+    updated_at: datetime = Field(default_factory=utcnow)

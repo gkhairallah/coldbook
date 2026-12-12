@@ -1,0 +1,588 @@
+/* Accounts page (Alpine.js): the accounts and transactions you keep yourself. Talks only to this local server
+   (/api/book/...). Shares the All / Mine / Entity view, Discreet view and theme with the dashboard through
+   localStorage. Rows that come from somewhere else (a linked workbook, a plugin) are read-only here: the server
+   refuses to change them, and the page shows a lock and where they come from. */
+(() => {
+  const H = { "X-Requested-With": "coldbook" };
+  const MASK = "•••••";
+  const dFmt = new Intl.DateTimeFormat("en-US", { year: "numeric", month: "short", day: "numeric", timeZone: "UTC" });
+  const dShort = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
+  const fmts = {};
+  const money = (cur, digits = 2) => {
+    const k = cur + digits;
+    if (!fmts[k]) {
+      try { fmts[k] = new Intl.NumberFormat("en-US", { style: "currency", currency: cur || "USD", minimumFractionDigits: digits, maximumFractionDigits: digits }); }
+      catch (_) { fmts[k] = new Intl.NumberFormat("en-US", { minimumFractionDigits: digits, maximumFractionDigits: digits }); }
+    }
+    return fmts[k];
+  };
+  const qtyFmt = new Intl.NumberFormat("en-US", { maximumFractionDigits: 6 });
+  const PERIODS = [["month", "This month"], ["last_month", "Last month"], ["30d", "Last 30 days"], ["90d", "Last 90 days"],
+                   ["ytd", "This year"], ["year", "Last 12 months"], ["all", "All time"], ["custom", "Custom dates"]];
+  const PAGE = 50;
+
+  async function api(path, method = "GET", body) {
+    const init = { method, headers: body === undefined ? H : { ...H, "Content-Type": "application/json" } };
+    if (body !== undefined) init.body = JSON.stringify(body);
+    const r = await fetch(path, init);
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok) {
+      const e = new Error(typeof d.detail === "string" ? d.detail : `Request failed (${r.status})`);
+      e.status = r.status;
+      throw e;
+    }
+    return d;
+  }
+  const num = (v) => {
+    const n = parseFloat(String(v == null ? "" : v).replace(/[,$\s]/g, ""));
+    return Number.isFinite(n) ? n : null;
+  };
+  const blankFilter = () => ({ account_id: "", period: "all", start: "", end: "", category_id: "", tag: "", q: "", uncategorized: false });
+
+  document.addEventListener("alpine:init", () => {
+    Alpine.data("book", () => {
+      let ents = [];
+      try { ents = JSON.parse(localStorage.getItem("viewEntities") || "[]"); } catch (_) {}
+      return {
+        tab: "accounts",
+        view: ["mine", "entity"].includes(localStorage.getItem("view")) ? localStorage.getItem("view") : "all",
+        entSel: Array.isArray(ents) ? ents : [], entMenu: false, entities: [{ id: "me", name: "Personal" }],
+        discreet: localStorage.getItem("discreet") === "1",
+        loading: true, error: "", toast: "", toastTimer: null, about: null, busy: false,
+        today: new Date().toISOString().slice(0, 10),
+
+        // accounts
+        a: null,              // GET /api/book/accounts
+        showClosed: false,
+        acctForm: null, acctErr: "", acctMore: false,
+        det: null, detErr: "",       // the open account (drawer)
+        balForm: null, holdForm: null,
+
+        // transactions
+        cats: [], tags: [],
+        filter: blankFilter(), periods: PERIODS,
+        tx: [], txCount: 0, txTotals: null, txMore: false, txLoading: false, txLoaded: false, txSeq: 0,
+        sel: [],              // selected transaction ids
+        bulkCat: "", bulkTag: "", bulkMsg: "",
+        form: null, formErr: "", formOpen: false,   // add / edit a transaction
+        payeeList: [], payeeOpen: false, suggest: null, payeeSeq: 0,
+        locked: null, lockedErr: "",   // read-only detail of a locked transaction
+        catOpen: false, catForm: null, catErr: "", catDel: null, tagEdit: null,
+
+        async init() {
+          document.documentElement.classList.toggle("discreet", this.discreet);
+          document.addEventListener("keydown", (e) => {
+            const t = e.target;
+            const typing = t.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(t.tagName);
+            if (e.key === "Escape") this.closeTop();
+            else if (e.key.toLowerCase() === "d" && !e.metaKey && !e.ctrlKey && !e.altKey && !typing) this.toggleDiscreet();
+          });
+          window.addEventListener("storage", (e) => {
+            if (e.key === "discreet") { this.discreet = e.newValue === "1"; document.documentElement.classList.toggle("discreet", this.discreet); }
+          });
+          window.addEventListener("hashchange", () => this.readHash());
+          this.form = this.blankTx();
+          await Promise.all([this.loadAccounts(), this.loadCats()]);
+          this.loading = false;
+          this.readHash();
+          fetch("/api/about").then((r) => r.json()).then((x) => (this.about = x)).catch(() => {});
+        },
+
+        // ---- tabs and the address bar -------------------------------------------
+        readHash() {
+          const [name, id] = location.hash.replace(/^#/, "").split("/");
+          const tab = name === "transactions" ? "transactions" : "accounts";
+          if (tab !== this.tab) this.showTab(tab, false);
+          else if (tab === "transactions" && !this.txLoaded) this.loadTx();
+          if (tab === "accounts" && id && (!this.det || this.det.id !== +id)) this.openAccount(+id);
+        },
+        showTab(tab, push = true) {
+          this.tab = tab;
+          this.entMenu = false;
+          if (push) history.replaceState(null, "", "#" + tab);
+          if (tab === "transactions" && !this.txLoaded) this.loadTx();
+        },
+        closeTop() {
+          if (this.catDel) this.catDel = null;
+          else if (this.catOpen) this.catOpen = false;
+          else if (this.locked) this.locked = null;
+          else if (this.formOpen) this.closeForm();
+          else if (this.acctForm) this.acctForm = null;
+          else if (this.det) this.closeAccount();
+        },
+        say(msg) {
+          this.toast = msg;
+          clearTimeout(this.toastTimer);
+          this.toastTimer = setTimeout(() => (this.toast = ""), 3200);
+        },
+
+        // ---- All / Mine / Entity (same choice as the dashboard) -------------------
+        viewQ() {
+          if (this.view === "mine") return "mine";
+          if (this.view === "entity" && this.entSel.length) return "ent:" + this.entSel.join(",");
+          return "all";
+        },
+        setView(v) {
+          if (v === "entity") {
+            if (!this.entSel.length) {
+              const b = this.entities[1];
+              this.entSel = [b ? b.id : "me"];
+              localStorage.setItem("viewEntities", JSON.stringify(this.entSel));
+            }
+            this.entMenu = this.view === "entity" ? !this.entMenu : true;
+          } else this.entMenu = false;
+          if (v === this.view) return;
+          this.view = v;
+          localStorage.setItem("view", v);
+          this.loadAccounts();
+        },
+        entOn(id) { return this.entSel.includes(id); },
+        toggleEnt(id) {
+          const next = this.entOn(id) ? this.entSel.filter((x) => x !== id) : this.entSel.concat(id);
+          if (!next.length) return;
+          this.entSel = next;
+          localStorage.setItem("viewEntities", JSON.stringify(next));
+          this.loadAccounts();
+        },
+        entLabel() {
+          const names = this.entities.filter((e) => this.entOn(e.id)).map((e) => e.name);
+          if (!names.length) return "Entity";
+          return names.length > 2 ? names.length + " entities" : names.join(" + ");
+        },
+        heroLabel() {
+          if (this.view === "mine") return "Your share of these accounts";
+          if (this.view === "entity") return this.entLabel() + " · these accounts";
+          return "These accounts, assets minus debts";
+        },
+
+        // ---- formatting -----------------------------------------------------------
+        toggleDiscreet() {
+          this.discreet = !this.discreet;
+          document.documentElement.classList.toggle("discreet", this.discreet);
+          localStorage.setItem("discreet", this.discreet ? "1" : "0");
+        },
+        cash(x, cur = "USD", digits = 2) {
+          if (x == null) return "—";
+          if (this.discreet) return (x < 0 ? "−" : "") + MASK;
+          return money(cur, digits).format(x).replace("-", "−");
+        },
+        signed(x, cur = "USD") {
+          if (x == null) return "—";
+          if (this.discreet) return (x < 0 ? "−" : "+") + MASK;
+          return (x > 0 ? "+" : "") + money(cur).format(x).replace("-", "−");
+        },
+        usdMain(x) { const s = this.cash(x); return this.discreet || x == null ? s : s.slice(0, -3); },
+        usdCents(x) { return this.discreet || x == null ? "" : this.cash(x).slice(-3); },
+        qty(x) { return x == null ? "—" : this.discreet ? MASK : qtyFmt.format(x); },
+        date(iso) { return iso ? dFmt.format(new Date(iso + "T00:00:00Z")) : "—"; },
+        dateShort(iso) {
+          if (!iso) return "—";
+          return (iso.slice(0, 4) === this.today.slice(0, 4) ? dShort : dFmt).format(new Date(iso + "T00:00:00Z"));
+        },
+        tone(x) { return x == null || Math.abs(x) < 0.005 ? "text-fg-3" : x > 0 ? "text-in" : "text-danger"; },
+        asOf(acct) {
+          if (!acct.as_of) return "No date yet";
+          return (acct.has_holdings ? "Prices as of " : "As of ") + this.date(acct.as_of);
+        },
+        balanceWord(acct) { return acct && acct.liability ? "Amount owed" : acct && acct.has_holdings ? "Cash balance" : "Balance"; },
+        shareTag(acct) {
+          if (this.view !== "mine" || !acct.in_net_worth || acct.share_pct == null || acct.share_pct >= 100) return "";
+          return (acct.business_name ? acct.business_name + " " : "") + acct.share_pct + "%";
+        },
+
+        // ---- accounts ---------------------------------------------------------------
+        async loadAccounts() {
+          try {
+            const r = await api("/api/book/accounts?view=" + encodeURIComponent(this.viewQ()));
+            this.a = r;
+            this.today = r.today || this.today;
+            if (r.entities) this.entities = r.entities;
+            this.error = "";
+          } catch (e) { this.error = e.message; }
+        },
+        get noAccounts() { return !!this.a && !this.a.accounts.length; },
+        get openAccounts() { return this.a ? this.a.accounts.filter((x) => !x.closed) : []; },
+        get writable() { return this.openAccounts.filter((x) => !x.locked); },
+        acctName(id) { const x = this.a && this.a.accounts.find((y) => y.id === +id); return x ? x.name : ""; },
+        acctCur(id) { const x = this.a && this.a.accounts.find((y) => y.id === +id); return x ? x.currency : "USD"; },
+        typeOf(id) { return (this.a ? this.a.types : []).find((t) => t.id === id) || { label: "", liability: false }; },
+        totalNotes() {
+          const t = this.a ? this.a.totals : null, out = [];
+          if (!t) return out;
+          if (t.other_currency) out.push(t.other_currency === 1 ? "1 account in another currency is listed below but left out of the dollar totals." : t.other_currency + " accounts in other currencies are listed below but left out of the dollar totals.");
+          if (t.not_counted) out.push(t.not_counted === 1 ? "1 account is switched off and not counted." : t.not_counted + " accounts are switched off and not counted.");
+          return out;
+        },
+
+        newAccount() {
+          this.acctErr = ""; this.acctMore = false;
+          this.acctForm = { id: null, name: "", category: "cash", balance: "", institution: "", currency: "USD", opening_date: this.today, notes: "", counted: true };
+        },
+        editAccount(acct) {
+          this.acctErr = ""; this.acctMore = true;
+          this.acctForm = { id: acct.id, name: acct.name, category: acct.category, balance: String(acct.opening_balance), institution: acct.institution || "",
+                            currency: acct.currency, opening_date: acct.opening_date || "", notes: acct.notes || "", counted: acct.counted };
+        },
+        async saveAccount() {
+          const f = this.acctForm;
+          const bal = num(f.balance);
+          if (!f.name.trim()) { this.acctErr = "Give the account a name."; return; }
+          if (bal == null && (f.id == null || String(f.balance).trim())) { this.acctErr = "Enter the balance as a number, like 1250.00."; return; }
+          const body = { name: f.name, category: f.category, institution: f.institution, currency: f.currency || "USD", notes: f.notes, counted: f.counted,
+                         opening_date: f.opening_date || null };
+          if (bal != null) body.opening_balance = bal;
+          this.busy = true; this.acctErr = "";
+          try {
+            const saved = f.id ? await api("/api/book/accounts/" + f.id, "PUT", body) : await api("/api/book/accounts", "POST", body);
+            this.acctForm = null;
+            await this.loadAccounts();
+            if (this.det && this.det.id === saved.id) this.det = saved;
+            this.say(f.id ? "Account saved" : "Account added");
+          } catch (e) { this.acctErr = e.message; }
+          this.busy = false;
+        },
+        async toggleCounted(acct) {
+          try {
+            await api("/api/book/accounts/" + acct.id, "PUT", { counted: !acct.counted });
+            await this.loadAccounts();
+            if (this.det && this.det.id === acct.id) this.det = await api("/api/book/accounts/" + acct.id);
+          } catch (e) { this.say(e.message); }
+        },
+        async openAccount(id) {
+          this.detErr = ""; this.balForm = null; this.holdForm = null;
+          try {
+            this.det = await api("/api/book/accounts/" + id);
+            history.replaceState(null, "", "#accounts/" + id);
+            document.documentElement.style.overflow = "hidden";
+          } catch (e) { this.say(e.message); }
+        },
+        closeAccount() {
+          this.det = null;
+          document.documentElement.style.overflow = "";
+          history.replaceState(null, "", "#accounts");
+        },
+        // After a change in the drawer: show the account as the server now has it, and refresh the list behind it.
+        async detSaved(view, msg) {
+          this.det = view; this.detErr = ""; this.balForm = null; this.holdForm = null;
+          if (msg) this.say(msg);
+          await this.loadAccounts();
+        },
+        startBalance() { this.detErr = ""; this.holdForm = null; this.balForm = { balance: "", date: this.today }; },
+        async saveBalance() {
+          const bal = num(this.balForm.balance);
+          if (bal == null) { this.detErr = "Enter the balance as a number, like 1250.00."; return; }
+          this.busy = true;
+          try { await this.detSaved(await api(`/api/book/accounts/${this.det.id}/balances`, "POST", { balance: bal, date: this.balForm.date || null }), "Balance updated"); }
+          catch (e) { this.detErr = e.message; }
+          this.busy = false;
+        },
+        async removeBalance(p) {
+          try { await this.detSaved(await api("/api/book/balances/" + p.id, "DELETE"), "Balance removed"); }
+          catch (e) { this.detErr = e.message; }
+        },
+        startHolding(h) {
+          this.detErr = ""; this.balForm = null;
+          this.holdForm = h ? { id: h.id, symbol: h.symbol, name: h.name || "", quantity: String(h.quantity), price: h.price == null ? "" : String(h.price),
+                                cost_basis: h.cost_basis == null ? "" : String(h.cost_basis) }
+                            : { id: null, symbol: "", name: "", quantity: "", price: "", cost_basis: "" };
+        },
+        async saveHolding() {
+          const f = this.holdForm, q = num(f.quantity);
+          if (!f.symbol.trim()) { this.detErr = "Enter a symbol, like VTI."; return; }
+          if (q == null) { this.detErr = "Enter how many you hold."; return; }
+          const body = { symbol: f.symbol, name: f.name, quantity: q, price: num(f.price), cost_basis: num(f.cost_basis) };
+          this.busy = true;
+          try {
+            const view = f.id ? await api("/api/book/holdings/" + f.id, "PUT", body) : await api(`/api/book/accounts/${this.det.id}/holdings`, "POST", body);
+            await this.detSaved(view, f.id ? "Holding saved" : "Holding added");
+          } catch (e) { this.detErr = e.message; }
+          this.busy = false;
+        },
+        async removeHolding() {
+          if (!this.holdForm || !this.holdForm.id) return;
+          try { await this.detSaved(await api("/api/book/holdings/" + this.holdForm.id, "DELETE"), "Holding removed"); }
+          catch (e) { this.detErr = e.message; }
+        },
+        async setClosed(closed) {
+          try { await this.detSaved(await api("/api/book/accounts/" + this.det.id, "PUT", { closed }), closed ? "Account closed" : "Account reopened"); }
+          catch (e) { this.detErr = e.message; }
+        },
+        async deleteAccount() {
+          const d = this.det;
+          const n = d.transactions ? ` and its ${d.transactions} transaction${d.transactions === 1 ? "" : "s"}` : "";
+          if (!confirm(`Delete ${d.name}${n}? This can't be undone. To keep the history, close the account instead.`)) return;
+          try {
+            await api("/api/book/accounts/" + d.id, "DELETE");
+            this.closeAccount();
+            this.txLoaded = false;
+            await this.loadAccounts();
+            this.say("Account deleted");
+          } catch (e) { this.detErr = e.message; }
+        },
+        seeTransactions(acct) {
+          this.closeAccount();
+          this.filter = { ...blankFilter(), account_id: String(acct.id) };
+          this.txLoaded = false;
+          this.showTab("transactions");
+        },
+
+        // ---- categories and tags ----------------------------------------------------
+        async loadCats() {
+          try {
+            const [c, t] = await Promise.all([api("/api/book/categories"), api("/api/book/tags")]);
+            this.cats = c.categories; this.tags = t.tags;
+          } catch (e) { this.error = e.message; }
+        },
+        // Categories for a picker: archived ones are left out, except the one already chosen.
+        pickCats(keep) {
+          const ok = (c) => !c.archived || String(c.id) === String(keep);
+          return this.cats.filter((c) => ok(c) || c.children.some(ok)).map((c) => ({ ...c, usable: ok(c), children: c.children.filter(ok) }));
+        },
+        catName(id) {
+          for (const c of this.cats) {
+            if (c.id === +id) return c.name;
+            const k = c.children.find((x) => x.id === +id);
+            if (k) return c.name + " › " + k.name;
+          }
+          return "";
+        },
+        kindWord(k) { return k === "income" ? "Income" : k === "transfer" ? "Transfers" : "Spending"; },
+        openCats() { this.catOpen = true; this.catForm = null; this.catErr = ""; this.catDel = null; this.tagEdit = null; },
+        newCat(parent) { this.catErr = ""; this.catForm = { id: null, name: "", parent_id: parent ? String(parent.id) : "", kind: parent ? parent.kind : "expense" }; },
+        editCat(c) { this.catErr = ""; this.catForm = { id: c.id, name: c.name, parent_id: c.parent_id ? String(c.parent_id) : "", kind: c.kind, hasKids: !!(c.children && c.children.length) }; },
+        async saveCat() {
+          const f = this.catForm;
+          const body = { name: f.name, parent_id: f.parent_id ? +f.parent_id : null };
+          if (!f.parent_id) body.kind = f.kind;
+          try {
+            const r = f.id ? await api("/api/book/categories/" + f.id, "PUT", body) : await api("/api/book/categories", "POST", body);
+            this.cats = r.categories; this.catForm = null; this.catErr = "";
+            if (f.id && this.tab === "transactions") this.loadTx();
+            else if (f.id) this.txLoaded = false;
+          } catch (e) { this.catErr = e.message; }
+        },
+        async archiveCat(c) {
+          try { this.cats = (await api("/api/book/categories/" + c.id, "PUT", { archived: !c.archived })).categories; this.catErr = ""; }
+          catch (e) { this.catErr = e.message; }
+        },
+        askDeleteCat(c) { this.catErr = ""; this.catDel = { cat: c, to: "" }; },
+        async deleteCat() {
+          const d = this.catDel;
+          try {
+            const r = await api(`/api/book/categories/${d.cat.id}` + (d.to ? "?reassign_to=" + d.to : ""), "DELETE");
+            this.cats = r.categories; this.catDel = null;
+            this.say(r.moved ? `Category deleted, ${r.moved} transaction${r.moved === 1 ? "" : "s"} moved` : "Category deleted");
+            if (String(this.filter.category_id) === String(d.cat.id)) this.filter.category_id = "";
+            this.txLoaded = false;
+            if (this.tab === "transactions") this.loadTx();
+          } catch (e) { this.catErr = e.message; }
+        },
+        async saveTag() {
+          const t = this.tagEdit;
+          try {
+            this.tags = (await api("/api/book/tags/" + t.id, "PUT", { name: t.name })).tags; this.tagEdit = null; this.catErr = "";
+            if (this.tab === "transactions") this.loadTx();
+          } catch (e) { this.catErr = e.message; }
+        },
+        async deleteTag(t) {
+          if (t.transactions && !confirm(`Remove the tag ${t.name} from ${t.transactions} transaction${t.transactions === 1 ? "" : "s"}?`)) return;
+          try {
+            this.tags = (await api("/api/book/tags/" + t.id, "DELETE")).tags; this.catErr = "";
+            if (this.filter.tag === t.name) this.filter.tag = "";
+            if (this.tab === "transactions") this.loadTx();
+          } catch (e) { this.catErr = e.message; }
+        },
+
+        // ---- the transactions list ----------------------------------------------------
+        query(offset) {
+          const f = this.filter, p = new URLSearchParams({ limit: PAGE, offset });
+          if (f.account_id) p.set("account_id", f.account_id);
+          if (f.period === "custom") { if (f.start) p.set("start", f.start); if (f.end) p.set("end", f.end); }
+          else if (f.period && f.period !== "all") p.set("period", f.period);
+          if (f.uncategorized) p.set("uncategorized", "true");
+          else if (f.category_id) p.set("category_id", f.category_id);
+          if (f.tag) p.set("tag", f.tag);
+          if (f.q.trim()) p.set("q", f.q.trim());
+          return "/api/book/transactions?" + p;
+        },
+        async loadTx(more = false) {
+          const seq = ++this.txSeq;
+          this.txLoading = true;
+          try {
+            const r = await api(this.query(more ? this.tx.length : 0));
+            if (seq !== this.txSeq) return;
+            this.tx = more ? this.tx.concat(r.transactions) : r.transactions;
+            this.txCount = r.count; this.txTotals = r.totals; this.txMore = r.has_more; this.txLoaded = true;
+            if (!more) this.sel = [];
+            this.error = "";
+          } catch (e) { if (seq === this.txSeq) this.error = e.message; }
+          if (seq === this.txSeq) this.txLoading = false;
+        },
+        applyFilter() { this.loadTx(); },
+        get filtered() {
+          const f = this.filter;
+          return !!(f.account_id || f.period !== "all" || f.category_id || f.tag || f.q.trim() || f.uncategorized);
+        },
+        clearFilter() { this.filter = blankFilter(); this.loadTx(); },
+        filterTag(name) { this.filter.tag = name; this.loadTx(); },
+        txAmountClass(t) { return t.type === "transfer" || t.type === "trade" ? "text-fg-2" : t.amount > 0 ? "text-in" : "text-fg"; },
+        txSub(t) {
+          const bits = [];
+          if (t.pending) bits.push("Pending");
+          if (t.type === "trade") bits.push("Trade");
+          if (t.memo) bits.push(t.memo);
+          if (t.note) bits.push("Your note: " + t.note);
+          return bits.join(" · ");
+        },
+        totalsNote() {
+          const t = this.txTotals;
+          if (!t) return "";
+          const parts = ["Transfers between accounts aren't counted as money in or out."];
+          if (t.other_currency) parts.push(t.other_currency + (t.other_currency === 1 ? " transaction in another currency is" : " transactions in other currencies are") + " left out of these totals.");
+          return parts.join(" ");
+        },
+
+        // ---- selecting and changing many -------------------------------------------------
+        isSel(id) { return this.sel.includes(id); },
+        toggleSel(t) {
+          if (t.locked) return;
+          this.sel = this.isSel(t.id) ? this.sel.filter((x) => x !== t.id) : this.sel.concat(t.id);
+          this.bulkMsg = "";
+        },
+        get selectable() { return this.tx.filter((t) => !t.locked); },
+        get allSel() { return this.selectable.length > 0 && this.selectable.every((t) => this.isSel(t.id)); },
+        toggleAll() { this.sel = this.allSel ? [] : this.selectable.map((t) => t.id); this.bulkMsg = ""; },
+        async bulk(action) {
+          const body = { ids: this.sel, action };
+          if (action === "categorize") body.category_id = this.bulkCat === "none" ? null : +this.bulkCat;
+          if (action === "add_tag" || action === "remove_tag") {
+            body.tag = this.bulkTag.trim();
+            if (!body.tag) { this.bulkMsg = "Type a tag first."; return; }
+          }
+          if (action === "categorize" && !this.bulkCat) { this.bulkMsg = "Pick a category first."; return; }
+          if (action === "delete" && !confirm(`Delete ${this.sel.length} transaction${this.sel.length === 1 ? "" : "s"}? This can't be undone.`)) return;
+          this.busy = true; this.bulkMsg = "";
+          try {
+            const r = await api("/api/book/transactions/bulk", "POST", body);
+            const what = { categorize: "updated", add_tag: "tagged", remove_tag: "untagged", delete: "deleted" }[action];
+            this.say(`${r.changed} ${what}` + (r.skipped_locked ? `, ${r.skipped_locked} locked and left as they were` : ""));
+            this.bulkTag = "";
+            await Promise.all([this.loadTx(), this.loadCats(), action === "delete" ? this.loadAccounts() : null]);
+          } catch (e) { this.bulkMsg = e.message; }
+          this.busy = false;
+        },
+
+        // ---- adding and editing a transaction ------------------------------------------------
+        blankTx(keep = null) {  // keep: the form just saved, when adding several in a row (same account and day)
+          const first = (this.a ? this.a.accounts : []).find((x) => !x.closed && !x.locked);
+          return { id: null, mode: "out", date: keep ? keep.date : this.today, account_id: keep ? keep.account_id : (this.filter.account_id || (first ? String(first.id) : "")),
+                   to_account_id: "", payee: "", amount: "", to_amount: "", category_id: "", tags: "", memo: "", pending: false, keepType: false, paired: false };
+        },
+        startAdd() {
+          this.form = this.blankTx(); this.formErr = ""; this.suggest = null; this.payeeList = []; this.formOpen = false;
+          this.$nextTick(() => { const el = this.$refs.payee; if (el && el.offsetParent) el.focus(); });
+        },
+        openRow(t) {
+          if (t.locked) { this.lockedErr = ""; this.locked = { ...t, noteText: t.note || "", tagText: t.tags.join(", ") }; return; }
+          this.formErr = ""; this.suggest = null; this.payeeList = [];
+          const transfer = t.type === "transfer";
+          this.form = { id: t.id, mode: transfer ? "transfer" : t.amount > 0 ? "in" : "out", date: t.date,
+                        // A transfer is always edited from the account the money left.
+                        account_id: String(transfer && t.amount > 0 && t.transfer_account_id ? t.transfer_account_id : t.account_id),
+                        to_account_id: transfer && t.transfer_account_id ? String(t.amount > 0 ? t.account_id : t.transfer_account_id) : "",
+                        payee: /^Transfer (to|from) /.test(t.payee) && transfer ? "" : t.payee, amount: String(Math.abs(t.amount)), to_amount: "",
+                        category_id: t.category_id ? String(t.category_id) : "", tags: t.tags.join(", "), memo: t.memo || "", pending: t.pending,
+                        keepType: t.type === "trade", paired: !!t.transfer_pair_id, incoming: transfer && t.amount > 0 && !!t.transfer_account_id,
+                        single: transfer && !t.transfer_account_id, sign: t.amount > 0 ? 1 : -1 };
+          this.formOpen = true;
+        },
+        closeForm() { this.formOpen = false; this.form = this.blankTx(); this.formErr = ""; this.payeeOpen = false; },
+        setMode(m) {
+          if (this.form.paired && m !== "transfer") { this.formErr = "This is one side of a transfer. Delete it to record something else."; return; }
+          this.form.mode = m; this.formErr = "";
+        },
+        get twoCurrencies() {
+          const f = this.form;
+          return !!f && f.mode === "transfer" && !!f.to_account_id && this.acctCur(f.account_id) !== this.acctCur(f.to_account_id);
+        },
+        async payeeTyped() {
+          const q = this.form.payee.trim(), seq = ++this.payeeSeq;
+          if (!q) { this.payeeList = []; this.suggest = null; this.payeeOpen = false; return; }
+          try {
+            const r = await api("/api/book/payees?q=" + encodeURIComponent(q));
+            if (seq !== this.payeeSeq) return;
+            this.payeeList = r.payees.filter((p) => p.payee.toLowerCase() !== q.toLowerCase());
+            this.payeeOpen = this.payeeList.length > 0;
+            this.suggest = r.suggestion && String(r.suggestion.category_id) !== String(this.form.category_id) ? r.suggestion : null;
+          } catch (_) { /* suggestions are a nicety */ }
+        },
+        pickPayee(p) {
+          this.form.payee = p.payee; this.payeeOpen = false; this.payeeList = [];
+          if (p.category_id && !this.form.category_id) { this.form.category_id = String(p.category_id); this.suggest = null; }
+          else this.payeeTyped();
+        },
+        useSuggestion() { this.form.category_id = String(this.suggest.category_id); this.suggest = null; },
+        async saveTx() {
+          const f = this.form, amt = num(f.amount);
+          if (!f.account_id) { this.formErr = this.noAccounts ? "Add an account first (Accounts tab)." : "Choose an account."; return; }
+          if (amt == null || amt === 0) { this.formErr = "Enter the amount as a number, like 42.50."; return; }
+          const body = { date: f.date || this.today, payee: f.payee, memo: f.memo, category_id: f.category_id ? +f.category_id : null, pending: f.pending,
+                         tags: f.tags.split(",").map((x) => x.trim()).filter(Boolean) };
+          if (f.mode === "transfer") {
+            body.type = "transfer";
+            body.account_id = +f.account_id;
+            body.amount = -Math.abs(amt);
+            if (f.to_account_id) {
+              if (f.to_account_id === f.account_id) { this.formErr = "Pick two different accounts for a transfer."; return; }
+              body.transfer_account_id = +f.to_account_id;
+              if (this.twoCurrencies && num(f.to_amount) != null) body.to_amount = Math.abs(num(f.to_amount));
+            } else if (f.single) body.amount = f.sign * Math.abs(amt);
+          } else {
+            body.account_id = +f.account_id;
+            body.amount = f.mode === "in" ? Math.abs(amt) : -Math.abs(amt);
+            if (!f.keepType) body.type = null;  // let the app work it out from the category and the sign
+          }
+          // An existing transfer is saved through the side the money left, so both sides stay in step.
+          let id = f.id;
+          if (f.id && f.incoming) { const row = this.tx.find((t) => t.id === f.id); if (row && row.transfer_pair_id) id = row.transfer_pair_id; }
+          this.busy = true; this.formErr = "";
+          try {
+            if (id) await api("/api/book/transactions/" + id, "PUT", body);
+            else await api("/api/book/transactions", "POST", body);
+            const was = f.id;
+            this.formOpen = false;
+            this.form = this.blankTx(was ? null : f);
+            this.suggest = null; this.payeeList = []; this.payeeOpen = false;
+            this.say(was ? "Transaction saved" : "Transaction added");
+            await Promise.all([this.loadTx(), this.loadAccounts(), this.loadCats()]);
+            if (!was) this.$nextTick(() => { const el = this.$refs.payee; if (el && el.offsetParent) el.focus(); });
+          } catch (e) { this.formErr = e.message; }
+          this.busy = false;
+        },
+        async deleteTx() {
+          const f = this.form;
+          if (!f.id || !confirm(f.paired ? "Delete this transfer? Both sides are removed." : "Delete this transaction?")) return;
+          this.busy = true;
+          try {
+            await api("/api/book/transactions/" + f.id, "DELETE");
+            this.closeForm();
+            this.say("Transaction deleted");
+            await Promise.all([this.loadTx(), this.loadAccounts()]);
+          } catch (e) { this.formErr = e.message; }
+          this.busy = false;
+        },
+        async saveNote() {
+          const l = this.locked;
+          this.busy = true; this.lockedErr = "";
+          try {
+            await api(`/api/book/transactions/${l.id}/note`, "PUT", { note: l.noteText, tags: l.tagText.split(",").map((x) => x.trim()).filter(Boolean) });
+            this.locked = null;
+            this.say("Note saved");
+            await Promise.all([this.loadTx(), this.loadCats()]);
+          } catch (e) { this.lockedErr = e.message; }
+          this.busy = false;
+        },
+      };
+    });
+  });
+})();

@@ -87,6 +87,10 @@ def _accounts(s: Session) -> list[dict]:
         if m["counted"]:
             out.append({"group": "Manual accounts", "name": m["name"], "detail": m["category"].capitalize(),
                         "usd": m["value"], **sh.info(f"manual:{m['id']}")})
+    for a in nw["ledger"]:
+        if a["in_net_worth"]:
+            out.append({"group": "Your accounts", "name": a["name"], "detail": a.get("institution") or a["category_label"],
+                        "usd": a["value"], "color": a["color"], **sh.info(f"ledger_account:{a['id']}")})
     if nw["metals"]["by_metal"]:
         out.append({"group": "Precious metals", "name": "Gold and silver inventory",
                     "detail": ", ".join(b["label"] for b in nw["metals"]["by_metal"]),

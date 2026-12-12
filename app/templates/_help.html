@@ -247,9 +247,48 @@
               <li><b>Copilot Money</b> (optional plugin, off by default): bank, investment, credit card and loan balances, read from the Copilot Money Mac app's private data cache. Turn it on in <button class="help-link" @click="helpToSettings('plugins')">Settings → Plugins</button>. It's unofficial, can break when Copilot updates, and may not be allowed by Copilot's terms. Nothing is sent anywhere, and Coinbase and crypto wallets are skipped so nothing counts twice.</li>
               <li><b>Properties</b>: your homes and their estimated value.</li>
               <li><b>Manual accounts</b>: anything else, like a pension. The app reminds you when a balance gets old.</li>
+              <li><b>Accounts you keep</b>: bank, card, loan and investment accounts with their balances, holdings and, if you like, every transaction (the <a class="help-link" href="/accounts">Accounts</a> page; see <button class="help-link" @click="goHelp('accounts')">Accounts &amp; transactions</button>).</li>
               <li><b>Precious metals</b>: a gold and silver inventory valued at spot, with a printable count sheet (<button class="help-link" @click="helpToSettings('metals')">Settings → Precious metals</button>).</li>
             </ul>
             <p>Every one of these can have an owner too, so the Mine view of your net worth only counts your share.</p>
+          </div>
+
+          <!-- Accounts & transactions -->
+          <div x-show="helpTab === 'accounts'" class="settings-pane">
+            <div class="settings-h">Accounts &amp; transactions</div>
+            <p class="settings-p">A place to keep bank, card, loan and investment accounts yourself, for anything the app can't read on its own. Open it with the <a class="help-link" href="/accounts">Accounts</a> button at the top of the dashboard. Everything you enter stays on {{ P.this_machine }}.</p>
+            <h3>Two ways to use it</h3>
+            <ul>
+              <li><b>Balances only</b>: add an account with a name, a type and today's balance. When you check the account again, open it and choose <b>Update balance</b>. That's all.</li>
+              <li><b>With transactions</b>: also write down what comes in and goes out on the <a class="help-link" href="/accounts#transactions">Transactions</a> tab. The balance then keeps itself up to date, and you can see where the money went.</li>
+            </ul>
+            <p>You can mix the two, account by account, and start with balances and add transactions later.</p>
+            <h3>How a balance is worked out</h3>
+            <ul>
+              <li>It starts from the last balance you entered, and adds the transactions dated after that day. With no balance entered since the account was added, it is the starting balance plus every transaction.</li>
+              <li>A transaction dated in the future waits for its day.</li>
+              <li>For a credit card or loan, enter what you <b>owe</b> as a plain number. A purchase raises it, a payment lowers it, and it counts against your net worth.</li>
+              <li>An investment or retirement account can list its <b>holdings</b>: a symbol, how many, and the latest price you type in. Its value is then quantity times price, plus any cash balance you keep for it. Prices aren't looked up for you, and a holding without a price is left out and flagged.</li>
+            </ul>
+            <h3>Transactions</h3>
+            <ul>
+              <li>Pick <b>Money out</b>, <b>Money in</b> or <b>Transfer</b>, then the date, account, who it was paid to, and the amount. Category, tags and a note are optional.</li>
+              <li>A <b>transfer</b> between two of your accounts is written on both sides at once, and editing or deleting one side keeps the other in step. Transfers aren't counted as money in or out.</li>
+              <li>The app remembers the category you last gave a payee and offers it the next time. It's a suggestion: nothing is filled in until you pick it.</li>
+              <li>Filter the list by account, period, category, tag or text. The totals above the list are for everything the filter matches, not just the rows on screen.</li>
+              <li>Tick several rows to set a category, add or remove a tag, or delete them together.</li>
+              <li><b>Categories</b> (the button above the list) can be added, renamed, moved under another one, archived or deleted. When you delete one, you choose where its transactions go.</li>
+            </ul>
+            <h3>Rows with a lock</h3>
+            <p>An account or transaction that comes from somewhere else, such as a linked workbook or a plugin, shows a lock and the name of its source. It is read-only here: change it at the source. You can still add your own note and tags to a locked transaction, and they stay with it.</p>
+            <h3>Net worth, ownership and history</h3>
+            <ul>
+              <li>Every account that is switched on, open and in US dollars counts in your net worth, and appears on the dashboard under its type. Use the switch on an account to leave it out, or <b>Close account</b> to keep its history and stop counting it.</li>
+              <li>An account in another currency is listed with its own balance, and left out of the dollar totals.</li>
+              <li>Each account can have an owner in <button class="help-link" @click="helpToSettings('ownership')">Settings → Ownership</button>, so the Mine and Entity views count your share.</li>
+              <li>Accounts are recorded in the daily history like everything else, so they show up on the Performance page.</li>
+            </ul>
+            <p>Backups include all of this. Reset Database removes it.</p>
           </div>
 
           <!-- Performance -->

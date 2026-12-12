@@ -1,4 +1,5 @@
-"""Net worth categories shared by every source (crypto, manual accounts, properties, metals, plugins)."""
+"""Net worth categories shared by every source (crypto, manual accounts, the Accounts page, properties, metals,
+plugins)."""
 from __future__ import annotations
 
 CATEGORIES = {  # id -> (label, color, is_liability)
@@ -92,6 +93,14 @@ def items(s, prices=None) -> list[dict]:
     for m in s.exec(select(ManualAccount).order_by(ManualAccount.id)).all():
         if m.counted:
             add("manual", f"manual:{m.id}", m.name, m.category, ma.manual_view(s, m)["value"], "USD")
+
+    # Accounts kept on the Accounts page (app/services/ledger.py): counted, open and in USD. "ledger_account:" so
+    # the ref can never be taken for a Ledger hardware wallet account ("ledger:<fingerprint>", kind crypto).
+    from app.services import ledger as book
+
+    for a in book.accounts(s, include_closed=False):
+        if a["in_net_worth"]:
+            add("ledger", f"{book.REF}{a['id']}", a["name"], a["category"], a["value"], "USD")
 
     if s.exec(select(MetalItem.id).limit(1)).first() is not None:
         mv = ma.metals_view(s, prices)

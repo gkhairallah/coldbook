@@ -40,7 +40,9 @@ def init_db() -> None:
     """Create tables. Everything except the `setting` table is derived from the blockchain (or,
     later, Coinbase) and can be rebuilt by a sync, so older layouts are dropped instead of
     migrated. Keys are not in the database at all (Keychain / .env), so nothing is lost.
-    Your own data (properties, manual accounts, metals, the `snapshot` history) is never in the list below."""
+    Your own data (properties, manual accounts, metals, the `snapshot` history, and everything on the Accounts
+    page: ledgeraccount, ledgertx, category, tag, ledgertxtag, txoverlay, holding, balancepoint, payeememory) is
+    never in the list below. New columns for those tables are added in place (ALTER TABLE), like `property`."""
     from sqlalchemy import inspect, text
 
     from app import models  # noqa: F401  (register tables)

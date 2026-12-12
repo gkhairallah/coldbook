@@ -1,4 +1,5 @@
-"""Net worth: crypto from this app plus manual accounts, properties, precious metals and plugin accounts."""
+"""Net worth: crypto from this app plus manual accounts, the accounts kept on the Accounts page, properties,
+precious metals and plugin accounts."""
 from __future__ import annotations
 
 from fastapi import APIRouter, Depends
@@ -40,6 +41,9 @@ def networth(s: Session = Depends(get_session), view: str = "all"):
     from app.services import manual_assets as ma
 
     manual = ma.manual_accounts(s)
+    from app.services import ledger as book
+
+    kept = book.accounts(s, include_closed=False)  # the Accounts page; non-USD ones are listed, never summed
     metals = ma.metals_view(s, _prices)
     # Your share of each account (1.0 everywhere in the All view). Shown values are scaled in place.
     for a in accounts:
@@ -53,6 +57,11 @@ def networth(s: Session = Depends(get_session), view: str = "all"):
         if m["counted"]:
             f = sh.factor(f"manual:{m['id']}")
             m.update(full_value=m["value"], value=scale(m["value"], f), **sh.info(f"manual:{m['id']}"))
+    for a in kept:
+        if a["in_net_worth"]:
+            key = f"{book.REF}{a['id']}"
+            f = sh.factor(key)
+            a.update(full_value=a["value"], value=scale(a["value"], f), **sh.info(key))
     if metals["by_metal"]:
         mf = sh.factor("metals")
         if mf != 1.0:
@@ -73,11 +82,15 @@ def networth(s: Session = Depends(get_session), view: str = "all"):
     for m in manual:
         if m["counted"]:
             cats[m["category"]] = cats.get(m["category"], 0.0) + m["value"]
+    for a in kept:
+        if a["in_net_worth"]:
+            cats[a["category"]] = cats.get(a["category"], 0.0) + a["value"]
     counted = [a for a in accounts if a["included"] and not a["linked_property"]]
     if sh.filtering:  # accounts outside the Mine / entity view drop out of the counts and lists
         counted = [a for a in counted if a.get("shown", True)]
         houses = [h for h in houses if h.get("shown", True)]
         manual = [m for m in manual if not m["counted"] or m.get("shown", True)]
+        kept = [a for a in kept if not a["in_net_worth"] or a.get("shown", True)]
         if metals["by_metal"] and not metals["ownership"]["shown"]:
             metals["by_metal"] = []
     for a in counted:
@@ -87,7 +100,8 @@ def networth(s: Session = Depends(get_session), view: str = "all"):
     for cid, (label, color, liability) in CATEGORIES.items():
         v = round(cats.get(cid, 0.0), 2)
         n = (sum(1 for a in counted if a["category"] == cid) + (len(houses) if cid == "property" else 0)
-             + sum(1 for m in manual if m["category"] == cid) + (len(metals["by_metal"]) if cid == "metals" else 0))
+             + sum(1 for m in manual if m["category"] == cid) + (len(metals["by_metal"]) if cid == "metals" else 0)
+             + sum(1 for a in kept if a["category"] == cid and a["in_net_worth"]))
         if v or n or cid == "crypto":
             breakdown.append({"id": cid, "label": label, "color": color, "liability": liability, "usd": v,
                               "accounts": n, "from_app": cid == "crypto"})
@@ -104,6 +118,7 @@ def networth(s: Session = Depends(get_session), view: str = "all"):
         "accounts": [a for a in accounts if not a["linked_property"]],
         "properties": houses,
         "manual": manual,
+        "ledger": kept,
         "metals": {k: metals[k] for k in ("by_metal", "total_usd", "gain_usd", "unpriced", "spot", "last_counted")},
         "stale_manual": [m["name"] for m in manual if m["stale"]],
         "prices_complete": p.get("prices_complete", True),
