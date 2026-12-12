@@ -669,6 +669,7 @@ def build(path: Path, seed: int = DEFAULT_SEED, as_of: date | None = None) -> di
             s.commit()
 
             _other_assets(s, demo, kv)
+            _book(s, demo)
             _history(s, demo)
             kv("schema_version", str(db.SCHEMA_VERSION))
             s.commit()
@@ -692,7 +693,8 @@ def build(path: Path, seed: int = DEFAULT_SEED, as_of: date | None = None) -> di
 
 
 def _other_assets(s: Session, demo: Demo, kv) -> None:
-    """Bank and card accounts (Copilot style), retirement, a pension, real estate and metals."""
+    """Bank and card accounts (Copilot style), retirement, a pension, real estate and metals. The accounts kept
+    by hand on the Accounts page are in `_book`."""
     from app.models import (CopilotAccount, ManualAccount, ManualBalance, MetalItem, Property, PropertyEstimate)
 
     as_of = demo.as_of
@@ -764,6 +766,144 @@ def _other_assets(s: Session, demo: Demo, kv) -> None:
     s.commit()
 
 
+def _book(s: Session, demo: Demo) -> None:
+    """Accounts Jane keeps by hand on the Accounts page (app/services/ledger.py): a credit union checking and
+    savings account with about 18 months of transactions, and a brokerage account with holdings. Other banks and
+    names than the Copilot-style accounts above, so nothing is counted twice. Its own random stream, so the rest
+    of the sample is the same as before."""
+    from app.models import BalancePoint, Category, Holding, LedgerAccount, LedgerTx, LedgerTxTag, PayeeMemory, Tag
+    from app.services import ledger as book
+
+    rng = random.Random(f"coldbook-demo-book:{demo.seed}")
+    as_of = demo.as_of
+    start = (as_of - timedelta(days=548)).replace(day=1)
+    book.ensure_seeded(s)
+    cats = {}
+    for c in s.exec(select(Category)).all():
+        parent = s.get(Category, c.parent_id) if c.parent_id else None
+        cats[f"{parent.name}/{c.name}" if parent else c.name] = c.id
+
+    chk = LedgerAccount(name="Share Draft Checking", institution="Cedar Valley Credit Union", category="cash",
+                        opening_balance=3_240.18, opening_date=start, notes="Household bills account, kept by hand")
+    sav = LedgerAccount(name="Rainy Day Savings", institution="Cedar Valley Credit Union", category="cash",
+                        opening_balance=11_800.00, opening_date=start)
+    brk = LedgerAccount(name="Rollover Brokerage", institution="Pinecrest Securities", category="investment",
+                        opening_balance=0.0, opening_date=start, notes="Prices typed in from the monthly statement")
+    for a in (chk, sav, brk):
+        s.add(a)
+    s.flush()
+    tags = {n: Tag(name=n) for n in ("Vacation", "Tax deductible", "Reimbursable", "Household")}
+    for t in tags.values():
+        s.add(t)
+    s.flush()
+
+    seen: dict[tuple, int] = {}
+    made: list[LedgerTx] = []
+
+    def add(acct, day: date, amount: float, payee: str, cat: str | None = None, typ: str | None = None,
+            memo: str | None = None, tag: str | None = None) -> LedgerTx | None:
+        if not start <= day <= as_of:
+            return None
+        amount = round(amount, 2)
+        key = (acct.id, day, amount, book.normalize_payee(payee))
+        seen[key] = seen.get(key, -1) + 1
+        when = _utc(day, 12)
+        tx = LedgerTx(account_id=acct.id, date=day, amount=amount, payee=payee, memo=memo, category_id=cats.get(cat),
+                      type=typ or ("income" if amount > 0 else "expense"), pending=(as_of - day).days <= 1 and amount < 0,
+                      dedupe_hash=book.dedupe_hash(acct.id, day, amount, payee, seen[key]), created_at=when, updated_at=when)
+        s.add(tx)
+        made.append(tx)
+        if tag:
+            s.flush()
+            s.add(LedgerTxTag(tx_id=tx.id, tag_id=tags[tag].id))
+        return tx
+
+    def transfer(src, dst, day: date, amount: float, memo: str | None = None) -> None:
+        out = add(src, day, -amount, f"Transfer to {dst.name}", "Transfers", "transfer", memo)
+        if out is None:
+            return
+        back = add(dst, day, amount, f"Transfer from {src.name}", "Transfers", "transfer", memo)
+        s.flush()
+        out.transfer_pair_id, back.transfer_pair_id = back.id, out.id
+
+    months = []
+    y, m = start.year, start.month
+    while (y, m) <= (as_of.year, as_of.month):
+        months.append((y, m))
+        y, m = (y + 1, 1) if m == 12 else (y, m + 1)
+    grocers = ["Green Basket Market", "Green Basket Market", "Harvest Co-op", "Corner Pantry"]
+    eats = ["Luna Trattoria", "Blue Door Cafe", "Saffron Kitchen", "Bento Corner", "The Daily Grind", "Taqueria Sol"]
+    shops = ["Fieldstone Hardware", "Paper & Pine", "Northside Outfitters", "Brightside Pharmacy"]
+    for n, (y, m) in enumerate(months):
+        last = (date(y + (m == 12), m % 12 + 1, 1) - timedelta(days=1)).day
+
+        def d(day: int) -> date:
+            return date(y, m, min(day, last))
+
+        for payday in (15, last):
+            add(chk, d(payday), 1_684.20 + (55.0 if n >= 9 else 0.0), "Brightwater Studio payroll", "Income/Salary")
+        add(chk, d(1), -1_150.00, "Elmwood Property Mgmt", "Housing/Rent or mortgage", memo="Studio rent")
+        add(chk, d(6), -round(rng.uniform(72, 148), 2), "Cedar Valley Power", "Utilities/Electricity & gas")
+        add(chk, d(11), -64.99, "Fiberline Internet", "Utilities/Internet & phone")
+        add(chk, d(18), -38.00, "Tallgrass Mobile", "Utilities/Internet & phone")
+        add(chk, d(9), -121.40, "Prairie Mutual Insurance", "Insurance")
+        add(chk, d(3), -15.49, "Streamline TV", "Entertainment/Subscriptions")
+        add(chk, d(21), -10.99, "Wavelength Music", "Entertainment/Subscriptions")
+        for week in range(4):
+            add(chk, d(2 + 7 * week + rng.randint(0, 2)), -round(rng.uniform(58, 139), 2), rng.choice(grocers), "Food/Groceries",
+                tag="Household" if rng.random() < 0.12 else None)
+        for _ in range(rng.randint(4, 7)):
+            add(chk, d(rng.randint(1, last)), -round(rng.uniform(9, 64), 2), rng.choice(eats), "Food/Restaurants")
+        for _ in range(rng.randint(2, 3)):
+            add(chk, d(rng.randint(1, last)), -round(rng.uniform(28, 61), 2), "Prairie Fuel", "Transport/Fuel")
+        for _ in range(rng.randint(1, 3)):
+            shop = rng.choice(shops)
+            add(chk, d(rng.randint(1, last)), -round(rng.uniform(14, 120), 2), shop,
+                "Health" if "Pharmacy" in shop else "Shopping")
+        if rng.random() < 0.3:  # not filed yet: something for the "No category" filter to find
+            add(chk, d(rng.randint(1, last)), -round(rng.uniform(12, 80), 2), rng.choice(["SQ *Riverside Market", "Online order 4471", "Cash machine"]))
+        transfer(chk, sav, d(16), 250.0, "Monthly savings")
+        if n % 3 == 2:
+            add(chk, d(24), -round(rng.uniform(40, 120), 0), "Riverbend Food Bank", "Gifts & donations", tag="Tax deductible")
+        if n % 6 == 4:
+            add(chk, d(20), -round(rng.uniform(180, 420), 2), "Lakeshore Auto Care", "Transport", memo="Service and tires")
+        if m == 7:
+            add(chk, d(12), -486.30, "Skyway Air", "Travel", memo="Flights to the coast", tag="Vacation")
+            add(chk, d(19), -612.00, "Driftwood Inn", "Travel", memo="4 nights", tag="Vacation")
+            add(chk, d(21), -84.75, "Harbor Fish House", "Food/Restaurants", tag="Vacation")
+            transfer(sav, chk, d(10), 900.0, "Vacation fund")
+        if m in (3, 10):
+            add(chk, d(14), -92.40, "Conference books", "Education", memo="To claim back from the studio", tag="Reimbursable")
+            add(chk, d(27), 92.40, "Brightwater Studio", "Education", memo="Expense claim paid", tag="Reimbursable")
+        if m == 4:
+            add(chk, d(13), -318.00, "State Revenue Dept", "Taxes", memo="Balance due with the return")
+        add(sav, d(last), round(11_800 * 0.041 / 12 * (1 + n * 0.018), 2), "Dividend (interest)", "Income/Interest")
+    s.flush()
+
+    # Statement balances she typed in every quarter: exactly what the transactions add up to on that day.
+    for a in (chk, sav):
+        for (y, m) in months[2::3]:
+            day = date(y + (m == 12), m % 12 + 1, 1) - timedelta(days=1)
+            if day < as_of:
+                s.add(BalancePoint(account_id=a.id, date=day, balance=round(
+                    a.opening_balance + sum(t.amount for t in made if t.account_id == a.id and t.date <= day), 2)))
+    for tx in sorted(made, key=lambda t: t.date):
+        key = book.normalize_payee(tx.payee)
+        if tx.category_id and tx.type != "transfer" and key:
+            s.merge(PayeeMemory(payee_key=key, payee=tx.payee, category_id=tx.category_id, updated_at=_utc(tx.date, 12)))
+
+    priced = as_of - timedelta(days=6)
+    for symbol, name, qty, price, cost in (
+            ("VTI", "Total US Stock Market ETF", 62, 291.40, 12_480.00),
+            ("VXUS", "Total International Stock ETF", 110, 68.15, 6_215.00),
+            ("BND", "Total Bond Market ETF", 85, 73.20, 6_590.00),
+            ("SCHD", "US Dividend Equity ETF", 140, 28.90, 3_410.00),
+            ("QQQM", "Nasdaq 100 ETF", 20, 212.50, 2_960.00)):
+        s.add(Holding(account_id=brk.id, symbol=symbol, name=name, quantity=qty, price=price, price_as_of=priced,
+                      cost_basis=cost, updated_at=_utc(priced, 12)))
+    s.commit()
+
+
 def _history(s: Session, demo: Demo) -> None:
     """The net worth history (app/services/history.py): today's snapshot, the past rebuilt by the app's own
     backfill (crypto from the invented transactions and prices, the pension from its balance history), and made-up
@@ -773,14 +913,17 @@ def _history(s: Session, demo: Demo) -> None:
     from app.models import Snapshot
     from app.services import accounts, history
 
+    from app.services import ledger as book
+
     as_of = demo.as_of
-    keychain = accounts.keychain
+    keychain, book_today = accounts.keychain, book.today
     accounts.keychain = demo_mode.DemoKeychain()  # account names and Coinbase "connected", as demo mode shows them
+    book.today = lambda: as_of  # the hand-kept accounts are valued on the sample's own date
     try:
         history.backfill(s, prices=demo.prices, today_=as_of, tz=timezone.utc)
         history.take_snapshot(s, day=as_of, prices=demo.prices)
     finally:
-        accounts.keychain = keychain
+        accounts.keychain, book.today = keychain, book_today
     days = sorted({d for d in s.exec(select(Snapshot.day).where(Snapshot.backfilled == True)).all()})  # noqa: E712
     for r in s.exec(select(Snapshot).where(Snapshot.kind == "property", Snapshot.backfilled == True)).all():  # noqa: E712
         s.delete(r)  # two dated estimates would make a staircase; the sample gets a smooth path instead
@@ -824,4 +967,29 @@ def _history(s: Session, demo: Demo) -> None:
             s.add(Snapshot(day=d, kind=item.kind, ref=item.ref, label=item.label, category=item.category,
                            asset=item.asset, quantity=item.quantity, price=price,
                            value_usd=round(item.value_usd * m, 2), backfilled=True))
+    # The brokerage account kept by hand has holdings and no past prices: a made-up path like the ones above, from
+    # its own random stream. (The checking and savings accounts were rebuilt from their transactions by backfill.)
+    rng = random.Random(f"coldbook-demo-history-book:{demo.seed}")
+    have = {r for r in s.exec(select(Snapshot.ref).where(Snapshot.kind == "ledger", Snapshot.backfilled == True)).all()}  # noqa: E712
+    for item in s.exec(select(Snapshot).where(Snapshot.day == as_of, Snapshot.kind == "ledger").order_by(Snapshot.ref)).all():
+        if item.ref in have:
+            # Rebuilt from the day of its first transaction. Before that the account still existed, so the chart
+            # carries on backwards from that first value rather than stepping up on the day the records begin.
+            first = s.exec(select(Snapshot).where(Snapshot.ref == item.ref, Snapshot.backfilled == True)  # noqa: E712
+                           .order_by(Snapshot.day)).first()
+            noise = wander(0.012)
+            base = noise[(as_of - first.day).days]
+            for d in days:
+                if d >= first.day:
+                    continue
+                back = (as_of - d).days
+                s.add(Snapshot(day=d, kind=item.kind, ref=item.ref, label=item.label, category=item.category,
+                               asset=item.asset, backfilled=True,
+                               value_usd=round(first.value_usd * exp(-0.04 * (first.day - d).days / 365 + noise[back] - base), 2)))
+            continue
+        noise = wander(0.006)
+        for d in days:
+            back = (as_of - d).days
+            s.add(Snapshot(day=d, kind=item.kind, ref=item.ref, label=item.label, category=item.category, asset=item.asset,
+                           value_usd=round(item.value_usd * exp(-0.09 * back / 365 + noise[back]), 2), backfilled=True))
     s.commit()

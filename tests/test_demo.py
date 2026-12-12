@@ -35,7 +35,8 @@ def test_sample_database_has_every_kind_of_data(demo_db):
     assert not Path(str(path) + "-wal").exists()
     counts = {t: _rows(path, f'SELECT COUNT(*) FROM "{t}"')[0][0] for t in
               ("transaction", "walletaddress", "coinbaseaccount", "coinbasetx", "taxlot", "dcaplan", "tradeorder",
-               "sendrequest", "copilotaccount", "property", "manualaccount", "metalitem", "pricecache", "manualbasis")}
+               "sendrequest", "copilotaccount", "property", "manualaccount", "metalitem", "pricecache", "manualbasis",
+               "ledgeraccount", "ledgertx", "category", "tag", "ledgertxtag", "holding", "balancepoint", "payeememory")}
     assert all(n > 0 for t, n in counts.items() if t != "taxlot"), counts
     assets = {r[0] for r in _rows(path, "SELECT DISTINCT asset FROM \"transaction\" WHERE upper(source) = 'LEDGER'")}
     assert assets == {"BTC", "ETH", "SOL", "XRP", "LTC"}
@@ -43,6 +44,12 @@ def test_sample_database_has_every_kind_of_data(demo_db):
     assert portfolios == {"primary", "personal"}
     biz = json.loads(_rows(path, "SELECT value FROM setting WHERE key = 'own:businesses'")[0][0])
     assert biz == [{"id": "b1", "name": "Acme LLC", "pct": 50.0}]
+    # Accounts kept by hand: all editable, with a good run of transactions, and none dated after the sample's day.
+    assert counts["ledgeraccount"] == 3 and counts["ledgertx"] > 300 and counts["holding"] >= 4
+    assert _rows(path, "SELECT DISTINCT source FROM ledgeraccount") == [("manual",)]
+    assert _rows(path, "SELECT DISTINCT source FROM ledgertx") == [("manual",)]
+    assert _rows(path, "SELECT MAX(date) FROM ledgertx")[0][0] <= "2026-12-01"
+    assert _rows(path, "SELECT COUNT(*) FROM ledgertx WHERE type = 'transfer' AND transfer_pair_id IS NULL")[0][0] == 0
 
 
 def test_sample_is_repeatable(demo_db, tmp_path):
@@ -52,6 +59,8 @@ def test_sample_is_repeatable(demo_db, tmp_path):
     q = 'SELECT tx_hash, amount_base FROM "transaction" ORDER BY tx_hash'
     assert _rows(path, q) == _rows(again, q)
     q = "SELECT day, kind, ref, quantity, price, value_usd, backfilled FROM snapshot ORDER BY day, kind, ref"
+    assert _rows(path, q) == _rows(again, q)
+    q = "SELECT account_id, date, amount, payee, category_id, type, dedupe_hash FROM ledgertx ORDER BY id"
     assert _rows(path, q) == _rows(again, q)
 
 
@@ -65,7 +74,7 @@ def test_sample_has_a_net_worth_history(demo_db):
     assert _rows(path, "SELECT COUNT(*) FROM snapshot WHERE day = '2026-12-01' AND backfilled")[0][0] == 0
     assert _rows(path, "SELECT COUNT(*) FROM snapshot WHERE day < '2026-12-01' AND NOT backfilled")[0][0] == 0
     kinds = {r[0] for r in _rows(path, "SELECT DISTINCT kind FROM snapshot WHERE day = '2026-12-01'")}
-    assert kinds == {"crypto", "copilot", "manual", "property", "metals"}
+    assert kinds == {"crypto", "copilot", "manual", "property", "metals", "ledger"}
     year_ago = {r[0] for r in _rows(path, "SELECT DISTINCT kind FROM snapshot WHERE day = '2025-12-01'")}
     assert year_ago == kinds
     # No cliffs: the day before the sample's date is within a few percent of it.
@@ -118,9 +127,13 @@ def test_blocked_requests(monkeypatch):
                          ("PUT", "/api/settings/coinbase-keys/trade"), ("POST", "/api/settings/ledger"),
                          ("PUT", "/api/plugins/copilot_money"), ("POST", "/api/auth/password"),
                          ("POST", "/api/auth/passkey/register"), ("DELETE", "/api/auth/passkey/abc"),
-                         ("PUT", "/api/auth/settings"), ("POST", "/api/properties/3/rentcast")]:
+                         ("PUT", "/api/auth/settings"), ("POST", "/api/properties/3/rentcast"),
+                         ("POST", "/api/book/accounts"), ("PUT", "/api/book/transactions/4"),
+                         ("PUT", "/api/book/transactions/4/note"), ("DELETE", "/api/book/categories/2"),
+                         ("POST", "/api/book/transactions/bulk")]:
         assert demo.blocked_reason(method, path), (method, path)
     for method, path in [("GET", "/api/portfolio"), ("GET", "/api/trading"), ("POST", "/api/auth/login"),
+                         ("GET", "/api/book/accounts"), ("GET", "/api/book/transactions"), ("GET", "/accounts"),
                          ("POST", "/api/demo/switch"), ("PUT", "/api/ownership/accounts/coinbase")]:
         assert demo.blocked_reason(method, path) is None, (method, path)
     monkeypatch.setattr(demo, "ACTIVE", False)

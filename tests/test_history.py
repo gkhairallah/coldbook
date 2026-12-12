@@ -8,8 +8,8 @@ import pytest
 from sqlmodel import Session, select
 
 from app import db
-from app.models import (CoinbaseAccount, CoinbaseTx, CopilotAccount, ManualAccount, ManualBalance, MetalItem,
-                        PriceCache, Property, PropertyEstimate, Setting, Snapshot, Source, Transaction, TxType,
+from app.models import (CoinbaseAccount, CoinbaseTx, CopilotAccount, LedgerAccount, LedgerTx, ManualAccount,
+                        ManualBalance, MetalItem, PriceCache, Property, PropertyEstimate, Setting, Snapshot, Source, Transaction, TxType,
                         WalletAddress)
 from app.services import history
 from tests.test_assets import H, client  # noqa: F401  (shared app fixture: BTC at $50,000, gold $2,400)
@@ -45,6 +45,10 @@ def _everything(fake_keychain):
         s.add(Property(label="Home", override_value=400_000.0))
         s.add(MetalItem(metal="gold", product="Gold bar 1 oz", form="bar", quantity=2, weight=1.0, purity=0.9999))
         s.add(MetalItem(metal="platinum", product="Platinum coin", quantity=1, weight=1.0, purity=0.9995))  # no price
+        s.add(LedgerAccount(id=1, name="Credit union checking", category="cash", opening_balance=1000.0))
+        s.add(LedgerTx(account_id=1, date=date.today(), amount=-250.25, payee="Grocer", type="expense"))
+        s.add(LedgerAccount(id=2, name="Store card", category="credit", opening_balance=300.0))
+        s.add(LedgerAccount(id=3, name="Kept out", category="cash", opening_balance=9.0, counted=False))
         s.commit()
 
 
@@ -61,7 +65,10 @@ def test_snapshot_adds_up_to_net_worth_and_updates_the_day_in_place(client, fake
             assert sum(x.value_usd for x in rows.values() if x.category == b["id"]) == pytest.approx(b["usd"], abs=0.05)
         assert set(rows) == {"ledger:acct-biz", "ledger:acct-me", "coinbase:USD", "coinbase:BTC", "coinbase:DOGE",
                              "coinbase:personal:BTC", "copilot:chk", "copilot:card", "manual:1", "manual:2",
-                             "property:1", "metals:gold"}  # platinum has no price: skipped, not written as 0
+                             "property:1", "metals:gold", "ledger_account:1", "ledger_account:2"}
+        # (platinum has no price: skipped, not written as 0; the account kept out of net worth is not written)
+        assert rows["ledger_account:1"].kind == "ledger" and rows["ledger_account:1"].value_usd == 749.75
+        assert rows["ledger_account:2"].value_usd == -300.0 and rows["ledger_account:2"].category == "credit"
         btc = rows["ledger:acct-biz"]
         assert (btc.kind, btc.asset, btc.quantity, btc.price, btc.value_usd) == ("crypto", "BTC", 2.0, 50000.0, 100000.0)
         assert rows["manual:2"].value_usd == -5000.0 and rows["copilot:card"].value_usd == -900.0
@@ -351,9 +358,10 @@ def test_views_scale_history_with_current_shares(client):  # noqa: F811
 def test_history_matches_net_worth_in_every_view(client, fake_keychain):  # noqa: F811
     _everything(fake_keychain)
     biz = client.post("/api/ownership/businesses", json={"name": "Acme LLC", "pct": 40}, headers=H).json()["id"]
-    for key in ("ledger:acct-biz", "coinbase", "copilot:chk", "property:1", "metals"):
+    for key in ("ledger:acct-biz", "coinbase", "copilot:chk", "property:1", "metals", "ledger_account:1"):
         client.put(f"/api/ownership/accounts/{key}", json={"include": True, "business": biz}, headers=H)
     client.put("/api/ownership/accounts/manual:1", json={"include": False}, headers=H)
+    client.put("/api/ownership/accounts/ledger_account:2", json={"include": False}, headers=H)
     client.post("/api/history/snapshot", headers=H)
     for view in ("all", "mine", f"ent:{biz}", "ent:me"):
         nw = client.get(f"/api/networth?view={view}").json()
@@ -385,7 +393,7 @@ def test_a_successful_sync_records_the_day(client, fake_keychain, monkeypatch): 
     status[0] = "ok"
     scheduler.run_ledger_sync()
     with _session() as s:
-        assert len(s.exec(select(Snapshot).where(Snapshot.day == date.today())).all()) == 12
+        assert len(s.exec(select(Snapshot).where(Snapshot.day == date.today())).all()) == 14
 
 
 def test_demo_mode_reads_history_but_never_records(client, monkeypatch):  # noqa: F811

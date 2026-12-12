@@ -11,7 +11,8 @@ While demo mode is on, these are blocked in the server itself, not just hidden i
     and no Coinbase call can be made;
   - the Copilot reader and the background scheduler (syncs, recurring buys, order follow-up, history snapshots:
     the sample comes with its history, see app/demo_data.py);
-  - buying, recurring buys, sends, moves, key and login changes, backups and Reset Database (see BLOCKED).
+  - buying, recurring buys, sends, moves, key and login changes, backups and Reset Database, and changes to the
+    accounts and transactions on the Accounts page (see BLOCKED).
 """
 from __future__ import annotations
 
@@ -299,7 +300,8 @@ def ensure_db(rebuild: bool = False) -> None:
         for suffix in ("-wal", "-shm"):  # an old write-ahead log must never be applied to the new file
             DEMO_DB.with_name(DEMO_DB.name + suffix).unlink(missing_ok=True)
         NEXT_DB.replace(DEMO_DB)
-    if DEMO_DB.exists() and not rebuild and schema_of(DEMO_DB) >= _schema() and _has_history(DEMO_DB):
+    if DEMO_DB.exists() and not rebuild and schema_of(DEMO_DB) >= _schema() and _has_history(DEMO_DB) \
+            and _has_rows(DEMO_DB, "ledgeraccount"):
         return
     for suffix in ("-wal", "-shm"):
         DEMO_DB.with_name(DEMO_DB.name + suffix).unlink(missing_ok=True)
@@ -342,6 +344,23 @@ def _has_history(path: Path) -> bool:
             con.close()
     except Exception:
         return True  # unreadable for another reason: leave it to the schema check
+
+
+def _has_rows(path: Path, table: str) -> bool:
+    """A sample made before the Accounts page existed has no accounts in it, and they can't be added in demo
+    mode (writes there are blocked), so it is replaced like an out-of-date one."""
+    import sqlite3
+
+    try:
+        con = sqlite3.connect(f"file:{path}?mode=ro", uri=True)
+        try:
+            return con.execute(f'SELECT 1 FROM "{table}" LIMIT 1').fetchone() is not None
+        except sqlite3.Error:
+            return False
+        finally:
+            con.close()
+    except Exception:
+        return True
 
 
 def fresh_copy(dest: Path) -> str:
@@ -405,6 +424,8 @@ BLOCKED: list[tuple[set[str] | None, re.Pattern, str]] = [
     (_WRITE, re.compile(r"^/api/auth/(password|recovery|passkey/register.*|settings)$"), "Changing your login"),
     ({"DELETE"}, re.compile(r"^/api/auth/passkey/"), "Changing your login"),
     (_WRITE, re.compile(r"^/api/terms/accept$"), "Accepting the terms"),
+    # The preview of an Excel import is the one POST under /api/book/ that writes nothing, so it stays on.
+    (_WRITE, re.compile(r"^/api/book/(?!workbook/preview$)"), "Changing accounts and transactions"),
 ]
 
 

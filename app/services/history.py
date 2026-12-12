@@ -2,8 +2,8 @@
 
 One Snapshot row per item per local calendar day (the computer's own date, like manual accounts and recurring
 buys). The items, their values and their sign are exactly what net worth counts (app/services/networth.py
-`items`): a Ledger account, one currency of a Coinbase portfolio, a Copilot account, a manual account, a
-property, one metal. Rows hold the FULL value; the All / Mine / entity views are applied when history is read,
+`items`): a Ledger account, one currency of a Coinbase portfolio, a Copilot account, a manual account, an
+account from the Accounts page, a property, one metal. Rows hold the FULL value; the All / Mine / entity views are applied when history is read,
 with the shares as they are now (app/services/ownership.py).
 
 Writing
@@ -14,6 +14,8 @@ Writing
                                and currency), worked back from today's balance, times the daily close. Only for
                                an item whose transactions add up to today's balance; others are left out.
                    manual      each account's balance history, the last known balance carried forward.
+                   accounts    (the Accounts page) each account's balance points and transactions; not the ones
+                               with holdings, whose past prices aren't known.
                    properties  dated estimates only (yours and RentCast's), the latest one carried forward.
                    Copilot accounts and metals have no history to rebuild from: they start at the first snapshot.
                  Daily for the last DAILY_DAYS days and weekly before that, back to the first record. Rows are
@@ -222,6 +224,25 @@ def _manual_tracks(session: Session) -> list[_Track]:
     return out
 
 
+def _ledger_tracks(session: Session, until: date) -> list[_Track]:
+    """Accounts kept on the Accounts page: the balance on every day it changed, from their balance points and
+    transactions. An account with holdings has no past prices, so it starts at the first snapshot."""
+    from app.models import LedgerAccount
+    from app.services import ledger as book
+
+    out = []
+    for a in session.exec(select(LedgerAccount).order_by(LedgerAccount.id)).all():
+        if not (a.counted and not a.closed and a.currency == "USD"):
+            continue
+        tr = _Track("ledger", f"{book.REF}{a.id}", a.name, a.category, "USD")
+        for day, value in book.daily_track(session, a, until):
+            tr.days.append(day)
+            tr.values.append(value)
+        if tr.days:
+            out.append(tr)
+    return out
+
+
 def _property_tracks(session: Session, tz: tzinfo | None) -> list[_Track]:
     from app.services.properties import _excluded
 
@@ -272,7 +293,7 @@ def backfill(session: Session, prices=None, today_: date | None = None, tz: tzin
         first_live = session.exec(select(func.min(Snapshot.day)).where(Snapshot.backfilled == False)).one()  # noqa: E712
         last = (first_live or today_ or today()) - timedelta(days=1)
         crypto, skipped = _crypto_tracks(session, tz)
-        tracks = crypto + _manual_tracks(session) + _property_tracks(session, tz)
+        tracks = crypto + _manual_tracks(session) + _ledger_tracks(session, last) + _property_tracks(session, tz)
         if not tracks and not skipped:
             return {"ran": False, "reason": "nothing to rebuild from yet"}
         tracks = [t for t in tracks if t.days[0] <= last]
