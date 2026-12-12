@@ -51,6 +51,29 @@ def test_sample_is_repeatable(demo_db, tmp_path):
     demo_data.build(again, seed=7, as_of=date(2026, 12, 1))
     q = 'SELECT tx_hash, amount_base FROM "transaction" ORDER BY tx_hash'
     assert _rows(path, q) == _rows(again, q)
+    q = "SELECT day, kind, ref, quantity, price, value_usd, backfilled FROM snapshot ORDER BY day, kind, ref"
+    assert _rows(path, q) == _rows(again, q)
+
+
+def test_sample_has_a_net_worth_history(demo_db):
+    """About three years back (daily for the last 400 days), ending in a full snapshot on the sample's date."""
+    path, _ = demo_db
+    days = [r[0] for r in _rows(path, "SELECT DISTINCT day FROM snapshot ORDER BY day")]
+    assert len(days) > 450 and days[-1] == "2026-12-01" and days[0] < "2024-01-01"
+    gaps = [(date.fromisoformat(b) - date.fromisoformat(a)).days for a, b in zip(days, days[1:])]
+    assert set(gaps[-400:]) == {1} and set(gaps[:-400]) == {7}
+    assert _rows(path, "SELECT COUNT(*) FROM snapshot WHERE day = '2026-12-01' AND backfilled")[0][0] == 0
+    assert _rows(path, "SELECT COUNT(*) FROM snapshot WHERE day < '2026-12-01' AND NOT backfilled")[0][0] == 0
+    kinds = {r[0] for r in _rows(path, "SELECT DISTINCT kind FROM snapshot WHERE day = '2026-12-01'")}
+    assert kinds == {"crypto", "copilot", "manual", "property", "metals"}
+    year_ago = {r[0] for r in _rows(path, "SELECT DISTINCT kind FROM snapshot WHERE day = '2025-12-01'")}
+    assert year_ago == kinds
+    # No cliffs: the day before the sample's date is within a few percent of it.
+    today, before = (_rows(path, f"SELECT SUM(value_usd) FROM snapshot WHERE day = '{d}'")[0][0]
+                     for d in ("2026-12-01", "2026-11-30"))
+    assert today > 1_000_000 and abs(today / before - 1) < 0.05
+    state = json.loads(_rows(path, "SELECT value FROM setting WHERE key = 'history:backfill'")[0][0])
+    assert state["done"] and state["skipped"] == [] and state["no_prices"] == []
 
 
 def test_sample_holds_no_private_keys_or_real_names(demo_db):
@@ -223,6 +246,13 @@ def test_turning_demo_on_copies_the_shipped_sample(monkeypatch, tmp_path):
     con.close()
     demo.ensure_db()
     assert demo.schema_of(tmp_path / "demo.db") == demo.schema_of(demo.SHIPPED_DB)
+    # So is a copy from before the net worth history existed: nothing records snapshots in demo mode.
+    con = sqlite3.connect(tmp_path / "demo.db")
+    con.execute("DROP TABLE snapshot")
+    con.commit()
+    con.close()
+    demo.ensure_db()
+    assert _rows(tmp_path / "demo.db", "SELECT COUNT(*) FROM snapshot")[0][0] > 10_000
 
 
 def test_demo_accounts_come_from_the_seed():

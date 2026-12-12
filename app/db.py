@@ -39,7 +39,8 @@ SCHEMA_VERSION = 4
 def init_db() -> None:
     """Create tables. Everything except the `setting` table is derived from the blockchain (or,
     later, Coinbase) and can be rebuilt by a sync, so older layouts are dropped instead of
-    migrated. Keys are not in the database at all (Keychain / .env), so nothing is lost."""
+    migrated. Keys are not in the database at all (Keychain / .env), so nothing is lost.
+    Your own data (properties, manual accounts, metals, the `snapshot` history) is never in the list below."""
     from sqlalchemy import inspect, text
 
     from app import models  # noqa: F401  (register tables)

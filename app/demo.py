@@ -9,7 +9,8 @@ While demo mode is on, these are blocked in the server itself, not just hidden i
     and nothing can be saved to it;
   - the network: every outgoing connection is refused (loopback only), so nothing syncs, no prices are fetched
     and no Coinbase call can be made;
-  - the Copilot reader and the background scheduler (syncs, recurring buys, order follow-up);
+  - the Copilot reader and the background scheduler (syncs, recurring buys, order follow-up, history snapshots:
+    the sample comes with its history, see app/demo_data.py);
   - buying, recurring buys, sends, moves, key and login changes, backups and Reset Database (see BLOCKED).
 """
 from __future__ import annotations
@@ -244,6 +245,13 @@ def _patch_prices() -> None:
                            .order_by(PriceCache.hour_utc.desc())).first()
         return row.usd if row else None
 
+    def daily_closes(self, session, asset: str, days):
+        from datetime import datetime, timedelta
+
+        closes = {d: historical_usd(self, session, asset, datetime(d.year, d.month, d.day, tzinfo=timezone.utc)
+                                    + timedelta(days=1)) for d in days}
+        return {d: usd for d, usd in closes.items() if usd}
+
     def _init(self, client=None, http=None):
         self.client, self.http = None, None
 
@@ -252,6 +260,7 @@ def _patch_prices() -> None:
     p.PriceService.usd_of = usd_of
     p.PriceService.current_usd = current_usd
     p.PriceService.historical_usd = historical_usd
+    p.PriceService.daily_closes = daily_closes
     p.PriceService._refresh = lambda self: None
 
 
@@ -290,7 +299,7 @@ def ensure_db(rebuild: bool = False) -> None:
         for suffix in ("-wal", "-shm"):  # an old write-ahead log must never be applied to the new file
             DEMO_DB.with_name(DEMO_DB.name + suffix).unlink(missing_ok=True)
         NEXT_DB.replace(DEMO_DB)
-    if DEMO_DB.exists() and not rebuild and schema_of(DEMO_DB) >= _schema():
+    if DEMO_DB.exists() and not rebuild and schema_of(DEMO_DB) >= _schema() and _has_history(DEMO_DB):
         return
     for suffix in ("-wal", "-shm"):
         DEMO_DB.with_name(DEMO_DB.name + suffix).unlink(missing_ok=True)
@@ -316,6 +325,23 @@ def schema_of(path: Path) -> int:
         return int(row[0]) if row else 0
     except Exception:
         return 0
+
+
+def _has_history(path: Path) -> bool:
+    """A sample made before the net worth history existed has no snapshots, and nothing records them in demo
+    mode, so it is replaced like an out-of-date one."""
+    import sqlite3
+
+    try:
+        con = sqlite3.connect(f"file:{path}?mode=ro", uri=True)
+        try:
+            return con.execute("SELECT 1 FROM snapshot LIMIT 1").fetchone() is not None
+        except sqlite3.Error:
+            return False
+        finally:
+            con.close()
+    except Exception:
+        return True  # unreadable for another reason: leave it to the schema check
 
 
 def fresh_copy(dest: Path) -> str:
@@ -371,6 +397,7 @@ BLOCKED: list[tuple[set[str] | None, re.Pattern, str]] = [
     (_WRITE, re.compile(r"^/api/(trading|dca|transfers|moves)(/|$)"), "Buying, recurring buys, sends and moves"),
     (None, re.compile(r"^/api/data/"), "Backups and Reset Database"),
     (_WRITE, re.compile(r"^/(api|ui)/sync$"), "Syncing"),
+    (_WRITE, re.compile(r"^/api/history/snapshot$"), "Recording history"),
     (_WRITE, re.compile(r"^/api/settings/"), "Changing keys and connections"),
     (_WRITE, re.compile(r"^/api/plugins/"), "Turning plugins on or off"),
     (_WRITE, re.compile(r"^/api/properties/\d+/rentcast$"), "Fetching property estimates"),

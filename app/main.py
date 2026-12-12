@@ -16,6 +16,7 @@ from app.api.routes import router
 from app.api.settings import router as settings_router
 from app.api.tax import router as tax_router
 from app.api.networth import router as networth_router
+from app.api.history import router as history_router
 from app.plugins import router as plugins_router
 from app.plugins.copilot_money.api import router as copilot_router
 from app.api.properties import router as properties_router
@@ -179,6 +180,7 @@ app.include_router(router)
 app.include_router(settings_router)
 app.include_router(tax_router)
 app.include_router(networth_router)
+app.include_router(history_router)
 app.include_router(plugins_router)
 app.include_router(copilot_router)  # Copilot Money plugin: its endpoints refuse until the plugin is on
 app.include_router(properties_router)

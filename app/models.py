@@ -459,3 +459,29 @@ class MetalItem(SQLModel, table=True):
     notes: str | None = None
     created_at: datetime = Field(default_factory=utcnow)
     updated_at: datetime = Field(default_factory=utcnow)
+
+
+# ---------------------------------------------------------------------------
+# History: what every counted item was worth, one row per item per day (your own data, never rebuilt)
+# ---------------------------------------------------------------------------
+
+
+class Snapshot(SQLModel, table=True):
+    """The value of one net worth item on one local calendar day (see app/services/history.py).
+    Always the FULL value (the All view); your share is applied when the history is read. Liabilities
+    are negative. A later snapshot on the same day updates the row in place."""
+
+    __table_args__ = (UniqueConstraint("day", "kind", "ref", name="uq_snapshot_day_kind_ref"),)
+
+    id: int | None = Field(default=None, primary_key=True)
+    day: date  # local calendar day (the unique index starts with it)
+    kind: str  # crypto | copilot | manual | property | metals
+    ref: str  # ledger:<account>, coinbase[:personal]:<CUR>, copilot:<id>, manual:<id>, property:<id>, metals:<metal>
+    label: str = ""
+    category: str = "other"  # an id from app/services/networth.py CATEGORIES
+    asset: str | None = None  # coin or currency code (crypto), metal (metals)
+    quantity: float | None = None  # coins, or fine troy ounces
+    price: float | None = None  # USD per unit
+    value_usd: float = 0.0
+    backfilled: bool = False  # rebuilt from history after the fact, not recorded on the day
+    created_at: datetime = Field(default_factory=utcnow)
