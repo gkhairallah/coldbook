@@ -606,7 +606,8 @@ def test_linking_reads_the_workbook_and_every_sync_follows_it(client, tmp_path):
     with _session() as s:
         assert sorted(t.id for t in s.exec(select(LedgerTx)).all())[:3] == [ids[0], ids[2], ids[3]]  # the rows that stayed are the same rows
     # Sync now reads it again whatever the file's date; an account that left the file goes with its rows.
-    _write(f, simple([rows[0]], accounts=[("Joint checking", "Cash", "First Example Bank")]), bump=20)
+    saved = simple([rows[0]], accounts=[("Joint checking", "Cash", "First Example Bank")])
+    _write(f, saved, bump=20)
     now = client.post(f"{B}/workbook/sync", headers=H)
     assert now.status_code == 200 and _counts(now.json()["report"], "accounts") == (0, 0, 1, 2, 0)
     assert _counts(now.json()["report"], "transactions") == (0, 0, 1, 3, 0)
@@ -615,7 +616,8 @@ def test_linking_reads_the_workbook_and_every_sync_follows_it(client, tmp_path):
     again = client.post(f"{B}/workbook/sync", headers=H).json()
     assert again["report"]["nothing_to_do"] and not again["report"]["unchanged"]
     # Coldbook never wrote to the file: it is byte for byte what was saved, and no lock file was left beside it.
-    assert f.read_bytes() == simple([rows[0]], accounts=[("Joint checking", "Cash", "First Example Bank")])
+    # (compared with the bytes written, not a rebuilt file: openpyxl stamps each build with the current second)
+    assert f.read_bytes() == saved
     assert sorted(p.name for p in tmp_path.iterdir() if p.suffix) == ["Family money.xlsx"] and before[0] != b""
     # A second workbook is refused while one is linked.
     other = _write(tmp_path / "Other.xlsx", simple())
