@@ -2268,3 +2268,7 @@ html.light .ac-pk-create .ac-form-foot { background: #fff; }
 .ac-c-cat .ac-pill { white-space: nowrap; overflow: hidden; }
 .ac-c-cat .ac-pill > span:last-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .ac-c-cat .ac-pill-p, .ac-c-cat .ac-pill-e, .ac-c-cat .ac-pill-dot { flex: none; }
+
+/* Categories window: the note and switch for Coldbook's unused starter categories (hidden next to Copilot's). */
+.ac-spare { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; justify-content: space-between; }
+.ac-spare > span { flex: 1 1 240px; min-width: 0; }

@@ -420,6 +420,36 @@ def test_seeding_leaves_categories_you_already_have_alone(client):  # noqa: F811
     assert [c["name"] for c in client.get(f"{B}/categories").json()["categories"]] == ["My own"]
 
 
+def test_unused_starter_categories_are_spare_when_every_account_is_from_copilot(client):  # noqa: F811
+    def spare():
+        cats = client.get(f"{B}/categories").json()["categories"]
+        return {(c["name"], k["name"]) for c in cats for k in c["children"] if k.get("spare")} | \
+            {(c["name"], None) for c in cats if c.get("spare")}
+
+    assert spare() == set()  # no accounts at all: nothing is hidden
+    with _session() as s:
+        a = LedgerAccount(name="Jane Doe checking", source="copilot", source_ref="x1")
+        s.add(a)
+        s.add(Category(name="My own", kind="expense"))
+        s.commit()
+        aid = a.id
+        groc = s.exec(select(Category).where(Category.name == "Groceries")).one().id
+        s.add(LedgerTx(account_id=aid, date=date(2026, 11, 2), amount=-12.5, payee="Green Basket Market",
+                       category_id=groc, type="expense", source="copilot", source_ref="t1"))
+        s.commit()
+    hidden = spare()
+    assert ("Housing", None) in hidden and ("Housing", "Rent or mortgage") in hidden
+    assert ("Food", "Restaurants") in hidden and ("Food", "Groceries") not in hidden  # in use
+    assert ("Food", None) not in hidden  # it holds a category in use
+    assert all(name != "My own" for name, _ in hidden)  # yours always show
+    from app.services import spending
+    with _session() as s:
+        names = {c["name"] for c in spending.options(s)["categories"]}
+    assert "Rent or mortgage" not in names and {"Groceries", "My own"} <= names
+    _acct(client, "Cash jar")  # an account of your own brings them all back
+    assert spare() == set()
+
+
 def test_categories_rename_reparent_archive_and_two_levels_only(client):  # noqa: F811
     cats = {c["name"]: c for c in client.get(f"{B}/categories").json()["categories"]}
     food, health, income = cats["Food"], cats["Health"], cats["Income"]
