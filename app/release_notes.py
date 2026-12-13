@@ -13,6 +13,14 @@ ROOT = Path(__file__).resolve().parent.parent
 
 RELEASES: list[dict] = [
     {
+        "version": "0.8.10",
+        "build": 20,
+        "date": "2026-12-13",
+        "title": "A small fix",
+        "highlights": [],
+        "fixes": ["The switch for Coldbook's starter categories now reads \"Hide Coldbook's categories\" while they're shown."],
+    },
+    {
         "version": "0.8.9",
         "build": 19,
         "date": "2026-12-13",

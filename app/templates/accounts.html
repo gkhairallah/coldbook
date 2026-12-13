@@ -825,7 +825,7 @@
           Categories from Copilot Money or a linked workbook are read-only here: rename, recolor or remove them there.</p>
         <div class="ac-hint ac-spare" x-show="spareCount" x-cloak>
           <span x-text="showSpare ? 'Showing Coldbook\'s starter categories that nothing uses.' : spareCount + ' of Coldbook\'s starter categories are hidden: all your accounts come from Copilot, and no transaction uses them. They come back when you add an account of your own.'"></span>
-          <button type="button" class="chip" :aria-pressed="showSpare ? 'true' : 'false'" @click="toggleSpare()">Show Coldbook's categories</button>
+          <button type="button" class="chip" :aria-pressed="showSpare ? 'true' : 'false'" @click="toggleSpare()" x-text="showSpare ? 'Hide Coldbook\'s categories' : 'Show Coldbook\'s categories'">Show Coldbook's categories</button>
         </div>
         <template x-for="c in cmCats" :key="c.id">
           <div class="ac-cat-group">
