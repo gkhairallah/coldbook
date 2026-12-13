@@ -62,6 +62,26 @@ class Include(BaseModel):
     included: bool
 
 
+class Switch(BaseModel):
+    enabled: bool
+
+
+@router.put("/api/copilot/transactions")
+def set_transactions(body: Switch, s: Session = Depends(get_session)):
+    """"Also bring in transactions". On: the next sync (started now) mirrors the counted accounts with their
+    transactions on the Accounts page. Off: those rows are removed; your notes and tags on them are kept."""
+    from app.plugins.copilot_money import transactions as cptx
+
+    if body.enabled:
+        if not copilot.is_enabled(s):
+            raise HTTPException(409, "Turn on Copilot Money first.")
+        cptx.set_on(s, True)
+        scheduler.trigger_ledger_sync_async()
+    else:
+        cptx.set_on(s, False)
+    return _view(s)
+
+
 @router.put("/api/copilot/accounts/{acct_id:path}")
 def set_account_included(acct_id: str, body: Include, s: Session = Depends(get_session)):
     try:

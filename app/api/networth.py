@@ -43,7 +43,9 @@ def networth(s: Session = Depends(get_session), view: str = "all"):
     manual = ma.manual_accounts(s)
     from app.services import ledger as book
 
-    kept = book.accounts(s, include_closed=False)  # the Accounts page; non-USD ones are listed, never summed
+    # The Accounts page; non-USD ones are listed, never summed. Accounts mirrored from Copilot Money are counted
+    # above as Copilot accounts, so they aren't listed here a second time.
+    kept = [a for a in book.accounts(s, include_closed=False) if not a["counted_via_copilot"]]
     metals = ma.metals_view(s, _prices)
     # Your share of each account (1.0 everywhere in the All view). Shown values are scaled in place.
     for a in accounts:

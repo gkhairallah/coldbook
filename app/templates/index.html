@@ -1480,7 +1480,7 @@
                   </template>
                   <div class="flex flex-wrap items-center gap-2" x-show="passkeyOk()">
                     <input class="input !pl-3 !h-[34px] flex-1 min-w-[180px]" x-model="pkName" maxlength="60" aria-label="Passkey name" placeholder="Name, e.g. {{ P.unlock }} on {{ P.this_machine }}">
-                    <button type="button" class="btn btn-primary !h-[34px]" :disabled="pkBusy" @click="addPasskey()" x-text="pkBusy ? 'Waiting for {{ P.unlock }}…' : (sec.passkeys.length ? 'Add another passkey' : 'Add a passkey')"></button>
+                    <button type="button" class="btn btn-primary !h-[34px]" :disabled="pkBusy" @click="addPasskey()" x-text="pkBusy ? 'Waiting for {{ P.unlock|replace("'", "\\'") }}…' : (sec.passkeys.length ? 'Add another passkey' : 'Add a passkey')"></button>
                   </div>
                   <p class="text-[12px] text-fg-3" x-show="!passkeyOk()" x-cloak>Passkeys need the app at <span class="font-mono">http://localhost</span> in a browser that supports them. Open it from {{ P.launcher }}.</p>
                   <div class="text-[12.5px] text-danger" x-show="pkErr" x-text="pkErr"></div>
@@ -1583,6 +1583,36 @@
                         <span class="text-[12px] text-fg-3">Use it from Accounts → Excel → Import a file once. Turning it off keeps the key until you remove it.</span>
                         <button class="btn btn-ghost !h-8 shrink-0" @click="setPlugin(pl, false)">Turn off</button>
                       </div>
+                    </div>
+                  </template>
+                  <template x-if="pl.enabled && pl.id === 'copilot_money' && cp.connected">
+                    <div class="cp-tx space-y-3">
+                      <div class="flex items-center gap-3">
+                        <div class="flex-1 min-w-0">
+                          <div class="text-[13.5px] font-semibold">Also bring in transactions</div>
+                          <div class="text-[12px] text-fg-3 leading-relaxed mt-0.5">Shows the accounts counted from Copilot on the Accounts page, locked, with their transactions, categories and tags, so Spending includes them. Net worth doesn't change: each account is still counted once.</div>
+                        </div>
+                        <button type="button" role="switch" class="switch shrink-0" :aria-checked="cp.transactions ? 'true' : 'false'" aria-label="Also bring in transactions from Copilot" :disabled="busy" @click="setCpTransactions(!cp.transactions)"></button>
+                      </div>
+                      <template x-if="cp.transactions">
+                        <div class="cp-tx-report">
+                          <p x-show="!cp.tx_report">Transactions appear after the next sync.</p>
+                          <template x-if="cp.tx_report">
+                            <div class="space-y-2">
+                              <p class="text-danger" x-show="cp.tx_report.error" x-text="cp.tx_report.error"></p>
+                              <p x-show="cp.tx_report.imported != null" x-text="cpTxHeadline"></p>
+                              <ul class="cp-tx-list" x-show="(cp.tx_report.accounts || []).length">
+                                <template x-for="a in (cp.tx_report.accounts || [])" :key="a.id">
+                                  <li><span class="cp-tx-name" x-text="a.name"></span><span class="num" x-text="a.count.toLocaleString() + (a.count === 1 ? ' transaction' : ' transactions')"></span><span class="cp-tx-dates" x-text="dOnly(a.first) + ' – ' + dOnly(a.last)"></span></li>
+                                </template>
+                              </ul>
+                              <p x-show="cpTxSkipped" x-text="cpTxSkipped"></p>
+                              <p class="text-danger" x-show="(cp.tx_report.conflicts || []).length" x-text="'Not brought in, because an account here already has the name: ' + (cp.tx_report.conflicts || []).join(', ') + '. Rename one of the two to bring it in.'"></p>
+                              <p x-text="cp.tx_report.note"></p>
+                            </div>
+                          </template>
+                        </div>
+                      </template>
                     </div>
                   </template>
                   <template x-if="pl.enabled && pl.id !== 'ai_import'">

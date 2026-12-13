@@ -436,6 +436,29 @@
       async loadCopilot() {
         try { this.cp = await this.getJSON("/api/copilot"); } catch (_) {}
       },
+      async setCpTransactions(on) {
+        this.busy = true;
+        try {
+          this.cp = await this.send("PUT", "/api/copilot/transactions", { enabled: on });
+          this.notify(on ? "Bringing in your Copilot transactions…" : "Copilot transactions removed. Your notes on them are kept.");
+          if (on) this.refreshSyncStatus();
+        } catch (e) { this.notify(e.message); }
+        finally { this.busy = false; }
+      },
+      get cpTxHeadline() {
+        const r = this.cp.tx_report;
+        if (!r || r.imported == null) return "";
+        const n = r.imported, k = (r.accounts || []).length;
+        const span = r.earliest ? `, from ${this.dOnly(r.earliest)} to ${this.dOnly(r.latest)}` : "";
+        return `${n.toLocaleString()} transaction${n === 1 ? "" : "s"} in ${k} account${k === 1 ? "" : "s"}${span}.`;
+      },
+      get cpTxSkipped() {
+        const r = this.cp.tx_report;
+        if (!r || !r.skipped) return "";
+        const parts = Object.entries(r.skipped).filter(([, n]) => n > 0)
+          .map(([k, n]) => `${(r.reasons || {})[k] || k}: ${n.toLocaleString()}`);
+        return parts.length ? "Left out. " + parts.join(". ") + "." : "";
+      },
       async toggleCopilot(a) {
         const next = !a.included;
         a.included = next; // instant feedback; reverted if the server says no

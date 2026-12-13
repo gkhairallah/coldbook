@@ -13,6 +13,28 @@ ROOT = Path(__file__).resolve().parent.parent
 
 RELEASES: list[dict] = [
     {
+        "version": "0.8.0",
+        "build": 10,
+        "date": "2026-12-12",
+        "title": "Copilot transactions, category colors and pickers",
+        "highlights": [
+            ("Copilot transactions (optional)", "With the Copilot Money plugin on, Settings can also bring in "
+                                                "Copilot's transactions, categories and tags. They show on the "
+                                                "Transactions and Spending pages, locked, because Copilot stays in "
+                                                "charge of them. Copilot's balance history also fills in older net "
+                                                "worth history."),
+            ("Categories with emoji and colors", "Categories and tags now show as colored pills, readable in both "
+                                                 "dark and light themes. Copilot categories keep their own emoji "
+                                                 "and colors."),
+            ("Search and create categories", "The Category field is a search box. Type a few letters to find a "
+                                             "category, or create a new one on the spot with an emoji and a color. "
+                                             "The Categories window has Categories and Tags tabs to edit, archive, "
+                                             "delete, rename and recolor."),
+            ("Fixes", "Add a transaction no longer asks you to choose an account when one is already shown. The "
+                      "passkey button in Settings works again on every system."),
+        ],
+    },
+    {
         "version": "0.7.0",
         "build": 9,
         "date": "2026-12-12",

@@ -265,16 +265,18 @@ def _timestamp(buf: bytes) -> datetime | None:
 
 
 def fs_value(buf: bytes) -> Any:
-    """google.firestore.v1.Value -> Python."""
+    """google.firestore.v1.Value -> Python. A field of an unexpected wire type is read as None, never raised."""
     for f, wt, v in pb_fields(buf):
         if f == 11:
             return None
-        if f == 1:
+        if f == 1 and wt == 0:
             return bool(v)
-        if f == 2:
+        if f == 2 and wt == 0:
             return v - (1 << 64) if v >= 1 << 63 else v
-        if f == 3:
+        if f == 3 and wt == 1:
             return struct.unpack("<d", v)[0]
+        if wt != 2:
+            return None  # every other kind of value is length-delimited
         if f == 10:
             return _timestamp(v)
         if f in (17, 5):
@@ -284,23 +286,47 @@ def fs_value(buf: bytes) -> Any:
         if f == 6:
             return fs_map(v)
         if f == 9:
-            return [fs_value(x) for g, _, x in pb_fields(v) if g == 1]
+            out = []
+            for g, gwt, x in pb_fields(v):
+                if g == 1 and gwt == 2:
+                    try:
+                        out.append(fs_value(x))
+                    except _MALFORMED:
+                        continue
+            return out
         if f == 8:
             return None  # geo point, not used
     return None
 
 
+# What a damaged or unexpected protobuf can raise while it is read. One such field is skipped, not the document.
+_MALFORMED = (ValueError, IndexError, TypeError, AttributeError, struct.error, UnicodeDecodeError, OverflowError,
+              OSError)
+
+
+def _entry(buf: bytes) -> tuple[str | None, Any]:
+    """One map entry (key = 1, value = 2). (None, None) when it is malformed: its key isn't text, or it can't be
+    read at all (seen in a real cache: a key field written as a varint)."""
+    k, val = None, None
+    try:
+        for g, gwt, x in pb_fields(buf):
+            if g == 1:
+                if gwt != 2:
+                    return None, None
+                k = x.decode("utf-8", "replace")
+            elif g == 2 and gwt == 2:
+                val = fs_value(x)
+    except _MALFORMED:
+        return None, None
+    return k, val
+
+
 def fs_map(buf: bytes) -> dict:
     out = {}
-    for f, _, entry in pb_fields(buf):
-        if f != 1:
+    for f, wt, entry in pb_fields(buf):
+        if f != 1 or wt != 2:
             continue
-        k, val = None, None
-        for g, _, x in pb_fields(entry):
-            if g == 1:
-                k = x.decode("utf-8", "replace")
-            elif g == 2:
-                val = fs_value(x)
+        k, val = _entry(entry)
         if k is not None:
             out[k] = val
     return out
@@ -320,16 +346,14 @@ def fs_document(buf: bytes) -> FsDoc | None:
         if f == 1 and wt == 2:
             name = v.decode("utf-8", "replace")
         elif f == 2 and wt == 2:
-            k, val = None, None
-            for g, _, x in pb_fields(v):
-                if g == 1:
-                    k = x.decode("utf-8", "replace")
-                elif g == 2:
-                    val = fs_value(x)
+            k, val = _entry(v)  # a malformed field is skipped; the rest of the document still counts
             if k is not None:
                 fields[k] = val
         elif f == 4 and wt == 2:
-            updated = _timestamp(v)
+            try:
+                updated = _timestamp(v)
+            except _MALFORMED:
+                updated = None
     if not name or "/documents/" not in name:
         return None
     return FsDoc(name.split("/documents/", 1)[1], fields, updated)
@@ -344,7 +368,7 @@ def maybe_document(buf: bytes) -> FsDoc | None:
                 if d:
                     return d
         return fs_document(buf)
-    except (ValueError, IndexError, struct.error, UnicodeDecodeError):
+    except _MALFORMED:
         return None
 
 
@@ -372,41 +396,67 @@ def find_db(root: Path | None = None) -> Path:
     return max(candidates, key=lambda p: max(f.stat().st_mtime for f in p.glob("*")))
 
 
-def collection_docs(folder: Path, collection: str) -> list[FsDoc]:
-    """Latest version of every document whose path's last collection is `collection`."""
-    marker = collection.encode()
-    docs: dict[str, FsDoc] = {}
-    for value in read_db(folder, want=lambda k: marker in k).values():
+def read_collections(folder: Path, collections) -> dict[str, list[FsDoc]]:
+    """Latest version of every document whose path's last collection is one of `collections`, read in ONE pass
+    over the database (a sync reads it once, whatever it needs). Keys that name none of them are skipped before
+    their values are decoded."""
+    names = tuple(dict.fromkeys(collections))
+    markers = tuple(n.encode() for n in names)
+    docs: dict[str, dict[str, FsDoc]] = {n: {} for n in names}
+    oldest = datetime.min.replace(tzinfo=timezone.utc)
+    for value in read_db(folder, want=lambda k: any(m in k for m in markers)).values():
         d = maybe_document(value)
         if d is None:
             continue
         parts = d.path.split("/")
-        if len(parts) >= 2 and parts[-2] == collection:
-            cur = docs.get(d.path)
-            if cur is None or (d.update_time or datetime.min.replace(tzinfo=timezone.utc)) >= (
-                    cur.update_time or datetime.min.replace(tzinfo=timezone.utc)):
-                docs[d.path] = d
-    return list(docs.values())
+        if len(parts) < 2 or parts[-2] not in docs:
+            continue
+        bucket = docs[parts[-2]]
+        cur = bucket.get(d.path)
+        if cur is None or (d.update_time or oldest) >= (cur.update_time or oldest):
+            bucket[d.path] = d
+    return {n: list(b.values()) for n, b in docs.items()}
 
 
-def read_accounts(root: Path | None = None) -> tuple[list[dict], dict]:
+def collection_docs(folder: Path, collection: str) -> list[FsDoc]:
+    """Latest version of every document whose path's last collection is `collection`."""
+    return read_collections(folder, [collection])[collection]
+
+
+def account_rows(docs: list[FsDoc], items: list[FsDoc]) -> tuple[list[dict], dict]:
     """Account documents as plain dicts (path ids added), plus a value-free description."""
-    folder = find_db(root)
-    docs = collection_docs(folder, "accounts")
-    items = {d.path.split("/")[-1]: d.fields for d in collection_docs(folder, "items")}
+    item_fields = {d.path.split("/")[-1]: d.fields for d in items}
     rows = []
     for d in docs:
         parts = d.path.split("/")
         row = dict(d.fields)
         row.setdefault("id", parts[-1])
         row["_item_id"] = parts[-3] if len(parts) >= 4 else None
-        item = items.get(row["_item_id"] or "", {})
+        item = item_fields.get(row["_item_id"] or "", {})
         for k in ("institution_name", "institutionName", "name"):
             if isinstance(item.get(k), str) and not row.get("institution_name"):
                 row["institution_name"] = item[k]
         row["_updated"] = d.update_time.isoformat() if d.update_time else None
         rows.append(row)
-    shape = {"source": "Copilot Mac app (local)", "accounts_found": len(rows), "items_found": len(items),
+    shape = {"source": "Copilot Mac app (local)", "accounts_found": len(rows), "items_found": len(item_fields),
              "keys": sorted({k for r in rows for k in r})[:80],
-             "item_keys": sorted({k for f in items.values() for k in f})[:40]}
+             "item_keys": sorted({k for f in item_fields.values() for k in f})[:40]}
     return rows, shape
+
+
+def read_accounts(root: Path | None = None) -> tuple[list[dict], dict]:
+    """Account documents as plain dicts (path ids added), plus a value-free description."""
+    got = read_collections(find_db(root), ["accounts", "items"])
+    return account_rows(got["accounts"], got["items"])
+
+
+# Collections the transactions mirror needs (app/plugins/copilot_money/transactions.py), besides the accounts.
+# Not read: budgets (users/*/budgets: a later phase would plug in here, see transactions.py), recurring, holdings
+# (holdings_history, securities, investment_prices, investment_transactions, user_input_holdings).
+TX_COLLECTIONS = ("transactions", "categories", "tags")
+HISTORY_COLLECTIONS = ("balance_history",)
+
+
+def read_all(root: Path | None = None, extra=()) -> dict[str, list[FsDoc]]:
+    """One pass over Copilot's database: accounts and items, plus the `extra` collections asked for."""
+    return read_collections(find_db(root), ["accounts", "items", *extra])

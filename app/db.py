@@ -83,6 +83,18 @@ def init_db() -> None:
         if t in tables and "import_batch_id" not in {c["name"] for c in inspect(engine).get_columns(t)}:
             with engine.begin() as conn:
                 conn.execute(text(f"ALTER TABLE {t} ADD COLUMN import_batch_id INTEGER"))
+    if "category" in tables and "source_ref" not in {c["name"] for c in inspect(engine).get_columns("category")}:
+        # Copilot categories (the Copilot plugin's transactions) keep their id at the source, like accounts do.
+        with engine.begin() as conn:
+            conn.execute(text("ALTER TABLE category ADD COLUMN source_ref VARCHAR"))
+    for t, adds in (("category", ("emoji", "color")), ("tag", ("color",))):
+        # Accounts page (your own data): how a category or tag looks (emoji, color). Added in place, never rebuilt.
+        if t in tables:
+            cols = {c["name"] for c in inspect(engine).get_columns(t)}
+            with engine.begin() as conn:
+                for name in adds:
+                    if name not in cols:
+                        conn.execute(text(f'ALTER TABLE {t} ADD COLUMN "{name}" VARCHAR'))
     if "copilotaccount" in tables:
         # Derived from the Copilot app on every sync, so an older layout is simply rebuilt.
         cols = {c["name"] for c in inspect(engine).get_columns("copilotaccount")}

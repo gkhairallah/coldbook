@@ -18,7 +18,8 @@ PLUGINS: dict[str, dict] = {
     "copilot_money": {
         "name": "Copilot Money",
         "summary": "Adds bank, investment, credit card, loan and home balances from the Copilot Money Mac app "
-                   "to the Net worth view. Read-only, and nothing leaves this computer.",
+                   "to the Net worth view, and if you like their transactions to the Accounts page. Read-only, and "
+                   "nothing leaves this computer.",
         "warning": "Experimental and unofficial. It reads the private data cache of the Copilot Money Mac app, "
                    "which Copilot doesn't document or support. A Copilot update can break it at any time, and "
                    "reading that cache may not be allowed by Copilot's terms of service. Check them before you "

@@ -437,9 +437,13 @@ def run_sync(s: Session, settings: Settings | None = None, *, clients: dict | No
                 s.commit()
 
             try:
-                n = copilot.CopilotSync(s, clients.get("COPILOT"), cp_progress).run()
+                cps = copilot.CopilotSync(s, clients.get("COPILOT"), cp_progress)
+                n = cps.run()
                 done.append("COPILOT")
                 log.info("Copilot synced: %d account(s)", n)
+                if cps.errors:  # the balances were saved; the transactions or the history backfill weren't
+                    errors["COPILOT"] = "; ".join(cps.errors.values())[:200]
+                    st = s.get(SyncState, Source.LEDGER) or st
             except Exception as exc:
                 log.error("Copilot sync failed: %s: %s", type(exc).__name__, exc)
                 s.rollback()

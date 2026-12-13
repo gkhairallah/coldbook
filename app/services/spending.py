@@ -22,7 +22,7 @@ Which accounts
   Pending rows are included and also added up apart in `pending_usd`. Rows dated after today are left out.
 
 Views (all / mine / ent:<ids>): each transaction is scaled by its account's share (`ownership.Shares`, key
-`ledger_account:<id>`), like balances are.
+`ledger_account:<id>`, or `copilot:<id>` for an account mirrored from Copilot Money), like balances are.
 
 Periods (calendar ones run to today) and what they are compared with (`compare=previous`):
   this_week      Monday to today            the same weekdays of the week before
@@ -49,7 +49,7 @@ from sqlmodel import Session, select
 
 from app.models import Category, LedgerAccount, LedgerTx, LedgerTxTag, Tag
 from app.services import ledger as book
-from app.services import ownership
+from app.services import looks, ownership
 
 PERIODS = {"this_week": "This week", "this_month": "This month", "this_quarter": "This quarter",
            "this_year": "This year", "last_30": "Last 30 days", "last_90": "Last 90 days",
@@ -61,9 +61,7 @@ MONTHS = 13  # the monthly series: this month and the twelve before
 TOP_SERIES = 6  # categories with their own monthly series
 TOP = 8  # payees and largest transactions listed
 NO_CATEGORY = "No category"
-# Category colors, by position among the top-level categories. Distinct hues that hold up on dark and light.
-PALETTE = ("#5b7cfa", "#f7931a", "#34c27a", "#e879b9", "#22c3d6", "#e8b931", "#a78bfa", "#f26d6d", "#4fb3a5",
-           "#c084fc", "#84cc16", "#fb7185", "#38bdf8", "#d6a06a", "#8b9cf7", "#2dd4bf", "#f0abfc", "#a3a86b")
+# A category without a color of its own gets one from its name (app/services/looks.py); no category is gray.
 GRAY = "#94a3b8"
 
 
@@ -209,7 +207,7 @@ def load(s: Session, view: str = "all", since: date | None = None, until: date |
         if a is None:
             continue
         if a.id not in factors:
-            factors[a.id] = sh.factor(f"{book.REF}{a.id}")
+            factors[a.id] = sh.factor(book.own_key(a))
         f = factors[a.id]
         if sh.filtering and f == 0:
             continue
@@ -279,10 +277,19 @@ def headline(cur: list[Row], prev: list[Row] | None) -> dict:
 
 
 def color_of(cats: dict[int, Category], top: int | None) -> str:
+    """The category's own color (the one shown on the Accounts page), or one picked by its name."""
     if top is None or top not in cats:
         return GRAY
-    order = sorted(c.id for c in cats.values() if c.parent_id is None or c.parent_id not in cats)
-    return PALETTE[order.index(top) % len(PALETTE)] if top in order else GRAY
+    return cats[top].color or looks.name_color(cats[top].name)
+
+
+def emoji_of(cats: dict[int, Category], cid: int | None) -> str | None:
+    """Its own emoji, else its parent's (like the Accounts page)."""
+    c = cats.get(cid) if cid is not None else None
+    if c is None:
+        return None
+    p = cats.get(c.parent_id) if c.parent_id is not None else None
+    return c.emoji or (p.emoji if p else None)
 
 
 def breakdown(cur: list[Row], prev: list[Row] | None, cats: dict[int, Category], kind: str) -> dict:
@@ -310,6 +317,7 @@ def breakdown(cur: list[Row], prev: list[Row] | None, cats: dict[int, Category],
         amount = top.get(t, 0.0)
         c = cats.get(t)
         row = {"id": t, "name": c.name if c else NO_CATEGORY, "uncategorized": t is None, "color": color_of(cats, t),
+               "emoji": emoji_of(cats, t),
                "amount": _r(amount), "share_pct": round(amount / base * 100, 1) if amount > 0 and base > 0 else None,
                "count": n[t], "net_refund": kind == "expense" and amount <= -0.005,
                **{k: v for k, v in _vs(amount, p_top.get(t, 0.0) if prev is not None else None).items() if k != "value"},
@@ -321,6 +329,7 @@ def breakdown(cur: list[Row], prev: list[Row] | None, cats: dict[int, Category],
                 kid = cats.get(k[1])
                 row["children"].append({
                     "id": k[1] or t, "name": kid.name if kid else "Not in a subcategory", "direct": k[1] is None,
+                    "emoji": emoji_of(cats, k[1]) if k[1] is not None else None,
                     "amount": _r(a), "share_pct": round(a / base * 100, 1) if a > 0 and base > 0 else None,
                     "count": n[k], "net_refund": kind == "expense" and a <= -0.005,
                     **{x: v for x, v in _vs(a, p_sub.get(k, 0.0) if prev is not None else None).items() if x != "value"}})
@@ -331,8 +340,10 @@ def breakdown(cur: list[Row], prev: list[Row] | None, cats: dict[int, Category],
             "categories": out}
 
 
-def by_tag(cur: list[Row], prev: list[Row] | None) -> list[dict]:
-    """Spending and income under each tag. A transaction with several tags counts under each of them."""
+def by_tag(cur: list[Row], prev: list[Row] | None, colors: dict[str, str] | None = None) -> list[dict]:
+    """Spending and income under each tag. A transaction with several tags counts under each of them. `colors`:
+    lower-case tag name -> its color."""
+    colors = colors or {}
 
     def sums(rows):
         sp, inc, n = defaultdict(float), defaultdict(float), Counter()
@@ -346,6 +357,7 @@ def by_tag(cur: list[Row], prev: list[Row] | None) -> list[dict]:
     sp, inc, n = sums(cur)
     p_sp = sums(prev)[0] if prev is not None else None
     out = [{"name": name, "count": n[name], "income": _r(inc.get(name, 0.0)),
+            "color": colors.get(name.casefold()) or looks.name_color(name),
             **{("spending" if k == "value" else k): v
                for k, v in _vs(sp.get(name, 0.0), p_sp.get(name, 0.0) if p_sp is not None else None).items()}}
            for name in n]
@@ -384,6 +396,8 @@ def largest(cur: list[Row], loaded: Loaded, limit: int = TOP) -> list[dict]:
     rows = sorted((r for r in cur if r.type == "expense" and r.amount < 0), key=lambda r: (r.amount, r.day, r.id))
     return [{"id": r.id, "date": r.day.isoformat(), "payee": r.payee, "amount": _r(-r.amount),
              "category": cat_name(loaded.cats, r), "category_id": r.sub or r.top,
+             "category_emoji": emoji_of(loaded.cats, r.sub or r.top),
+             "category_color": color_of(loaded.cats, r.top) if r.top is not None else None,
              "account": loaded.accounts[r.account_id].name, "account_id": r.account_id, "pending": r.pending}
             for r in rows[:limit]]
 
@@ -413,6 +427,7 @@ def monthly(rows: list[Row], cats: dict[int, Category], today: date, span: tuple
         "selected": [d <= span[1] and _month_end(d) >= span[0] for d in firsts],
         "to_date": today.isoformat(),  # the last month is only this far along
         "categories": [{"id": k, "name": cats[k].name if k in cats else NO_CATEGORY, "color": color_of(cats, k),
+                        "emoji": emoji_of(cats, k),
                         "values": [_r(v) for v in per_cat[k]]} for k in top if sum(per_cat[k]) > 0],
     }
 
@@ -508,7 +523,8 @@ def report(s: Session, view: str = "all", period: str = "this_month", compare: s
         "spending": sp, "income": breakdown(cur, prev, L.cats, "income"),
         "uncategorized": {"count": unc["count"] if unc else 0, "amount": unc["amount"] if unc else 0.0,
                           "share_pct": (unc["share_pct"] or 0.0) if unc else 0.0},
-        "tags": by_tag(cur, prev), "payees": top_payees(cur, prev), "largest": largest(cur, L),
+        "tags": by_tag(cur, prev, {t.name.casefold(): book.tag_color(t) for t in s.exec(select(Tag)).all()}),
+        "payees": top_payees(cur, prev), "largest": largest(cur, L),
         "monthly": monthly(L.rows, L.cats, c.today, c.span),
         "accounts": cash_flow(cur, L),
         "reconciliation": reconciliation(cur),
