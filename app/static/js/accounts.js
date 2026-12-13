@@ -55,7 +55,7 @@
         // accounts
         a: null,              // GET /api/book/accounts
         showClosed: false,
-        acctForm: null, acctErr: "", acctMore: false,
+        acctForm: null, acctErr: "", acctMore: false, acctDel: null,
         det: null, detErr: "",       // the open account (drawer)
         balForm: null, holdForm: null,
 
@@ -135,6 +135,7 @@
           else if (this.catOpen) this.catOpen = false;
           else if (this.locked) this.locked = null;
           else if (this.formOpen) this.closeForm();
+          else if (this.acctDel) this.acctDel = null;
           else if (this.acctForm) this.acctForm = null;
           else if (this.det) this.closeAccount();
         },
@@ -348,17 +349,35 @@
           try { await this.detSaved(await api("/api/book/accounts/" + this.det.id, "PUT", { closed }), closed ? "Account closed" : "Account reopened"); }
           catch (e) { this.detErr = e.message; }
         },
-        async deleteAccount() {
+        deleteAccount() {
           const d = this.det;
-          const n = d.transactions ? ` and its ${d.transactions} transaction${d.transactions === 1 ? "" : "s"}` : "";
-          if (!confirm(`Delete ${d.name}${n}? This can't be undone. To keep the history, close the account instead.`)) return;
+          this.acctDel = { id: d.id, name: d.name, transactions: d.transactions || 0, balances: (d.balances || []).length,
+                           holdings: (d.holdings || []).length, typed: "", err: "" };
+        },
+        delParts() {
+          const d = this.acctDel;
+          if (!d) return "";
+          const n = (k, one) => d[k] ? `${d[k]} ${one}${d[k] === 1 ? "" : "s"}` : "";
+          const parts = [n("transactions", "transaction"), n("balances", "dated balance"), n("holdings", "holding")].filter(Boolean);
+          return parts.length ? `It removes the account with its ${parts.join(", ").replace(/, ([^,]*)$/, " and $1")}.` : "It removes the account.";
+        },
+        delMatches() {
+          const norm = (v) => (v || "").split(/\s+/).filter(Boolean).join(" ").toLowerCase();
+          return !!this.acctDel && norm(this.acctDel.typed) === norm(this.acctDel.name);
+        },
+        async confirmDelete() {
+          const d = this.acctDel;
+          if (!d || !this.delMatches() || this.busy) return;
+          this.busy = true;
           try {
-            await api("/api/book/accounts/" + d.id, "DELETE");
+            await api("/api/book/accounts/" + d.id + "?confirm=" + encodeURIComponent(d.typed), "DELETE");
+            this.acctDel = null;
             this.closeAccount();
             this.txLoaded = false;
             await this.loadAccounts();
             this.say("Account deleted");
-          } catch (e) { this.detErr = e.message; }
+          } catch (e) { d.err = e.message; }
+          this.busy = false;
         },
         seeTransactions(acct) {
           this.closeAccount();

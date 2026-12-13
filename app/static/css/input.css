@@ -2272,3 +2272,9 @@ html.light .ac-pk-create .ac-form-foot { background: #fff; }
 /* Categories window: the note and switch for Coldbook's unused starter categories (hidden next to Copilot's). */
 .ac-spare { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; justify-content: space-between; }
 .ac-spare > span { flex: 1 1 240px; min-width: 0; }
+
+/* Delete an account: a red button that wakes up once the name matches */
+.btn-danger { background: var(--color-danger); color: #fff; }
+.btn-danger:hover:not([disabled]) { filter: brightness(1.08); }
+.btn-danger[disabled] { opacity: 0.4; cursor: default; }
+.ac-del-name { font-weight: 700; color: var(--color-fg); user-select: all; overflow-wrap: anywhere; }

@@ -715,6 +715,25 @@
     </template>
   </div>
 
+  <!-- Delete an account: the person types its name first -->
+  <div class="ac-modal-wrap" x-show="acctDel" x-cloak @click.self="acctDel = null"
+       x-transition:enter="transition-opacity duration-200" x-transition:enter-start="opacity-0" x-transition:enter-end="opacity-100">
+    <template x-if="acctDel">
+      <form class="ac-modal" role="alertdialog" aria-modal="true" aria-labelledby="ac-del-h" aria-describedby="ac-del-p" @submit.prevent="confirmDelete()">
+        <div class="ac-modal-h" id="ac-del-h" x-text="'Delete ' + acctDel.name + '?'"></div>
+        <p class="ac-hint" id="ac-del-p"><span x-text="delParts()"></span> This can't be undone. To keep its history, close the account instead.</p>
+        <label class="ac-field"><span class="ac-label">Type <b class="ac-del-name" x-text="acctDel.name"></b> to confirm</span>
+          <input class="input ac-input" x-model="acctDel.typed" maxlength="200" autocomplete="off" autocapitalize="off" spellcheck="false"
+                 x-init="$nextTick(() => $el.focus())"></label>
+        <div class="ac-err" x-show="acctDel.err" x-text="acctDel.err" role="alert"></div>
+        <div class="ac-form-foot">
+          <button type="button" class="btn btn-ghost" @click="acctDel = null">Cancel</button>
+          <button type="submit" class="btn btn-danger" :disabled="busy || !delMatches()">Delete account</button>
+        </div>
+      </form>
+    </template>
+  </div>
+
   <!-- A locked transaction: read-only, with your own note and tags -->
   <div class="ac-modal-wrap" x-show="locked" x-cloak @click.self="locked = null"
        x-transition:enter="transition-opacity duration-200" x-transition:enter-start="opacity-0" x-transition:enter-end="opacity-100">

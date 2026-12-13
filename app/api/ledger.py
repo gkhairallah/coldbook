@@ -157,9 +157,18 @@ def edit_account(aid: int, body: AccountIn, s: Session = Depends(get_session)):
     return book.account_view(s, a, detail=True)
 
 
+def _same_name(typed: str | None, name: str) -> bool:
+    return " ".join((typed or "").split()).casefold() == " ".join(name.split()).casefold()
+
+
 @router.delete("/api/book/accounts/{aid}")
-def remove_account(aid: int, s: Session = Depends(get_session)):
-    _run(book.delete_account, s, _get(s, LedgerAccount, aid, "Account"))
+def remove_account(aid: int, confirm: str | None = Query(None, max_length=200), s: Session = Depends(get_session)):
+    """Deleting takes the account's name in `confirm`, typed by the person, since it removes everything under it."""
+    a = _get(s, LedgerAccount, aid, "Account")
+    _run(book.ensure_editable, a)
+    if not _same_name(confirm, a.name):
+        raise HTTPException(400, "Type the account's name to delete it")
+    _run(book.delete_account, s, a)
     return {"ok": True}
 
 
