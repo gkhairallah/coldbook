@@ -9,12 +9,13 @@ message that names the source. Demo mode blocks every write under /api/book/ (ap
 from __future__ import annotations
 
 import datetime as dt
+import logging
 from datetime import date
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from fastapi.responses import HTMLResponse
 from pydantic import BaseModel, Field
-from sqlmodel import Session
+from sqlmodel import Session, select
 
 from app.api.routes import _asset_version, templates
 from app.db import get_session
@@ -23,6 +24,7 @@ from app.services import ledger as book
 from app.services import looks, ownership
 from app.services.networth import CATEGORIES
 
+log = logging.getLogger(__name__)
 router = APIRouter()
 LOCKED = 423
 
@@ -45,6 +47,23 @@ def _get(s: Session, model, rid: int, what: str):
         raise HTTPException(404, f"{what} not found")
     return row
 
+
+
+def _redraw(s: Session, *account_ids) -> None:
+    """After a change that can move an account's past worth: redraw its history (Performance), never failing the
+    save itself."""
+    from app.services import history
+    for aid in dict.fromkeys(a for a in account_ids if a):
+        try:
+            history.redraw_ledger_account(s, aid)
+        except Exception:  # noqa: BLE001
+            log.exception("Couldn't redraw the history of account %s", aid)
+
+
+def _tx_accounts(s: Session, tx) -> list[int]:
+    """The transaction's account and, for a transfer, the other side's."""
+    other = book._pair(s, tx) if tx.id else None
+    return [tx.account_id] + ([other.account_id] if other is not None else [])
 
 @router.get("/accounts", response_class=HTMLResponse)
 def accounts_page(request: Request):
@@ -122,6 +141,7 @@ def list_accounts(s: Session = Depends(get_session), view: str = "all"):
 @router.post("/api/book/accounts")
 def add_account(body: AccountIn, s: Session = Depends(get_session)):
     a = _run(book.save_account, s, None, _account_data(body))
+    _redraw(s, a.id)
     return book.account_view(s, a, detail=True)
 
 
@@ -133,6 +153,7 @@ def get_account(aid: int, s: Session = Depends(get_session)):
 @router.put("/api/book/accounts/{aid}")
 def edit_account(aid: int, body: AccountIn, s: Session = Depends(get_session)):
     a = _run(book.save_account, s, _get(s, LedgerAccount, aid, "Account"), _account_data(body))
+    _redraw(s, a.id)
     return book.account_view(s, a, detail=True)
 
 
@@ -152,6 +173,7 @@ def add_balance(aid: int, body: BalanceIn, s: Session = Depends(get_session)):
     """Record the account's balance on a day (today by default). A second entry for the same day replaces it."""
     a = _get(s, LedgerAccount, aid, "Account")
     _run(book.set_balance, s, a, body.date, body.balance)
+    _redraw(s, a.id)
     return book.account_view(s, a, detail=True)
 
 
@@ -160,6 +182,7 @@ def remove_balance(pid: int, s: Session = Depends(get_session)):
     p = _get(s, BalancePoint, pid, "Balance")
     a = _get(s, LedgerAccount, p.account_id, "Account")
     _run(book.delete_balance, s, p)
+    _redraw(s, a.id)
     return book.account_view(s, a, detail=True)
 
 
@@ -230,7 +253,9 @@ def list_transactions(s: Session = Depends(get_session), account_id: list[int] |
 def add_transaction(body: TxIn, s: Session = Depends(get_session)):
     if body.account_id is None:
         raise HTTPException(400, "Choose an account")
-    return book.tx_view(s, _run(book.save_tx, s, None, body.model_dump(exclude_unset=True)))
+    tx = _run(book.save_tx, s, None, body.model_dump(exclude_unset=True))
+    _redraw(s, tx.account_id, body.transfer_account_id)
+    return book.tx_view(s, tx)
 
 
 class BulkIn(BaseModel):
@@ -243,7 +268,13 @@ class BulkIn(BaseModel):
 @router.post("/api/book/transactions/bulk")
 def bulk_transactions(body: BulkIn, s: Session = Depends(get_session)):
     """Set a category, add or remove a tag, or delete, for many at once. Locked ones are skipped and counted."""
-    return _run(book.bulk, s, body.ids, body.action, body.category_id, body.tag)
+    touched = set()
+    if body.action == "delete":
+        for t in s.exec(select(LedgerTx).where(LedgerTx.id.in_(body.ids))).all():
+            touched |= set(_tx_accounts(s, t))
+    out = _run(book.bulk, s, body.ids, body.action, body.category_id, body.tag)
+    _redraw(s, *touched)
+    return out
 
 
 @router.get("/api/book/transactions/{tid}")
@@ -254,12 +285,19 @@ def get_transaction(tid: int, s: Session = Depends(get_session)):
 @router.put("/api/book/transactions/{tid}")
 def edit_transaction(tid: int, body: TxIn, s: Session = Depends(get_session)):
     tx = _get(s, LedgerTx, tid, "Transaction")
-    return book.tx_view(s, _run(book.save_tx, s, tx, body.model_dump(exclude_unset=True)))
+    before = _tx_accounts(s, tx)
+    tx = _run(book.save_tx, s, tx, body.model_dump(exclude_unset=True))
+    _redraw(s, *before, *_tx_accounts(s, tx))
+    return book.tx_view(s, tx)
 
 
 @router.delete("/api/book/transactions/{tid}")
 def remove_transaction(tid: int, s: Session = Depends(get_session)):
-    return {"ok": True, "deleted": _run(book.delete_tx, s, _get(s, LedgerTx, tid, "Transaction"))}
+    tx = _get(s, LedgerTx, tid, "Transaction")
+    before = _tx_accounts(s, tx)
+    out = {"ok": True, "deleted": _run(book.delete_tx, s, tx)}
+    _redraw(s, *before)
+    return out
 
 
 class OverlayIn(BaseModel):
