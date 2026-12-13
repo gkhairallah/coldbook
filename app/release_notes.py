@@ -13,6 +13,16 @@ ROOT = Path(__file__).resolve().parent.parent
 
 RELEASES: list[dict] = [
     {
+        "version": "0.8.13",
+        "build": 23,
+        "date": "2026-12-13",
+        "title": "Type the name to delete an account",
+        "highlights": [
+            ("A safer Delete", "Deleting an account on the Accounts page now asks you to type its name first, and says what goes with it: its transactions, dated balances and holdings. To keep an account's history, close it instead."),
+        ],
+        "fixes": [],
+    },
+    {
         "version": "0.8.12",
         "build": 22,
         "date": "2026-12-13",

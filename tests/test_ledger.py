@@ -257,7 +257,11 @@ def test_deleting_an_account_takes_its_rows_and_leaves_the_other_side_of_a_trans
     _tx(client, sav["id"], 2, "Interest", tags=["bank"])
     client.post(f"{B}/accounts/{sav['id']}/balances", json={"balance": 102}, headers=H)
     client.put(f"/api/ownership/accounts/ledger_account:{sav['id']}", json={"include": False}, headers=H)
-    assert client.delete(f"{B}/accounts/{sav['id']}", headers=H).status_code == 200
+    r = client.delete(f"{B}/accounts/{sav['id']}", headers=H)
+    assert r.status_code == 400 and "name" in r.json()["detail"]
+    assert client.delete(f"{B}/accounts/{sav['id']}?confirm=Checking", headers=H).status_code == 400
+    assert len(client.get(f"{B}/accounts").json()["accounts"]) == 2
+    assert client.delete(f"{B}/accounts/{sav['id']}?confirm=%20savings%20", headers=H).status_code == 200
     left = client.get(f"{B}/transactions").json()["transactions"]
     assert [(x["id"], x["transfer_pair_id"], x["type"]) for x in left] == [(t["id"], None, "transfer")]
     with _session() as s:
