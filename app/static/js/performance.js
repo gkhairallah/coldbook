@@ -189,6 +189,20 @@
         get hasRebuilt() { return !!this.d && this.d.series.backfilled.some(Boolean); },
         get showLike() { return !!this.d && this.d.new_count > 0; },
         toggle(id) { this.open[id] = !this.open[id]; },
+        // Leave an account out of the comparison (net worth still counts it), or put it back.
+        async leaveOut(i, out = true) {
+          this.error = "";
+          try {
+            const r = await fetch("/api/performance/left-out", {
+              method: "PUT", headers: { ...H, "Content-Type": "application/json" },
+              body: JSON.stringify({ ref: i.ref, left_out: out }),
+            });
+            const body = await r.json().catch(() => ({}));
+            if (!r.ok) throw new Error(body.detail || `Request failed (${r.status})`);
+            cache.clear();
+            this.load();
+          } catch (e) { this.error = e.message; }
+        },
         itemTag(i) {
           if (i.status === "new") return "New · first recorded " + this.date(i.first_day);
           if (i.status === "closed") return "Closed";

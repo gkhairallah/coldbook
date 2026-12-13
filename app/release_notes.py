@@ -13,6 +13,20 @@ ROOT = Path(__file__).resolve().parent.parent
 
 RELEASES: list[dict] = [
     {
+        "version": "0.8.2",
+        "build": 12,
+        "date": "2026-12-12",
+        "title": "Performance: wallet moves and leaving accounts out",
+        "highlights": [
+            ("Wallet moves net out", "Moving all your coins from one wallet to a new one no longer shows as a big "
+                                     "loss on the old wallet with the new one left out. A crypto wallet that got "
+                                     "its first coins during the period is compared from zero."),
+            ("Leave an account out", "On the Performance page, open a category and press Leave out to drop an "
+                                     "account from every comparison there. Net worth still counts it, and Put back "
+                                     "brings it back."),
+        ],
+    },
+    {
         "version": "0.8.1",
         "build": 11,
         "date": "2026-12-12",
