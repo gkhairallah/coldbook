@@ -16,7 +16,8 @@ Like for like
   backfill writes a row from the first day it held coins, so no row then really means it held nothing. It is
   compared from zero ("held", `from_zero`), so coins moved from one of your wallets to a new one net out instead
   of showing as a loss on the old wallet with the new one left out. Such wallets, and crypto wallets emptied in the
-  period, are flagged `moved` and kept out of the gainers and losers: their change is coins moving, not value.
+  period, are flagged `moved`. The gainers and losers list crypto per coin instead of per wallet: the coins held at
+  the start (all wallets) times the price change, so moves, buys and sells cancel out and the market move shows.
   `coverage_pct` says how much of today's holdings (by absolute value) the comparison covers. `partial` is set
   when the period starts before the first day recorded as it happened (`rebuilt`) or before history starts at
   all (`clipped`: the comparison then runs from the first snapshot instead).
@@ -49,6 +50,7 @@ PERIODS = {"1W": "1 week", "1M": "1 month", "3M": "3 months", "YTD": "Year to da
            "ALL": "All time"}
 TOP = 5  # gainers and losers listed
 LEFT_OUT = "perf:left_out"
+MIN_BASE = 0.01  # a percentage needs a start of at least 1% of the larger end
 
 
 def left_out(session: Session) -> list[str]:
@@ -94,7 +96,42 @@ def period_start(period: str, end: date, first_day: date | None = None) -> date 
 
 
 def _pct(change: float, then: float) -> float | None:
-    return round(change / abs(then) * 100, 2) if abs(then) >= 0.005 else None
+    """Change as a percentage of the starting value. None when the start is too small to compare with: under
+    1% of the larger end (a wallet that held $1 then and $1.2M now would read +100,000,000%)."""
+    base = abs(then)
+    if base < 0.005 or base < max(base, abs(then + change)) * MIN_BASE:
+        return None
+    return round(change / base * 100, 2)
+
+
+def _coin_movers(items: list[dict]) -> list[dict]:
+    """Crypto in the gainers and losers: one line per coin, what its price did to the coins held at the start
+    across every wallet (closed ones too). Moving coins between wallets, buying and selling change how many coins
+    you hold, not what they earned, so they cancel out here. A coin sold off completely has no price now and is
+    left out; so is a coin nobody held at the start (its gain is bought coins, not price)."""
+    coins: dict[str, list[dict]] = {}
+    for i in items:
+        if i["kind"] == "crypto" and i["status"] != "new" and i["asset"]:
+            coins.setdefault(i["asset"], []).append(i)
+    out = []
+    for asset, rows in coins.items():
+        held = [i for i in rows if i["quantity_then"] and i["price_then"] is not None]
+        p_now = next((i["price_now"] for i in rows if i["price_now"] is not None), None)
+        if not held or p_now is None:
+            continue
+        p_then = held[0]["price_then"]
+        qty = sum(i["quantity_then"] * i["share_pct"] / 100 for i in held)
+        if abs(qty) < 1e-12:
+            continue
+        change = qty * (p_now - p_then)
+        wallets = [i for i in rows if i["status"] != "new"]
+        out.append({"kind": "coin", "ref": asset, "asset": asset, "category": rows[0]["category"], "status": "held",
+                    "label": wallets[0]["label"] if len(wallets) == 1 else f"{asset}, all wallets",
+                    "wallets": len(wallets), "coin": True, "quantity_then": round(qty, 8),
+                    "price_then": p_then, "price_now": p_now,
+                    "change_usd": round(change, 2), "change_pct": _pct(change, qty * p_then),
+                    "price_effect_usd": None, "quantity_effect_usd": None, "moved": False})
+    return out
 
 
 def _compare(now: dict, then: dict, first: dict, from_zero: frozenset = frozenset()) -> tuple[list[dict], dict]:
@@ -227,7 +264,9 @@ def performance(session: Session, view: str = "all", period: str = "1M") -> dict
         if pid != period:
             continue
         cats = _categories(items)
-        moved = [i for i in items if i["status"] != "new" and not i["moved"] and abs(i["change_usd"]) >= 0.005]
+        # Gainers and losers: accounts held at both ends, and crypto per coin (price only, see _coin_movers).
+        moved = [i for i in items + _coin_movers(items)
+                 if i["status"] != "new" and i["kind"] != "crypto" and abs(i["change_usd"]) >= 0.005]
         span = [d for d in days if then_day <= d <= end]
         nw, like, flags = [], [], []
         per_cat: dict[str, list] = {c["id"]: [] for c in cats}

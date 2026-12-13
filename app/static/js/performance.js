@@ -203,6 +203,10 @@
             this.load();
           } catch (e) { this.error = e.message; }
         },
+        coinLine(i) {
+          const q = Number(i.quantity_then).toLocaleString("en-US", { maximumFractionDigits: i.quantity_then >= 100 ? 2 : 4 });
+          return `Price on ${q} ${i.asset} held at the start` + (i.wallets > 1 ? ` · ${i.wallets} wallets` : "");
+        },
         itemTag(i) {
           if (i.status === "new") return "New · first recorded " + this.date(i.first_day);
           if (i.status === "closed") return i.moved ? "Emptied · coins moved or sold" : "Closed";

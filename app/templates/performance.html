@@ -275,7 +275,7 @@
       <template x-for="side in [{ id: 'gainers', title: 'Biggest gains', none: 'Nothing gained over this period.' }, { id: 'losers', title: 'Biggest drops', none: 'Nothing lost value over this period.' }]" :key="side.id">
         <div class="card p-5 sm:p-6 enter" style="--i:7">
           <div class="text-[15px] font-semibold tracking-tight mb-1" x-text="side.title"></div>
-          <div class="text-[12.5px] text-fg-3 mb-4" x-text="'Accounts compared like for like, ' + sinceText + '. Coins moved between your wallets aren\'t counted as gains or drops.'"></div>
+          <div class="text-[12.5px] text-fg-3 mb-4" x-text="'Accounts held at both ends, ' + sinceText + '. Crypto shows one line per coin: what the price did to the coins you held at the start, so moving, buying or selling coins isn\'t a gain or a drop.'"></div>
           <div class="text-[13px] text-fg-3" x-show="!(d?.[side.id] || []).length" x-text="side.none"></div>
           <template x-for="i in (d?.[side.id] || [])" :key="i.kind + '/' + i.ref">
             <div class="pf-mover" :data-tone="tone(i.change_usd)">
@@ -285,6 +285,7 @@
                 <span class="pf-label"><span x-text="i.label"></span><span class="pf-tag is-closed" x-show="i.status === 'closed'">Closed</span></span>
                 <span class="pf-sub" x-text="catOf(i).label"></span>
                 <span class="pf-sub num" x-show="i.price_effect_usd != null && i.asset !== 'USD'" x-text="'Price ' + signed(i.price_effect_usd, 0) + ' · amount held ' + signed(i.quantity_effect_usd, 0)"></span>
+                <span class="pf-sub num" x-show="i.coin" x-text="i.coin ? coinLine(i) : ''"></span>
               </span>
               <span class="pf-mover-n num">
                 <span :class="cls(i.change_usd)" x-text="signed(i.change_usd)"></span>

@@ -96,7 +96,10 @@ def test_like_for_like_new_closed_coverage_and_crypto_effects(client):  # noqa: 
     assert "price_effect_usd" not in cash
     assert sum(c["change_usd"] for c in cats.values()) == pytest.approx(d["change_usd"])
 
-    assert [i["ref"] for i in d["gainers"]] == ["manual:1", "manual:2", "ledger:a"]
+    assert [i["ref"] for i in d["gainers"]] == ["manual:1", "manual:2", "BTC"]
+    coin = d["gainers"][2]  # crypto per coin, price only: 1 BTC held at the start x (120 - 100)
+    assert (coin["kind"], coin["label"], coin["change_usd"], coin["change_pct"], coin["quantity_then"]) == \
+        ("coin", coin["label"], 20.0, 20.0, 1.0)
     assert [i["ref"] for i in d["losers"]] == ["manual:9"]
 
     se = d["series"]
@@ -204,7 +207,19 @@ def test_coins_moved_to_a_new_wallet_net_out(client):  # noqa: F811
     assert (d["then_usd"], d["compared_now_usd"], d["change_usd"]) == (1000.0, 1180.0, 180.0)
     assert d["series"]["like_for_like"] == [1000.0, 1100.0, 1180.0]
     assert new["moved"] and items["ledger:old"]["moved"] and not items["copilot:chk"]["moved"]
-    assert d["gainers"] == [] and d["losers"] == []  # a move between wallets is neither
+    # The move between wallets is neither a gain nor a drop: BTC shows once, the price on the 10 coins held then.
+    assert d["losers"] == [] and len(d["gainers"]) == 1
+    coin = d["gainers"][0]
+    assert (coin["label"], coin["wallets"], coin["quantity_then"]) == ("BTC, all wallets", 2, 10.0)
+    assert coin["change_usd"] == pytest.approx(10 * (0.4 / 9.8 + 20), abs=0.01)
+
+
+def test_a_tiny_starting_value_shows_no_percentage(client):  # noqa: F811
+    """A change of thousands on a start of a few cents is not a meaningful percentage."""
+    assert perf._pct(5_000.0, 1.0) is None
+    assert perf._pct(-400.0, 1_000.0) == -40.0
+    assert perf._pct(-50.0, 50.0) == -100.0  # closed: down to zero is still -100%
+    assert perf._pct(5.0, 1000.0) == 0.5
 
 
 def test_leave_an_account_out_and_put_it_back(client):  # noqa: F811

@@ -13,6 +13,17 @@ ROOT = Path(__file__).resolve().parent.parent
 
 RELEASES: list[dict] = [
     {
+        "version": "0.8.7",
+        "build": 17,
+        "date": "2026-12-12",
+        "title": "Clearer gains and drops",
+        "highlights": [
+            ("Crypto gains and drops per coin", "Performance's Biggest gains and Biggest drops now show one line per coin: what the price did to the coins you held at the start, across all your wallets. Moving coins between wallets, buying and selling no longer hide the market move."),
+        ],
+        "fixes": ["A percentage is shown only when the starting value is big enough to compare with, so a tiny starting value no longer produces a percentage in the millions.",
+                  "Large numbers on Performance stay inside their boxes."],
+    },
+    {
         "version": "0.8.6",
         "build": 16,
         "date": "2026-12-12",
