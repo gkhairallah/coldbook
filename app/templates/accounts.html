@@ -775,7 +775,7 @@
               <label class="ac-field"><span class="ac-label">Under</span>
                 <select class="input ac-input" x-model="catForm.parent_id" :disabled="catForm.hasKids" :title="catForm.hasKids ? 'It has subcategories, so it stays at the top level' : ''">
                   <option value="">Nothing (top level)</option>
-                  <template x-for="c in cats.filter((c) => c.id !== catForm.id && !c.locked)" :key="c.id"><option :value="String(c.id)" x-text="(c.show_emoji ? c.show_emoji + ' ' : '') + c.name" :selected="String(c.id) === catForm.parent_id"></option></template>
+                  <template x-for="c in shownCats.filter((c) => c.id !== catForm.id && !c.locked)" :key="c.id"><option :value="String(c.id)" x-text="(c.show_emoji ? c.show_emoji + ' ' : '') + c.name" :selected="String(c.id) === catForm.parent_id"></option></template>
                 </select></label>
               <label class="ac-field" x-show="!catForm.parent_id"><span class="ac-label">Kind</span>
                 <select class="input ac-input" x-model="catForm.kind">
@@ -823,6 +823,10 @@
         <p class="ac-hint" x-show="cats.some((c) => c.locked)">
           <svg class="ac-lock-i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>
           Categories from Copilot Money or a linked workbook are read-only here: rename, recolor or remove them there.</p>
+        <div class="ac-hint ac-spare" x-show="spareCount" x-cloak>
+          <span x-text="showSpare ? 'Showing Coldbook\'s starter categories that nothing uses.' : spareCount + ' of Coldbook\'s starter categories are hidden: all your accounts come from Copilot, and no transaction uses them. They come back when you add an account of your own.'"></span>
+          <button type="button" class="chip" :aria-pressed="showSpare ? 'true' : 'false'" @click="toggleSpare()">Show Coldbook's categories</button>
+        </div>
         <template x-for="c in cmCats" :key="c.id">
           <div class="ac-cat-group">
             <div class="ac-cat" :class="c.archived && 'is-off'">
@@ -933,7 +937,7 @@
               <label class="ac-field"><span class="ac-label">Under</span>
                 <select class="input ac-input" x-model="pk.create.parent_id" @change="pkParentChanged()">
                   <option value="">Nothing (top level)</option>
-                  <template x-for="c in cats.filter((c) => !c.locked && !c.archived)" :key="c.id"><option :value="String(c.id)" x-text="(c.show_emoji ? c.show_emoji + ' ' : '') + c.name"></option></template>
+                  <template x-for="c in shownCats.filter((c) => !c.locked && !c.archived)" :key="c.id"><option :value="String(c.id)" x-text="(c.show_emoji ? c.show_emoji + ' ' : '') + c.name"></option></template>
                 </select></label>
               <label class="ac-field" x-show="!pk.create.parent_id"><span class="ac-label">Kind</span>
                 <select class="input ac-input" x-model="pk.create.kind">

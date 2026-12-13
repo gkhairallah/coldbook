@@ -61,6 +61,7 @@
 
         // transactions
         cats: [], tags: [],
+        showSpare: localStorage.getItem("coldbook:show-spare-cats") === "1",  // see shownCats
         filter: blankFilter(), periods: PERIODS, fMenu: "", fq: "",
         tx: [], txCount: 0, txTotals: null, txMore: false, txLoading: false, txLoaded: false, txSeq: 0,
         sel: [],              // selected transaction ids
@@ -373,10 +374,19 @@
             this.cats = c.categories; this.tags = t.tags;
           } catch (e) { this.error = e.message; }
         },
+        // The categories the page offers. When every account comes from Copilot, Coldbook's unused starter
+        // categories (`spare`, set by the server) only double Copilot's, so they're left out unless you ask for them
+        // in the Categories window. They come back by themselves once you add an account of your own.
+        get spareCount() { let n = 0; for (const c of this.cats) { if (c.spare) n++; for (const k of c.children) if (k.spare) n++; } return n; },
+        get shownCats() {
+          if (this.showSpare || !this.spareCount) return this.cats;
+          return this.cats.filter((c) => !c.spare).map((c) => (c.children.some((k) => k.spare) ? { ...c, children: c.children.filter((k) => !k.spare) } : c));
+        },
+        toggleSpare() { this.showSpare = !this.showSpare; localStorage.setItem("coldbook:show-spare-cats", this.showSpare ? "1" : "0"); },
         // Categories for a picker: archived ones are left out, except the one already chosen.
         pickCats(keep) {
           const ok = (c) => !c.archived || String(c.id) === String(keep);
-          return this.cats.filter((c) => ok(c) || c.children.some(ok)).map((c) => ({ ...c, usable: ok(c), children: c.children.filter(ok) }));
+          return this.shownCats.filter((c) => ok(c) || c.children.some(ok)).map((c) => ({ ...c, usable: ok(c), children: c.children.filter(ok) }));
         },
         catName(id) {
           for (const c of this.cats) {
@@ -393,8 +403,8 @@
         // a subcategory that matches shows under its category.
         get cmCats() {
           const q = this.cmQ.trim().toLowerCase();
-          if (!q) return this.cats;
-          return this.cats.map((c) => {
+          if (!q) return this.shownCats;
+          return this.shownCats.map((c) => {
             const hit = c.name.toLowerCase().includes(q);
             const kids = hit ? c.children : c.children.filter((k) => k.name.toLowerCase().includes(q));
             return hit || kids.length ? { ...c, children: kids } : null;
@@ -530,7 +540,7 @@
         get tagOptions() { return this.tags.map((t) => t.name).filter((n) => this.fMatches(n)); },
         get catOptions() {
           const q = this.fq.trim().toLowerCase(), has = (n) => !q || n.toLowerCase().includes(q), out = [];
-          for (const c of this.cats) {
+          for (const c of this.shownCats) {
             const kids = (c.children || []).filter((k) => !k.archived || this.picked("cat", k.id));
             const showTop = (!c.archived || this.picked("cat", c.id)) && (has(c.name) || kids.some((k) => has(k.name)));
             if (showTop) out.push({ id: c.id, sub: false, kids: kids.length > 0 });

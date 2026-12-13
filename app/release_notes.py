@@ -13,6 +13,16 @@ ROOT = Path(__file__).resolve().parent.parent
 
 RELEASES: list[dict] = [
     {
+        "version": "0.8.9",
+        "build": 19,
+        "date": "2026-12-13",
+        "title": "Fewer duplicate categories with Copilot",
+        "highlights": [
+            ("Only the categories you use", "When all your accounts come from Copilot Money, Coldbook's own starter categories that no transaction uses are hidden from the filters, pickers and Spending, so you see Copilot's categories without look-alike duplicates. Nothing is deleted: add an account of your own and they come back, or turn on \"Show Coldbook's categories\" in the Categories window."),
+        ],
+        "fixes": [],
+    },
+    {
         "version": "0.8.8",
         "build": 18,
         "date": "2026-12-13",

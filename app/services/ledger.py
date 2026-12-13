@@ -535,8 +535,30 @@ def categories(s: Session) -> list[dict]:
             tops[c.parent_id]["children"].append(view(c))
         else:  # its parent is gone: shown at the top level rather than lost
             tops[c.id] = {**view(c), "parent_id": None}
+    _mark_spare_starters(s, tops)
     order = {k: i for i, k in enumerate(CATEGORY_KINDS)}
     return sorted(tops.values(), key=lambda c: (order.get(c["kind"], 9), c["name"].casefold()))
+
+
+STARTER_NAMES = {(None, n.casefold()) for n, *_ in DEFAULT_CATEGORIES} | \
+    {(n.casefold(), k.casefold()) for n, _, _, _, kids in DEFAULT_CATEGORIES for k, _ in kids}
+
+
+def _mark_spare_starters(s: Session, tops: dict[int, dict]) -> None:
+    """Sets `spare` on Coldbook's starter categories that nothing needs: when every account comes from Copilot Money
+    (none kept here, imported or from a workbook), a starter category that no transaction uses only doubles Copilot's
+    own. The pages leave spare ones out unless you ask to see them; nothing is deleted, and they all come back as
+    soon as you add an account of your own. Categories you made, and starters in use, are never spare."""
+    sources = set(s.exec(select(LedgerAccount.source).distinct()).all())
+    own = sources != {"copilot"}  # no accounts yet, or one of your own: every category shows
+    for t in tops.values():
+        kids_spare = True
+        for k in t["children"]:
+            k["spare"] = (not own and k["source"] == "manual" and not k["transactions"]
+                          and (t["name"].casefold(), k["name"].casefold()) in STARTER_NAMES)
+            kids_spare = kids_spare and k["spare"]
+        t["spare"] = (not own and t["source"] == "manual" and not t["transactions"] and kids_spare
+                      and (None, t["name"].casefold()) in STARTER_NAMES)
 
 
 def _category(s: Session, cid) -> Category:

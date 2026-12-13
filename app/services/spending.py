@@ -564,6 +564,8 @@ def options(s: Session) -> dict:
     out = []
     for t in book.categories(s):
         for c in [t] + t["children"]:
+            if c.get("spare"):  # an unused starter category next to Copilot's (see ledger._mark_spare_starters)
+                continue
             out.append({"id": c["id"], "name": c["name"], "parent_id": c["parent_id"], "kind": c["kind"],
                         "emoji": c["show_emoji"], "color": c["show_color"], "archived": c["archived"],
                         "transactions": c["transactions"]})
