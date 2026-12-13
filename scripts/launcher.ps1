@@ -32,7 +32,7 @@ function Mark([string]$msg) {
   Add-Content -Path $TLog -Value $s
 }
 function Up {
-  try { Invoke-WebRequest -UseBasicParsing -ErrorAction Stop -TimeoutSec 1 -Uri "${Api}manifest.json" | Out-Null; return $true }
+  try { Invoke-WebRequest -UseBasicParsing -ErrorAction Stop -TimeoutSec 1 -Uri "${Api}api/auth/status" | Out-Null; return $true }
   catch { return $false }
 }
 Mark 'clicked'

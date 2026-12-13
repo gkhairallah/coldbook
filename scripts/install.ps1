@@ -60,7 +60,7 @@ $StartLnk = Join-Path ([Environment]::GetFolderPath('Programs')) "$AppName.lnk"
 $DesktopLnk = Join-Path ([Environment]::GetFolderPath('Desktop')) "$AppName.lnk"
 
 function Up {
-  try { Invoke-WebRequest -UseBasicParsing -ErrorAction Stop -TimeoutSec 1 -Uri "${Api}manifest.json" | Out-Null; return $true }
+  try { Invoke-WebRequest -UseBasicParsing -ErrorAction Stop -TimeoutSec 1 -Uri "${Api}api/auth/status" | Out-Null; return $true }
   catch { return $false }
 }
 function Headers {

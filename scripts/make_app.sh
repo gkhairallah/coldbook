@@ -52,7 +52,7 @@ URL="http://localhost:$PORT/"    # the browser opens localhost: passkeys need a 
 # The server writes this owner-only token so the launcher can check and restart it while the app is locked.
 TOKEN_HDR="X-Launcher-Token: $(cat "$PROJECT/data/.launcher_token" 2>/dev/null)"
 
-up() { curl -fsS -o /dev/null --max-time 1 "${API}manifest.json"; }
+up() { curl -fsS -o /dev/null --max-time 1 "${API}api/auth/status"; }
 TLOG="$PROJECT/data/launcher.log"; T0=$(perl -MTime::HiRes=time -e 'printf "%.2f", time')
 mark() { printf '%s +%ss %s\n' "$(date '+%F %T')" "$(perl -MTime::HiRes=time -e "printf '%.1f', time-$T0")" "$1" >>"$TLOG"; }
 mark "clicked"

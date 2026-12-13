@@ -59,7 +59,7 @@ APP_BUNDLE="$APP_NAME.app"
 AGENT="gui/$(id -u)/$LAUNCHD_LABEL"
 PLIST="$HOME/Library/LaunchAgents/$LAUNCHD_LABEL.plist"
 
-up() { curl -fsS -o /dev/null --max-time 1 "${API}manifest.json" 2>/dev/null; }
+up() { curl -fsS -o /dev/null --max-time 1 "${API}api/auth/status" 2>/dev/null; }
 token_hdr() { printf 'X-Launcher-Token: %s' "$(cat "$PROJECT/data/.launcher_token" 2>/dev/null)"; }
 
 # Stops a running server cleanly. Waits for a running sync to finish (up to 3 minutes) rather than cut it off.
