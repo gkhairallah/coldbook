@@ -11,7 +11,7 @@ from __future__ import annotations
 import datetime as dt
 from datetime import date
 
-from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from fastapi.responses import HTMLResponse
 from pydantic import BaseModel, Field
 from sqlmodel import Session
@@ -213,11 +213,13 @@ class TxIn(BaseModel):
 
 
 @router.get("/api/book/transactions")
-def list_transactions(s: Session = Depends(get_session), account_id: int | None = None, start: date | None = None,
-                      end: date | None = None, period: str | None = None, category_id: int | None = None,
-                      tag: str | None = None, type: str | None = None, q: str | None = None,
+def list_transactions(s: Session = Depends(get_session), account_id: list[int] | None = Query(None),
+                      start: date | None = None, end: date | None = None, period: str | None = None,
+                      category_id: list[int] | None = Query(None), tag: list[str] | None = Query(None),
+                      type: str | None = None, q: str | None = None,
                       uncategorized: bool = False, source: str | None = None, limit: int = 50, offset: int = 0):
-    """Newest first. `period` (month, last_month, 30d, 90d, ytd, year, all) is a shortcut for start and end."""
+    """Newest first. `period` (month, last_month, 30d, 90d, ytd, year, all) is a shortcut for start and end.
+    Repeat account_id, category_id (0 = no category) or tag to match any of several."""
     if period:
         start, end = book.period(period)
     return book.list_tx(s, account_id=account_id, start=start, end=end, category_id=category_id, tag=tag, type=type,

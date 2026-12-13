@@ -382,25 +382,62 @@
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
               <input class="input" type="search" x-model="filter.q" @input.debounce.250ms="applyFilter()" placeholder="Search" aria-label="Search payee or note" title="Search payee or note">
             </label>
-            <select class="input ac-input ac-filter" x-model="filter.account_id" @change="applyFilter()" aria-label="Account">
-              <option value="">All accounts</option>
-              <template x-for="x in (a ? a.accounts : [])" :key="x.id"><option :value="String(x.id)" x-text="x.name + (x.closed ? ' (closed)' : '')" :selected="String(x.id) === filter.account_id"></option></template>
-            </select>
             <select class="input ac-input ac-filter" x-model="filter.period" @change="applyFilter()" aria-label="Period">
               <template x-for="p in periods" :key="p[0]"><option :value="p[0]" x-text="p[1]" :selected="p[0] === filter.period"></option></template>
             </select>
-            <div class="ac-filter ac-filter-pk">{{ catfield('filter', "(filter.uncategorized ? 'none' : filter.category_id)", 'All categories', 'Category', 'none', 'No category') }}</div>
-            <div class="ac-filter ac-filter-pk" x-show="tags.length">
-              <button type="button" class="input ac-input ac-pk-btn" @click="pkOpen('tag', 'filter', $event)" @keydown="pkKeyOpen('tag', 'filter', $event)"
-                      aria-haspopup="dialog" :aria-expanded="pkIs('tag', 'filter') ? 'true' : 'false'" aria-label="Tag">
-                <template x-if="filter.tag">{{ tagpill('filter.tag') }}</template>
-                <template x-if="!filter.tag"><span class="ac-pk-ph">All tags</span></template>
-                <svg class="ac-pk-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
-              </button>
-            </div>
-            <button type="button" class="chip" :aria-pressed="filter.uncategorized ? 'true' : 'false'" @click="filter.uncategorized = !filter.uncategorized; filter.category_id = ''; applyFilter()">No category</button>
+            <template x-for="f in [{ id: 'acc', label: 'Accounts', show: a && a.accounts.length > 1 }, { id: 'cat', label: 'Categories', show: cats.length }, { id: 'tag', label: 'Tags', show: tags.length }]" :key="f.id">
+              <div class="sp-fwrap ac-fwrap" x-show="f.show" @click.outside="fMenu === f.id && (fMenu = '')" @keydown.escape.stop="fMenu = ''">
+                <button type="button" class="input ac-input sp-fbtn" :class="listOf(f.id).length && 'is-on'" :aria-expanded="fMenu === f.id ? 'true' : 'false'" aria-haspopup="true" :aria-label="f.label + ': ' + filterSummary(f.id)" @click="openFilter(f.id)">
+                  <span class="sp-fbtn-t" x-text="filterSummary(f.id)"></span>
+                  <svg class="sp-ico ac-fchev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+                </button>
+                <div class="sp-menu sp-fmenu ac-fmenu" x-show="fMenu === f.id" x-cloak role="dialog" :aria-label="'Filter by ' + f.label.toLowerCase()"
+                     x-transition:enter="pop-enter" x-transition:enter-start="pop-from" x-transition:enter-end="pop-to">
+                  <input class="input ac-input sp-fsearch" type="search" :data-fq="f.id" x-model="fq" :placeholder="'Search ' + f.label.toLowerCase()" autocomplete="off">
+                  <div class="sp-flist" role="group" :aria-label="f.label">
+                    <template x-if="f.id === 'acc'">
+                      <div>
+                        <template x-for="x in accOptions" :key="x.id">
+                          <label class="sp-fopt"><input type="checkbox" :checked="picked('acc', x.id)" @change="togglePick('acc', x.id)">
+                            <span class="ac-fopt-t" x-text="x.name"></span><span class="pf-tag is-closed" x-show="x.closed">Closed</span></label>
+                        </template>
+                      </div>
+                    </template>
+                    <template x-if="f.id === 'cat'">
+                      <div>
+                        <template x-for="c in catOptions" :key="c.id">
+                          <label class="sp-fopt" :class="c.sub && 'is-sub'"><input type="checkbox" :checked="picked('cat', c.id)" @change="togglePick('cat', c.id)">
+                            <template x-if="c.none"><span class="ac-pk-ph is-set">No category</span></template>
+                            <template x-if="!c.none">{{ catpill('c.id', 'is-sm', path=False) }}</template>
+                            <span class="sp-fhint" x-show="c.kids">with its subcategories</span></label>
+                        </template>
+                      </div>
+                    </template>
+                    <template x-if="f.id === 'tag'">
+                      <div>
+                        <template x-for="t in tagOptions" :key="t">
+                          <label class="sp-fopt"><input type="checkbox" :checked="picked('tag', t)" @change="togglePick('tag', t)">{{ tagpill('t') }}</label>
+                        </template>
+                      </div>
+                    </template>
+                    <div class="sp-fnone" x-show="(f.id === 'acc' ? accOptions : f.id === 'cat' ? catOptions : tagOptions).length === 0">Nothing matches.</div>
+                  </div>
+                  <div class="sp-ffoot">
+                    <button type="button" class="btn btn-ghost" @click="clearPick(f.id)" :disabled="!listOf(f.id).length">Clear</button>
+                    <button type="button" class="btn btn-primary" @click="fMenu = ''">Done</button>
+                  </div>
+                </div>
+              </div>
+            </template>
+            <button type="button" class="chip" :aria-pressed="picked('cat', 0) ? 'true' : 'false'" @click="togglePick('cat', 0)" title="Transactions with no category (transfers aside)">No category</button>
             <button type="button" class="btn btn-ghost ac-clear" x-show="filtered" @click="clearFilter()">Clear</button>
             <button type="button" class="btn btn-ghost ac-cats-btn" @click="openCats()" title="Add, rename or remove categories and tags">Categories</button>
+          </div>
+          <div class="sp-chips ac-chips" x-show="chips.length" x-cloak>
+            <template x-for="c in chips" :key="c.which + ':' + c.v">
+              <span class="sp-chip"><span class="ac-chip-t" x-text="chipName(c.which, c.v)"></span>
+                <button type="button" class="sp-chip-x" @click="togglePick(c.which, c.v)" :aria-label="'Remove filter ' + chipName(c.which, c.v)">×</button></span>
+            </template>
           </div>
           <div class="ac-dates" x-show="filter.period === 'custom'" x-cloak>
             <label class="ac-field"><span class="ac-label">From</span><input type="date" class="input ac-input" x-model="filter.start" @change="applyFilter()"></label>
@@ -412,6 +449,11 @@
             <div class="ac-total"><span class="ac-total-k">Money in</span><span class="ac-total-v num text-in" x-text="txTotals ? cash(txTotals.in) : ''"></span></div>
             <div class="ac-total"><span class="ac-total-k">Money out</span><span class="ac-total-v num" x-text="txTotals ? cash(txTotals.out) : ''"></span></div>
             <div class="ac-total"><span class="ac-total-k">Net</span><span class="ac-total-v num" :class="txTotals && tone(txTotals.net)" x-text="txTotals ? signed(txTotals.net) : ''"></span></div>
+            <div class="ac-total" title="Money moved between accounts (transfers and trades): not counted as money in or out">
+              <span class="ac-total-k">Transfers</span>
+              <span class="ac-total-v num text-fg-2" x-text="txTotals ? (txTotals.transfers_out ? cash(txTotals.transfers_out) : txTotals.transfers_in ? signed(txTotals.transfers_in) : cash(0)) : ''"></span>
+              <span class="ac-total-sub num" x-show="txTotals && txTotals.transfers_out && txTotals.transfers_in" x-text="txTotals ? signed(txTotals.transfers_in) + ' in' : ''"></span>
+            </div>
             <div class="ac-total"><span class="ac-total-k" x-text="filtered ? 'Matching' : 'Transactions'">Transactions</span><span class="ac-total-v num" x-text="txCount.toLocaleString('en-US')"></span></div>
           </div>
           <div class="ac-totals-note" x-show="txTotals && txTotals.other_currency" x-text="totalsNote()"></div>
