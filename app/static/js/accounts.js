@@ -92,12 +92,30 @@
 
         // ---- tabs and the address bar -------------------------------------------
         readHash() {
-          const [name, id] = location.hash.replace(/^#/, "").split("/");
+          const raw = location.hash.replace(/^#/, ""), cut = raw.indexOf("?");
+          const [name, id] = (cut < 0 ? raw : raw.slice(0, cut)).split("/");
           if (name === "excel") { if (!this.xl) this.openExcel(["template", "import", "link"].includes(id) ? id : ""); return; }
           const tab = name === "transactions" ? "transactions" : "accounts";
+          if (tab === "transactions" && cut >= 0) { this.filterFromLink(new URLSearchParams(raw.slice(cut + 1))); return; }
           if (tab !== this.tab) this.showTab(tab, false);
           else if (tab === "transactions" && !this.txLoaded) this.loadTx();
           if (tab === "accounts" && id && (!this.det || this.det.id !== +id)) this.openAccount(+id);
+        },
+        // #transactions?start=2026-11-01&end=2026-11-30&category_id=3 (also account_id, tag, q, uncategorized, period):
+        // how the Spending page opens the list on exactly the rows behind one of its numbers.
+        filterFromLink(q) {
+          const f = blankFilter(), day = (v) => (/^\d{4}-\d{2}-\d{2}$/.test(v || "") ? v : ""), id = (v) => (/^\d+$/.test(v || "") ? v : "");
+          f.account_id = id(q.get("account_id")); f.category_id = id(q.get("category_id"));
+          f.tag = q.get("tag") || ""; f.q = q.get("q") || "";
+          f.uncategorized = ["1", "true"].includes(q.get("uncategorized") || "");
+          f.start = day(q.get("start")); f.end = day(q.get("end"));
+          if (f.start || f.end) f.period = "custom";
+          else if (this.periods.some((p) => p[0] === q.get("period"))) f.period = q.get("period");
+          this.filter = f;
+          this.tab = "transactions";
+          this.entMenu = false;
+          history.replaceState(null, "", "#transactions");
+          this.loadTx();
         },
         showTab(tab, push = true) {
           this.tab = tab;

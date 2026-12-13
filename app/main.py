@@ -18,6 +18,7 @@ from app.api.tax import router as tax_router
 from app.api.networth import router as networth_router
 from app.api.history import router as history_router
 from app.api.performance import router as performance_router
+from app.api.spending import router as spending_router
 from app.api.ledger import router as ledger_router
 from app.api.workbook import router as workbook_router
 from app.api.import_wizard import router as import_wizard_router
@@ -189,6 +190,7 @@ app.include_router(tax_router)
 app.include_router(networth_router)
 app.include_router(history_router)
 app.include_router(performance_router)
+app.include_router(spending_router)
 app.include_router(ledger_router)
 app.include_router(workbook_router)
 app.include_router(import_wizard_router)  # any spreadsheet, through a mapping; the AI helper refuses until its plugin is on

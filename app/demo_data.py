@@ -768,7 +768,8 @@ def _other_assets(s: Session, demo: Demo, kv) -> None:
 
 def _book(s: Session, demo: Demo) -> None:
     """Accounts Jane keeps by hand on the Accounts page (app/services/ledger.py): a credit union checking and
-    savings account with about 18 months of transactions, and a brokerage account with holdings. Other banks and
+    savings account with about two years of transactions (enough for the Spending page to compare with a year
+    ago), and a brokerage account with holdings. Other banks and
     names than the Copilot-style accounts above, so nothing is counted twice. Its own random stream, so the rest
     of the sample is the same as before."""
     from app.models import BalancePoint, Category, Holding, LedgerAccount, LedgerTx, LedgerTxTag, PayeeMemory, Tag
@@ -776,12 +777,13 @@ def _book(s: Session, demo: Demo) -> None:
 
     rng = random.Random(f"coldbook-demo-book:{demo.seed}")
     as_of = demo.as_of
-    start = (as_of - timedelta(days=548)).replace(day=1)
+    start = (as_of - timedelta(days=710)).replace(day=1)
     book.ensure_seeded(s)
-    cats = {}
+    cats, kinds = {}, {}
     for c in s.exec(select(Category)).all():
         parent = s.get(Category, c.parent_id) if c.parent_id else None
         cats[f"{parent.name}/{c.name}" if parent else c.name] = c.id
+        kinds[c.id] = c.kind
 
     chk = LedgerAccount(name="Share Draft Checking", institution="Cedar Valley Credit Union", category="cash",
                         opening_balance=3_240.18, opening_date=start, notes="Household bills account, kept by hand")
@@ -809,7 +811,9 @@ def _book(s: Session, demo: Demo) -> None:
         seen[key] = seen.get(key, -1) + 1
         when = _utc(day, 12)
         tx = LedgerTx(account_id=acct.id, date=day, amount=amount, payee=payee, memo=memo, category_id=cats.get(cat),
-                      type=typ or ("income" if amount > 0 else "expense"), pending=(as_of - day).days <= 1 and amount < 0,
+                      # Like the app: the category decides, so money back in a spending category is a refund.
+                      type=typ or kinds.get(cats.get(cat)) or ("income" if amount > 0 else "expense"),
+                      pending=(as_of - day).days <= 1 and amount < 0,
                       dedupe_hash=book.dedupe_hash(acct.id, day, amount, payee, seen[key]), created_at=when, updated_at=when)
         s.add(tx)
         made.append(tx)
@@ -840,8 +844,8 @@ def _book(s: Session, demo: Demo) -> None:
         def d(day: int) -> date:
             return date(y, m, min(day, last))
 
-        for payday in (15, last):
-            add(chk, d(payday), 1_684.20 + (55.0 if n >= 9 else 0.0), "Brightwater Studio payroll", "Income/Salary")
+        for payday in (5, 20):
+            add(chk, d(payday), 1_684.20 + (55.0 if n >= 14 else 0.0), "Brightwater Studio payroll", "Income/Salary")
         add(chk, d(1), -1_150.00, "Elmwood Property Mgmt", "Housing/Rent or mortgage", memo="Studio rent")
         add(chk, d(6), -round(rng.uniform(72, 148), 2), "Cedar Valley Power", "Utilities/Electricity & gas")
         add(chk, d(11), -64.99, "Fiberline Internet", "Utilities/Internet & phone")
@@ -877,6 +881,10 @@ def _book(s: Session, demo: Demo) -> None:
             add(chk, d(27), 92.40, "Brightwater Studio", "Education", memo="Expense claim paid", tag="Reimbursable")
         if m == 4:
             add(chk, d(13), -318.00, "State Revenue Dept", "Taxes", memo="Balance due with the return")
+        if n % 5 == 3:  # something sent back: the refund comes off Shopping
+            add(chk, d(23), 42.50, "Northside Outfitters", "Shopping", memo="Returned boots, refund")
+        if m == 12:
+            add(chk, d(5), -148.60, "Paper & Pine", "Gifts & donations", memo="Holiday presents", tag="Household")
         add(sav, d(last), round(11_800 * 0.041 / 12 * (1 + n * 0.018), 2), "Dividend (interest)", "Income/Interest")
     s.flush()
 

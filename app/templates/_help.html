@@ -327,6 +327,40 @@
             <p>Backups include all of this. Reset Database removes it.</p>
           </div>
 
+          <!-- Spending -->
+          <div x-show="helpTab === 'spending'" class="settings-pane">
+            <div class="settings-h">Spending</div>
+            <p class="settings-p">Where your money came from and where it went, and how that compares with an earlier period. Open it with the <a class="help-link" href="/spending">Spending</a> button at the top of the dashboard, or with <b>See spending</b> on the Accounts page. It's worked out from the transactions on the <a class="help-link" href="/accounts#transactions">Transactions</a> tab, however they got there: typed in, imported from a spreadsheet, or read from a linked workbook. Nothing is sent anywhere.</p>
+            <h3>Periods and comparisons</h3>
+            <ul>
+              <li><b>Week, Month, Quarter, Year</b>: this week (from Monday), month, quarter or year, up to today. <b>More</b> has the last 30, 90 and 365 days, last month, last quarter, last year, and your own dates.</li>
+              <li><b>Previous period</b> compares with the same stretch right before: this month so far against the same days of last month, last month against the month before it, the last 30 days against the 30 days before.</li>
+              <li><b>A year ago</b> compares with the same dates one year earlier.</li>
+              <li>The page always shows both date ranges. If there are no transactions at all in the earlier range, it says so instead of showing a change.</li>
+            </ul>
+            <h3>What counts</h3>
+            <ul>
+              <li><b>Income</b> and <b>Spending</b> come from the kind of each transaction, which follows its category. <b>Net</b> is income minus spending, and <b>Savings rate</b> is net as a share of income.</li>
+              <li><b>Refunds</b>: money back in a spending category is taken off that category. If a category got more back than was spent, it shows as a net refund.</li>
+              <li><b>Transfers</b> between your own accounts, credit card payments and investment trades are not income or spending. They appear under Cash flow by account only.</li>
+              <li><b>Credit cards</b>: a purchase counts as spending on the day you made it. Paying the card off is a transfer, so nothing is counted twice.</li>
+              <li><b>Pending</b> transactions are included, and a note says how much is still pending. Transactions dated in the future are left out.</li>
+              <li>Amounts are in US dollars. Accounts in another currency are left out and named in a note. Closed accounts, and accounts you don't count in net worth, are included.</li>
+              <li><b>No category</b> has its own row. When it's more than a tenth of your spending, the page suggests filing those transactions.</li>
+            </ul>
+            <h3>Reading the page</h3>
+            <ul>
+              <li>The colors say what a change means: more income or more left over is green, less is red. Spending going up is shown in amber, and going down in green.</li>
+              <li><b>Month by month</b> always shows the last 13 months, with the months of the period you picked highlighted. Hover or tap a month for its numbers.</li>
+              <li>Open a category to see its subcategories. The arrow at the end of a row opens the Transactions tab on exactly those transactions. Payees, tags and accounts open the same way.</li>
+              <li><b>By tag</b>: a transaction with several tags counts under each of them, so tags can add up to more than the total.</li>
+              <li><b>Save or print</b> gives you the categories or the transactions as a CSV file, or a printed copy of the page.</li>
+            </ul>
+            <h3>Views and privacy</h3>
+            <p>The All, Mine and Entity switch works like on the dashboard: in Mine, each transaction counts at your share of its account. Discreet view (<kbd>D</kbd>) hides the amounts and keeps the percentages.</p>
+            <p>Record keeping only. Not financial advice.</p>
+          </div>
+
           <!-- Performance -->
           <div x-show="helpTab === 'performance'" class="settings-pane">
             <div class="settings-h">Performance</div>
