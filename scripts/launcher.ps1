@@ -75,7 +75,7 @@ if (-not (Up)) {
     -RedirectStandardOutput (Join-Path $Data 'server.log') -RedirectStandardError (Join-Path $Data 'server-err.log') `
     -ArgumentList @('run', 'uvicorn', 'app.main:app', '--host', '127.0.0.1', '--port', $Port,
                     '--no-proxy-headers', '--timeout-graceful-shutdown', '2')
-  for ($i = 0; $i -lt 120; $i++) { if (Up) { break }; Start-Sleep -Milliseconds 250 }
+  for ($i = 0; $i -lt 480; $i++) { if (Up) { break }; Start-Sleep -Milliseconds 250 }   # up to 2 min: the first start after an update can be slow
   if (-not (Up)) {
     Mark 'server did not start'
     (New-Object -ComObject WScript.Shell).Popup("Details are in data\server-err.log and data\app.log in the app folder.", 0, "$AppName didn't start", 16) | Out-Null
