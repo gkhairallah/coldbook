@@ -147,7 +147,10 @@ def _gate(request: Request):
     path, method = request.url.path, request.method
     host = (request.url.hostname or "").strip("[]")
     # Passkeys only work on a domain, so pages always open at localhost (cookies are per host too).
-    if host in ("127.0.0.1", "::1") and method == "GET" and not path.startswith(("/api/", "/ui/", "/static/")):
+    # Static files stay put: launchers check /manifest.json at 127.0.0.1, and on Windows a redirect to
+    # localhost tries ::1 first, where nothing listens, which outlasts the launcher's 1 s check.
+    if (host in ("127.0.0.1", "::1") and method == "GET" and not path.startswith(("/api/", "/ui/", "/static/"))
+            and path not in ("/manifest.json", "/sw.js", "/favicon.ico")):
         port = request.url.port or get_settings().PORT
         q = f"?{request.url.query}" if request.url.query else ""
         return RedirectResponse(f"http://localhost:{port}{path}{q}", status_code=307)

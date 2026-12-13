@@ -13,6 +13,14 @@ ROOT = Path(__file__).resolve().parent.parent
 
 RELEASES: list[dict] = [
     {
+        "version": "0.8.6",
+        "build": 16,
+        "date": "2026-12-12",
+        "title": "Windows launch fix",
+        "highlights": [],
+        "fixes": ["On Windows, Coldbook opens again after installing and from its shortcut. It used to wait on \"Opening Coldbook\" and never open."],
+    },
+    {
         "version": "0.8.5",
         "build": 15,
         "date": "2026-12-12",

@@ -252,6 +252,13 @@ def test_loopback_ip_redirects_to_localhost(client):
     assert r.status_code == 307 and r.headers["location"] == "http://localhost:8787/tax?x=1"
 
 
+def test_launcher_health_checks_answer_at_the_loopback_ip_without_a_redirect(client):
+    # Windows launchers check 127.0.0.1; a redirect to localhost tries ::1 first and times out there.
+    for path in ("/api/auth/status", "/manifest.json"):
+        r = client.get(f"http://127.0.0.1:8787{path}", follow_redirects=False)
+        assert r.status_code == 200, path
+
+
 def test_auth_file_is_private_and_has_no_secrets(client, auth):
     code = _setup(client)
     p = auth.auth_path()
