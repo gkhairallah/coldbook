@@ -301,7 +301,8 @@ def test_a_transfer_is_written_on_both_sides_and_never_doubled(client):  # noqa:
     # Read again: nothing new, and the written side is found again rather than written twice.
     again = _preview(client, simple(rows))
     assert again["nothing_to_do"] and _counts(again, "transactions") == (0, 0, 6, 0, 0)
-    assert client.get(f"{B}/transactions").json()["totals"] == {"in": 0.0, "out": 0.0, "net": 0.0, "other_currency": 0}
+    assert client.get(f"{B}/transactions").json()["totals"] == {"in": 0.0, "out": 0.0, "net": 0.0, "other_currency": 0,
+                                                                   "transfers_in": 550, "transfers_out": -557}
 
 
 def test_a_transfer_between_currencies_needs_both_rows(client):  # noqa: F811

@@ -449,6 +449,11 @@
             <div class="ac-total"><span class="ac-total-k">Money in</span><span class="ac-total-v num text-in" x-text="txTotals ? cash(txTotals.in) : ''"></span></div>
             <div class="ac-total"><span class="ac-total-k">Money out</span><span class="ac-total-v num" x-text="txTotals ? cash(txTotals.out) : ''"></span></div>
             <div class="ac-total"><span class="ac-total-k">Net</span><span class="ac-total-v num" :class="txTotals && tone(txTotals.net)" x-text="txTotals ? signed(txTotals.net) : ''"></span></div>
+            <div class="ac-total" title="Money moved between accounts (transfers and trades): not counted as money in or out">
+              <span class="ac-total-k">Transfers</span>
+              <span class="ac-total-v num text-fg-2" x-text="txTotals ? (txTotals.transfers_out ? cash(txTotals.transfers_out) : txTotals.transfers_in ? signed(txTotals.transfers_in) : cash(0)) : ''"></span>
+              <span class="ac-total-sub num" x-show="txTotals && txTotals.transfers_out && txTotals.transfers_in" x-text="txTotals ? signed(txTotals.transfers_in) + ' in' : ''"></span>
+            </div>
             <div class="ac-total"><span class="ac-total-k" x-text="filtered ? 'Matching' : 'Transactions'">Transactions</span><span class="ac-total-v num" x-text="txCount.toLocaleString('en-US')"></span></div>
           </div>
           <div class="ac-totals-note" x-show="txTotals && txTotals.other_currency" x-text="totalsNote()"></div>

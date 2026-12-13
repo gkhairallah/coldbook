@@ -2259,3 +2259,12 @@ html.light .ac-pk-create .ac-form-foot { background: #fff; }
 .ac-pk-btn .ac-pill-p, .ac-pk-btn .ac-pill-e, .ac-pk-btn .ac-pill-dot { flex: none; }
 .ac-pk-tags { overflow: visible; }
 @media (max-width: 640px) { .ac-fwrap { flex: 1 1 calc(50% - 4px); } .ac-fwrap .sp-fbtn { max-width: none; } .ac-fmenu { left: 8px; right: 8px; } }
+
+/* Transactions totals: a fifth tile for transfers, so money that moved is shown rather than silently left out. */
+.ac-totals { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+.ac-total-sub { font-size: 11.5px; color: var(--color-fg-3); }
+@media (max-width: 900px) { .ac-totals { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@media (max-width: 640px) { .ac-totals { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.ac-c-cat .ac-pill { white-space: nowrap; overflow: hidden; }
+.ac-c-cat .ac-pill > span:last-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.ac-c-cat .ac-pill-p, .ac-c-cat .ac-pill-e, .ac-c-cat .ac-pill-dot { flex: none; }

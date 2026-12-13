@@ -19,6 +19,7 @@ RELEASES: list[dict] = [
         "title": "Transactions filters, like Spending",
         "highlights": [
             ("Pick several at once on Transactions", "Accounts > Transactions now has the same Accounts, Categories and Tags menus as Spending: tick as many as you like (No category included), see each choice as a chip, and remove it with one click. A link from Spending now carries all your filters, not just one of each."),
+            ("A Transfers total", "Next to Money in and Money out, a Transfers tile adds up the money that moved between accounts (transfers and trades). It was always left out of money in and out; now you can see how much."),
         ],
         "fixes": ["A long category or tag name stays inside its field instead of spilling out of the box.",
                   "Copilot categories drawn with an Apple Genmoji show a dot in their color instead of a red question mark (Genmoji pictures can only be drawn by Apple's apps)."],

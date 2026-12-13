@@ -566,7 +566,7 @@
         totalsNote() {
           const t = this.txTotals;
           if (!t) return "";
-          const parts = ["Transfers between accounts aren't counted as money in or out."];
+          const parts = ["Transfers between accounts aren't counted as money in or out: they are added up under Transfers."];
           if (t.other_currency) parts.push(t.other_currency + (t.other_currency === 1 ? " transaction in another currency is" : " transactions in other currencies are") + " left out of these totals.");
           return parts.join(" ");
         },

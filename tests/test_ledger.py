@@ -168,7 +168,8 @@ def test_a_non_usd_or_closed_or_uncounted_account_is_listed_but_not_totalled(cli
         assert [i["ref"] for i in networth.items(s) if i["kind"] == "ledger"] == [f"ledger_account:{usd['id']}"]
     _tx(client, eur["id"], -30, "Boulangerie")
     _tx(client, usd["id"], -10, "Bakery")
-    assert client.get(f"{B}/transactions").json()["totals"] == {"in": 0, "out": -10, "net": -10, "other_currency": 1}
+    assert client.get(f"{B}/transactions").json()["totals"] == {"in": 0, "out": -10, "net": -10, "other_currency": 1,
+                                                                   "transfers_in": 0, "transfers_out": 0}
     assert off["counted"] is False
 
 
@@ -198,7 +199,8 @@ def test_type_follows_the_category_or_the_sign(client):  # noqa: F811
     assert client.post(f"{B}/transactions", json={"account_id": 999, "amount": 5}, headers=H).status_code == 404
     assert client.post(f"{B}/transactions", json={"amount": 5}, headers=H).status_code == 400
     # Money in and out leave transfers out (the trade above was turned into a plain expense).
-    assert client.get(f"{B}/transactions").json()["totals"] == {"in": 3035, "out": -920, "net": 2115, "other_currency": 0}
+    assert client.get(f"{B}/transactions").json()["totals"] == {"in": 3035, "out": -920, "net": 2115, "other_currency": 0,
+                                                                   "transfers_in": 0, "transfers_out": -500}
 
 
 def test_a_transfer_writes_both_sides_and_keeps_them_in_step(client):  # noqa: F811
@@ -210,7 +212,8 @@ def test_a_transfer_writes_both_sides_and_keeps_them_in_step(client):  # noqa: F
     assert other["transfer_pair_id"] == t["id"] and other["tags"] == ["Rainy day"] and other["type"] == "transfer"
     assert _view(client, chk["id"])["balance"] == 750 and _view(client, sav["id"])["balance"] == 250
     # Neither side is income or spending.
-    assert client.get(f"{B}/transactions").json()["totals"] == {"in": 0, "out": 0, "net": 0, "other_currency": 0}
+    assert client.get(f"{B}/transactions").json()["totals"] == {"in": 0, "out": 0, "net": 0, "other_currency": 0,
+                                                                   "transfers_in": 250, "transfers_out": -250}
 
     # Edit the receiving side: the sending side follows (amount mirrored, same day, memo, category).
     cat = next(c for c in client.get(f"{B}/categories").json()["categories"] if c["kind"] == "transfer")["id"]
@@ -326,7 +329,8 @@ def test_list_filters_paging_order_and_totals(client):  # noqa: F811
     assert everything["count"] == 12 and len(everything["transactions"]) == 12 and not everything["has_more"]
     keys = [(t["date"], t["id"]) for t in everything["transactions"]]
     assert keys == sorted(keys, reverse=True)  # newest first, then the one added last
-    assert everything["totals"] == {"in": 6025, "out": -1808, "net": 4217, "other_currency": 0}
+    assert everything["totals"] == {"in": 6025, "out": -1808, "net": 4217, "other_currency": 0,
+                                   "transfers_in": 200, "transfers_out": -200}
     # Paging: totals are for the whole filter, not the page.
     p1, p2 = get(limit=5), get(limit=5, offset=10)
     assert len(p1["transactions"]) == 5 and p1["has_more"] and p1["totals"] == everything["totals"] and p1["count"] == 12
@@ -335,7 +339,8 @@ def test_list_filters_paging_order_and_totals(client):  # noqa: F811
     # Account, dates, category with its children, tag (any capitals), type, text, uncategorized, source.
     assert get(account_id=card["id"])["count"] == 4 and get(account_id=card["id"])["totals"]["out"] == -120.5
     recent = get(start=_days(9), end=_days(2))
-    assert recent["count"] == 6 and recent["totals"] == {"in": 0, "out": -211.9, "net": -211.9, "other_currency": 0}
+    assert recent["count"] == 6 and recent["totals"] == {"in": 0, "out": -211.9, "net": -211.9, "other_currency": 0,
+                                                 "transfers_in": 200, "transfers_out": -200}
     assert get(category_id=c["food"])["count"] == 5 and get(category_id=c["groc"])["count"] == 2
     assert get(category_id=c["food"])["totals"]["out"] == -248
     assert get(tag="WEEKLY")["count"] == 3 and get(tag="Date night")["count"] == 1 and get(tag="nope")["count"] == 0

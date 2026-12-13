@@ -1071,15 +1071,19 @@ def list_tx(s: Session, *, account_id: int | list[int] | None = None, start: dat
                   .limit(limit).offset(offset)).all()
     count = s.exec(select(func.count(LedgerTx.id)).where(*cond)).one()
     spend = and_(LedgerTx.type.not_in(NOT_SPENDING), LedgerAccount.currency == "USD")
-    money_in, money_out, other_cur = s.exec(
+    moved = and_(LedgerTx.type.in_(NOT_SPENDING), LedgerAccount.currency == "USD")  # shown apart, never hidden
+    money_in, money_out, other_cur, moved_in, moved_out = s.exec(
         select(func.coalesce(func.sum(case((and_(spend, LedgerTx.amount > 0), LedgerTx.amount), else_=0.0)), 0.0),
                func.coalesce(func.sum(case((and_(spend, LedgerTx.amount < 0), LedgerTx.amount), else_=0.0)), 0.0),
-               func.coalesce(func.sum(case((LedgerAccount.currency != "USD", 1), else_=0)), 0))
+               func.coalesce(func.sum(case((LedgerAccount.currency != "USD", 1), else_=0)), 0),
+               func.coalesce(func.sum(case((and_(moved, LedgerTx.amount > 0), LedgerTx.amount), else_=0.0)), 0.0),
+               func.coalesce(func.sum(case((and_(moved, LedgerTx.amount < 0), LedgerTx.amount), else_=0.0)), 0.0))
         .join(LedgerAccount, LedgerAccount.id == LedgerTx.account_id).where(*cond)).one()
     return {"transactions": _views(s, list(rows)), "count": count, "limit": limit, "offset": offset,
             "has_more": offset + len(rows) < count,
             "totals": {"in": round(money_in, 2), "out": round(money_out, 2), "net": round(money_in + money_out, 2),
-                       "other_currency": int(other_cur)}}
+                       "other_currency": int(other_cur),
+                       "transfers_in": round(moved_in, 2), "transfers_out": round(moved_out, 2)}}
 
 
 def payees(s: Session, q: str = "", limit: int = 8) -> list[dict]:
