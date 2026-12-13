@@ -1480,7 +1480,7 @@
                   </template>
                   <div class="flex flex-wrap items-center gap-2" x-show="passkeyOk()">
                     <input class="input !pl-3 !h-[34px] flex-1 min-w-[180px]" x-model="pkName" maxlength="60" aria-label="Passkey name" placeholder="Name, e.g. {{ P.unlock }} on {{ P.this_machine }}">
-                    <button type="button" class="btn btn-primary !h-[34px]" :disabled="pkBusy" @click="addPasskey()" x-text="pkBusy ? 'Waiting for {{ P.unlock }}…' : (sec.passkeys.length ? 'Add another passkey' : 'Add a passkey')"></button>
+                    <button type="button" class="btn btn-primary !h-[34px]" :disabled="pkBusy" @click="addPasskey()" x-text="pkBusy ? 'Waiting for {{ P.unlock|replace("'", "\\'") }}…' : (sec.passkeys.length ? 'Add another passkey' : 'Add a passkey')"></button>
                   </div>
                   <p class="text-[12px] text-fg-3" x-show="!passkeyOk()" x-cloak>Passkeys need the app at <span class="font-mono">http://localhost</span> in a browser that supports them. Open it from {{ P.launcher }}.</p>
                   <div class="text-[12.5px] text-danger" x-show="pkErr" x-text="pkErr"></div>
