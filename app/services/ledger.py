@@ -895,6 +895,7 @@ def _delete_rows(s: Session, rows: list[LedgerTx]) -> None:
     ids = [r.id for r in rows]
     for link in s.exec(select(LedgerTxTag).where(LedgerTxTag.tx_id.in_(ids))).all():
         s.delete(link)
+    s.flush()  # the tag links go first: the rows they point at can't be deleted before them (foreign keys)
     for r in rows:
         s.delete(r)
 
