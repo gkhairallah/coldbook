@@ -166,12 +166,15 @@ if (-not $FromUpdate) {
   if ($old -and $old -ne $Project) {
     Step 'Updating your existing copy'
     Note "$AppName is already installed in: $old"
+    Note 'Yes copies this version into that folder. No sets this folder up as a second, separate copy'
+    Note 'with an empty database, and the shortcuts then open this new copy instead.'
     if (Ask 'Update that copy with this version? Its data, keys and login are kept.' $true) {
       $saved = $Data; $script:Data = Join-Path $old 'data'   # stop the old copy's server with its token
       Stop-Server; $script:Data = $saved
       Hand-Over $old
     }
-    Note 'Installing this copy separately. Each copy has its own data.'
+    Warn "Installing this folder as a second copy with an empty database. Your data stays in $old."
+    Note "To go back, run the installer in $old."
   } else {
     $risky = @((Join-Path $HOME 'Downloads'), $env:OneDrive, $env:OneDriveConsumer, $env:OneDriveCommercial, $env:TEMP) |
              Where-Object { $_ -and $Project.StartsWith($_, [StringComparison]::OrdinalIgnoreCase) }
