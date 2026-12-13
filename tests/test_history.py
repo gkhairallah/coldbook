@@ -259,6 +259,25 @@ def test_daily_closes_are_fetched_once_and_cached(client):  # noqa: F811
         assert s.get(PriceCache, ("BTC", datetime(2026, 6, 2, tzinfo=UTC))).usd == 1000.0
 
 
+
+def test_daily_closes_skip_candles_already_stored_outside_the_days_asked(client):  # noqa: F811
+    """The candle request covers up to 300 days, past the last day asked. A close already stored there (from an
+    earlier, longer request) must not be added again: that failed the whole snapshot with a UNIQUE error."""
+    from app.services.prices import PriceService
+
+    def candles(req):
+        start = datetime.fromisoformat(req.url.params["start"])
+        return httpx.Response(200, json=[[int((start + timedelta(days=i)).timestamp()), 0, 0, 0, 2000.0 + i, 0]
+                                         for i in range(10)])
+
+    svc = PriceService(http=httpx.Client(transport=httpx.MockTransport(candles)))
+    with _session() as s:
+        s.add(PriceCache(asset="BTC", hour_utc=datetime(2026, 6, 8, tzinfo=UTC), usd=1.0))  # beyond the days asked
+        s.commit()
+        got = svc.daily_closes(s, "BTC", [date(2026, 6, 1), date(2026, 6, 2)])
+        assert got == {date(2026, 6, 1): 2000.0, date(2026, 6, 2): 2001.0}
+        assert s.get(PriceCache, ("BTC", datetime(2026, 6, 8, tzinfo=UTC))).usd == 1.0
+
 # ---------------------------------------------------------------------------
 # Reading
 # ---------------------------------------------------------------------------

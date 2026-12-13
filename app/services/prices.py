@@ -207,7 +207,7 @@ class PriceService:
             for row in rows if isinstance(rows, list) else []:
                 t = datetime.fromtimestamp(int(row[0]), tz=timezone.utc) + timedelta(days=1)  # when the candle closed
                 close = float(row[4])
-                if close > 0 and t not in cached:
+                if close > 0 and lo <= t <= hi and t not in cached:  # outside lo..hi may already be stored
                     cached[t] = close
                     session.add(PriceCache(asset=asset, hour_utc=t, usd=close))
             session.commit()  # never hold the database locked across requests
