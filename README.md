@@ -14,6 +14,8 @@ _Screenshots use built-in sample data (Jane Doe, Acme LLC), never a real portfol
 
 - **Hardware wallets, read-only.** Bitcoin and Litecoin from extended public keys (Legacy, SegWit, Native SegWit, Taproot, auto-detected), Ethereum, Solana and XRP by address. Public keys only: the app can see balances but can never move coins off your wallet.
 - **Coinbase.** Read-only sync of balances, purchases and activity with a View key. Optional buys, recurring buys, sends to your own hardware wallet and moves between Coinbase portfolios, each with its own narrowly scoped key.
+- **Accounts and transactions you keep yourself.** Bank, card, loan and investment accounts with just a balance, or with every transaction, categories, tags, holdings and transfers. Type them in, use the Excel template, import a workbook once (with undo), link a workbook that is read at every sync, or import any spreadsheet through an on-screen mapping you can save.
+- **Spending and performance.** Income, spending, net and savings rate for a week, month, quarter or year against the period before or a year ago, by category, payee, tag and account, with CSV export and print. A daily history shows how net worth and each account moved, like for like.
 - **Cost basis and taxes (US only).** Per-wallet FIFO lots with optional HIFO standing orders, Form 8949 boxes, income, year-end lots and a ZIP to hand to your CPA. Missing basis is flagged, never guessed. Record keeping, not tax advice.
 
 - **Net worth.** Properties (your own estimates, RentCast, last sale plus a regional house-price index), manual accounts such as a pension, and a gold and silver inventory valued at spot.
@@ -32,6 +34,7 @@ _Screenshots use built-in sample data (Jane Doe, Acme LLC), never a real portfol
 
 | Plugin | What it adds | Notes |
 |---|---|---|
+| AI import helper | Suggests how to map a spreadsheet Coldbook can't work out when you import it | Uses your own Anthropic API key. Sends sheet names, column headings and a few sample rows (amounts and names masked by default) only when you press the button, and shows the request first. |
 | Copilot Money | Bank, investment, card, loan and home balances from the Copilot Money Mac app | **Experimental and unofficial.** It reads the Copilot Mac app's private data cache, which Copilot doesn't document or support. An update can break it at any time, and reading that cache may not be allowed by Copilot's terms of service; check them first. Not affiliated with or endorsed by Copilot Money. Mac only. |
 
 Turn plugins on in Settings → Plugins. Turning one off deletes everything it read.

@@ -644,6 +644,19 @@ class ImportBatch(SQLModel, table=True):
     created_at: datetime = Field(default_factory=utcnow)
 
 
+class ImportRecipe(SQLModel, table=True):
+    """A saved mapping of the import wizard (app/services/import_wizard.py): how one kind of spreadsheet is read.
+    `fingerprint` is a hash of the file's sheet names and column headings, so the same kind of file is
+    recognized the next time. Your own data: a backup keeps it, only Reset clears it."""
+
+    id: int | None = Field(default=None, primary_key=True)
+    name: str
+    fingerprint: str = Field(index=True)
+    recipe: str = "{}"  # JSON, in the checked form `import_wizard.validate` returns
+    created_at: datetime = Field(default_factory=utcnow)
+    last_used_at: datetime | None = None
+
+
 class PayeeMemory(SQLModel, table=True):
     """The category you last gave a payee, offered again the next time you type it (a suggestion only)."""
 

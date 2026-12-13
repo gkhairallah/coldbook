@@ -18,8 +18,10 @@ from app.api.tax import router as tax_router
 from app.api.networth import router as networth_router
 from app.api.history import router as history_router
 from app.api.performance import router as performance_router
+from app.api.spending import router as spending_router
 from app.api.ledger import router as ledger_router
 from app.api.workbook import router as workbook_router
+from app.api.import_wizard import router as import_wizard_router
 from app.plugins import router as plugins_router
 from app.plugins.copilot_money.api import router as copilot_router
 from app.api.properties import router as properties_router
@@ -92,6 +94,9 @@ async def lifespan(_: FastAPI):
     if not demo.ACTIVE:  # demo mode never touches the Keychain
         migrate_keychain_service()
         migrate_legacy_keychain_item()
+    from app.services import import_wizard
+
+    import_wizard.sweep()  # uploaded files left waiting by the import wizard for over an hour
     auth.ensure_launcher_token()
     auth.start_sleep_watch()
     scheduler.start()
@@ -185,8 +190,10 @@ app.include_router(tax_router)
 app.include_router(networth_router)
 app.include_router(history_router)
 app.include_router(performance_router)
+app.include_router(spending_router)
 app.include_router(ledger_router)
 app.include_router(workbook_router)
+app.include_router(import_wizard_router)  # any spreadsheet, through a mapping; the AI helper refuses until its plugin is on
 app.include_router(plugins_router)
 app.include_router(copilot_router)  # Copilot Money plugin: its endpoints refuse until the plugin is on
 app.include_router(properties_router)

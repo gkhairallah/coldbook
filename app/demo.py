@@ -424,8 +424,11 @@ BLOCKED: list[tuple[set[str] | None, re.Pattern, str]] = [
     (_WRITE, re.compile(r"^/api/auth/(password|recovery|passkey/register.*|settings)$"), "Changing your login"),
     ({"DELETE"}, re.compile(r"^/api/auth/passkey/"), "Changing your login"),
     (_WRITE, re.compile(r"^/api/terms/accept$"), "Accepting the terms"),
-    # The preview of an Excel import is the one POST under /api/book/ that writes nothing, so it stays on.
-    (_WRITE, re.compile(r"^/api/book/(?!workbook/preview$)"), "Changing accounts and transactions"),
+    # The preview of an Excel import writes nothing, so it stays on. So do the import wizard's first steps: reading
+    # a file you drop in (kept for an hour in data/import_tmp, nothing else), previewing a mapping, and cancelling.
+    # Importing, saved mappings and the AI helper are blocked with everything else under /api/book/.
+    (_WRITE, re.compile(r"^/api/book/(?!workbook/preview$|import/inspect$|import/preview$|import/[A-Za-z0-9_-]{32}$)"),
+     "Changing accounts and transactions"),
 ]
 
 

@@ -5,7 +5,8 @@ your manual accounts, properties, metals, tax imports, the net worth history, th
 categories and tags of the Accounts page, preferences) and clears the logs.
 The net worth history (the `snapshot` table) is your own record of past days: a backup holds it, only Reset
 clears it, and rebuilding synced data (app/db.py init_db) never touches it. The same goes for the Accounts page
-tables (app/services/ledger.py), the list of Excel imports (`importbatch`) and the linked workbook (a `setting`
+tables (app/services/ledger.py), the list of Excel imports (`importbatch`), the saved mappings of the import
+wizard (`importrecipe`) and the linked workbook (a `setting`
 row; the workbook file itself is never touched). Keychain keys are
 removed only when asked. To restore a backup: stop the server, copy the backup over data/crypto.db, delete
 data/crypto.db-wal and data/crypto.db-shm if present, and start the app again.
@@ -45,7 +46,9 @@ def keychain_items() -> list[str]:
     """Every Keychain item this app writes (service "coldbook")."""
     from app.services.properties import RENTCAST_ITEM
 
-    items = [acc.LEDGER_ITEM, acc.LEGACY_ITEM, acc.CB_NAME_ITEM, acc.CB_KEY_ITEM, RENTCAST_ITEM]
+    from app.plugins.ai_import.service import KEY_ITEM as AI_ITEM
+
+    items = [acc.LEDGER_ITEM, acc.LEGACY_ITEM, acc.CB_NAME_ITEM, acc.CB_KEY_ITEM, RENTCAST_ITEM, AI_ITEM]
     for name_item, key_item, *_ in acc.WRITE_ROLES.values():
         items += [name_item, key_item]
     return items

@@ -42,7 +42,7 @@ def init_db() -> None:
     migrated. Keys are not in the database at all (Keychain / .env), so nothing is lost.
     Your own data (properties, manual accounts, metals, the `snapshot` history, and everything on the Accounts
     page: ledgeraccount, ledgertx, category, tag, ledgertxtag, txoverlay, holding, balancepoint, payeememory,
-    importbatch) is
+    importbatch, importrecipe) is
     never in the list below. New columns for those tables are added in place (ALTER TABLE), like `property`."""
     from sqlalchemy import inspect, text
 

@@ -1,5 +1,5 @@
 /* Accounts page (Alpine.js): the accounts and transactions you keep yourself, and the Excel panel (template,
-   one-time import, linked workbook, export). Talks only to this local server (/api/book/...). Shares the All / Mine / Entity view, Discreet view and theme with the dashboard through
+   one-time import, linked workbook, export; the import wizard for other layouts is in import-wizard.js). Talks only to this local server (/api/book/...). Shares the All / Mine / Entity view, Discreet view and theme with the dashboard through
    localStorage. Rows that come from somewhere else (a linked workbook, a plugin) are read-only here: the server
    refuses to change them, and the page shows a lock and where they come from. */
 (() => {
@@ -92,12 +92,30 @@
 
         // ---- tabs and the address bar -------------------------------------------
         readHash() {
-          const [name, id] = location.hash.replace(/^#/, "").split("/");
+          const raw = location.hash.replace(/^#/, ""), cut = raw.indexOf("?");
+          const [name, id] = (cut < 0 ? raw : raw.slice(0, cut)).split("/");
           if (name === "excel") { if (!this.xl) this.openExcel(["template", "import", "link"].includes(id) ? id : ""); return; }
           const tab = name === "transactions" ? "transactions" : "accounts";
+          if (tab === "transactions" && cut >= 0) { this.filterFromLink(new URLSearchParams(raw.slice(cut + 1))); return; }
           if (tab !== this.tab) this.showTab(tab, false);
           else if (tab === "transactions" && !this.txLoaded) this.loadTx();
           if (tab === "accounts" && id && (!this.det || this.det.id !== +id)) this.openAccount(+id);
+        },
+        // #transactions?start=2026-11-01&end=2026-11-30&category_id=3 (also account_id, tag, q, uncategorized, period):
+        // how the Spending page opens the list on exactly the rows behind one of its numbers.
+        filterFromLink(q) {
+          const f = blankFilter(), day = (v) => (/^\d{4}-\d{2}-\d{2}$/.test(v || "") ? v : ""), id = (v) => (/^\d+$/.test(v || "") ? v : "");
+          f.account_id = id(q.get("account_id")); f.category_id = id(q.get("category_id"));
+          f.tag = q.get("tag") || ""; f.q = q.get("q") || "";
+          f.uncategorized = ["1", "true"].includes(q.get("uncategorized") || "");
+          f.start = day(q.get("start")); f.end = day(q.get("end"));
+          if (f.start || f.end) f.period = "custom";
+          else if (this.periods.some((p) => p[0] === q.get("period"))) f.period = q.get("period");
+          this.filter = f;
+          this.tab = "transactions";
+          this.entMenu = false;
+          history.replaceState(null, "", "#transactions");
+          this.loadTx();
         },
         showTab(tab, push = true) {
           this.tab = tab;
@@ -577,11 +595,13 @@
         },
         // ---- Excel: template, one-time import, linked workbook, export -----------------
         async openExcel(mode = "") {
-          this.xl = { mode, busy: false, err: "", drag: false, file: null, report: null, imports: [], link: null, path: "", test: null, unlinking: false };
+          this.xl = { mode, busy: false, err: "", drag: false, file: null, report: null, imports: [], link: null, path: "", test: null, unlinking: false,
+                      wiz: null, saved: [] };   // wiz: the import wizard for a file in another layout (import-wizard.js); saved: saved mappings
           await this.xlLoad();
           if (this.xl && !mode && this.xl.link && this.xl.link.linked) this.xl.mode = "link";
         },
         closeExcel() {
+          if (this.xl && this.xl.wiz) this.wzCancel();   // the uploaded file is forgotten
           this.xl = null;
           if (location.hash.startsWith("#excel")) history.replaceState(null, "", "#" + this.tab);
         },
@@ -591,6 +611,7 @@
             this.xlLinked = !!link.linked;
             if (this.xl) { this.xl.imports = imports.imports; this.xl.link = link; }
           } catch (e) { if (this.xl) this.xl.err = e.message; }
+          this.wzLoadSaved();
         },
         xlPick(mode) { this.xl.mode = this.xl.mode === mode ? "" : mode; this.xl.err = ""; },
         async xlSend(path, file) {
@@ -598,13 +619,6 @@
           const d = await r.json().catch(() => ({}));
           if (!r.ok) throw new Error(typeof d.detail === "string" ? d.detail : r.status === 413 ? "This file is too big to read." : `Request failed (${r.status})`);
           return d;
-        },
-        async xlFile(file) {
-          if (!file || this.xl.busy) return;
-          this.xl.busy = true; this.xl.err = ""; this.xl.report = null; this.xl.file = file;
-          try { this.xl.report = await this.xlSend("/api/book/workbook/preview", file); }
-          catch (e) { this.xl.err = e.message; this.xl.file = null; }
-          this.xl.busy = false;
         },
         async xlImport() {
           if (!this.xl.file || this.xl.busy) return;
@@ -710,6 +724,8 @@
           } catch (e) { this.lockedErr = e.message; }
           this.busy = false;
         },
+        // The import wizard (any spreadsheet, through a mapping): xlFile and the wz... methods.
+        ...window.ColdbookImportWizard(api, H),
       };
     });
   });

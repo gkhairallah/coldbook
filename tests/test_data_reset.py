@@ -70,10 +70,10 @@ def test_reset_backs_up_wipes_and_keeps_keys(client, fake_keychain):
 
 def test_reset_can_remove_keychain_items(client, fake_keychain):
     c, _, _ = client
-    for k in ("LEDGER_ACCOUNTS", "COINBASE_API_KEY_NAME", "COINBASE_TRADE_PRIVATE_KEY", "RENTCAST_API_KEY"):
+    for k in ("LEDGER_ACCOUNTS", "COINBASE_API_KEY_NAME", "COINBASE_TRADE_PRIVATE_KEY", "RENTCAST_API_KEY", "ANTHROPIC_API_KEY"):
         fake_keychain.set(k, "x")
     r = c.post("/api/data/reset", json={"confirm": "RESET", "remove_keys": True}, headers=H)
-    assert r.status_code == 200 and r.json()["keys_removed"] == 4
+    assert r.status_code == 200 and r.json()["keys_removed"] == 5
     assert fake_keychain.items == {}
 
 
@@ -129,8 +129,8 @@ def _add_accounts(eng):
     """An account kept by hand with everything that hangs off it."""
     from datetime import date
 
-    from app.models import (BalancePoint, Category, Holding, ImportBatch, LedgerAccount, LedgerTx, LedgerTxTag,
-                            PayeeMemory, Setting, Tag, TxOverlay)
+    from app.models import (BalancePoint, Category, Holding, ImportBatch, ImportRecipe, LedgerAccount, LedgerTx,
+                            LedgerTxTag, PayeeMemory, Setting, Tag, TxOverlay)
 
     with Session(eng) as s:
         s.add(LedgerAccount(id=1, name="Credit union checking", category="cash", opening_balance=100.0))
@@ -143,12 +143,13 @@ def _add_accounts(eng):
         s.add(BalancePoint(account_id=1, date=date(2026, 6, 2), balance=80.0))
         s.add(PayeeMemory(payee_key="grocer", payee="Grocer", category_id=1))
         s.add(ImportBatch(id=1, kind="workbook", file_name="january.xlsx", file_hash="0" * 64))
+        s.add(ImportRecipe(id=1, name="Bank export", fingerprint="1" * 64, recipe='{"version": 1, "sheets": []}'))  # a saved mapping
         s.add(Setting(key=LINK_KEY, value='[{"path": "/home/jane/Money.xlsx"}]'))  # the linked workbook
         s.commit()
 
 
 BOOK_TABLES = ("ledgeraccount", "ledgertx", "category", "tag", "ledgertxtag", "txoverlay", "holding", "balancepoint",
-               "payeememory", "importbatch")
+               "payeememory", "importbatch", "importrecipe")
 LINK_KEY = "book:workbook_links"
 
 

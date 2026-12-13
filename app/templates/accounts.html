@@ -46,6 +46,7 @@
   <script src="/static/js/webauthn.js?v={{ v }}" defer></script>
   <script src="/static/js/lock.js?v={{ v }}" defer></script>
   <script src="/static/js/motion.js?v={{ v }}" defer></script>
+  <script src="/static/js/import-wizard.js?v={{ v }}" defer></script>
   <script src="/static/js/accounts.js?v={{ v }}" defer></script>
   <script src="/static/vendor/alpine.min.js" defer></script>
 </head>
@@ -111,6 +112,10 @@
             <a class="ent-foot" href="/#settings/ownership" x-show="entities.length < 2">Add a business in Settings →</a>
           </div>
         </div>
+        <a class="btn btn-ghost ac-spend-btn" href="/spending" title="Where your money came from and went, against earlier periods">
+          <svg class="size-[18px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 20V10M12 20V4M19 20v-7"/></svg>
+          See spending
+        </a>
         <button type="button" class="btn btn-ghost ac-xl-btn" @click="openExcel()" title="Use an Excel workbook: template, import, export, or a linked workbook">
           <svg class="size-[18px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="4" width="17" height="16" rx="2.5"/><path d="M3.5 9.5h17M3.5 14.5h17M9.5 9.5V20"/></svg>
           Excel
@@ -771,16 +776,16 @@
   <div class="ac-modal-wrap" x-show="xl" x-cloak @click.self="closeExcel()"
        x-transition:enter="transition-opacity duration-200" x-transition:enter-start="opacity-0" x-transition:enter-end="opacity-100">
     <template x-if="xl">
-      <div class="ac-modal is-wide ac-xl" role="dialog" aria-modal="true" aria-label="Excel">
+      <div class="ac-modal is-wide ac-xl" :class="xl.wiz && 'is-wizard'" role="dialog" aria-modal="true" aria-label="Excel">
         <div class="ac-form-head">
-          <div class="ac-modal-h">Excel</div>
+          <div class="ac-modal-h" x-text="xl.wiz ? 'Import a spreadsheet' : 'Excel'">Excel</div>
           <button type="button" class="btn btn-ghost !px-2.5" @click="closeExcel()" aria-label="Close">
             <svg class="size-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg>
           </button>
         </div>
-        <p class="ac-hint">Keep your accounts in a spreadsheet if you like. Pick what you want to do.</p>
+        <p class="ac-hint" x-show="!xl.wiz">Keep your accounts in a spreadsheet if you like. Pick what you want to do.</p>
 
-        <div class="ac-xl-opts" role="group" aria-label="What to do">
+        <div class="ac-xl-opts" role="group" aria-label="What to do" x-show="!xl.wiz">
           <button type="button" class="ac-xl-opt" :aria-pressed="xl.mode === 'template' ? 'true' : 'false'" @click="xlPick('template')">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11M7.5 10.5 12 15l4.5-4.5M5 19.5h14"/></svg>
             <b>Download the template</b>
@@ -800,7 +805,7 @@
         </div>
 
         <!-- The template -->
-        <section class="ac-xl-pane" x-show="xl.mode === 'template'">
+        <section class="ac-xl-pane" x-show="xl.mode === 'template' && !xl.wiz">
           <p class="ac-hint">The workbook has a sheet each for accounts, transactions, balances, holdings and categories, and a Read me sheet that explains every column. Only the Accounts sheet is required. The grey example rows are never read.</p>
           <div class="ac-actions">
             <a class="btn btn-primary" href="/api/book/workbook/template" download="Coldbook-template.xlsx">Download the template</a>
@@ -809,13 +814,13 @@
         </section>
 
         <!-- Import once -->
-        <section class="ac-xl-pane" x-show="xl.mode === 'import'">
+        <section class="ac-xl-pane" x-show="xl.mode === 'import' && !xl.wiz">
           <label class="ac-xl-drop" :class="{ 'is-over': xl.drag, 'is-busy': xl.busy }" x-show="!xl.report"
                  @dragover.prevent="xl.drag = true" @dragleave.prevent="xl.drag = false" @drop.prevent="xl.drag = false; xlFile($event.dataTransfer.files[0])">
-            <input type="file" class="ac-xl-file" accept=".xlsx,.xlsm,.csv" @change="xlFile($event.target.files[0]); $event.target.value = ''" aria-label="Choose a workbook or CSV file">
+            <input type="file" class="ac-xl-file" accept=".xlsx,.xlsm,.csv,.tsv" @change="xlFile($event.target.files[0]); $event.target.value = ''" aria-label="Choose a workbook or CSV file">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 3.5H7.5a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2h9a2 2 0 0 0 2-2V8z"/><path d="M14 3.5V8h4.5M9 13h6M9 16.5h6"/></svg>
-            <b x-text="xl.busy ? 'Reading the file…' : 'Drop a workbook here, or choose a file'">Drop a workbook here, or choose a file</b>
-            <span>An Excel workbook (.xlsx) in the template's layout, or a .csv with one sheet's columns. You see what it would do before anything is added.</span>
+            <b x-text="xl.busy ? 'Reading the file…' : 'Drop a spreadsheet here, or choose a file'">Drop a spreadsheet here, or choose a file</b>
+            <span>Any Excel workbook (.xlsx) or .csv, in your own layout or the template's. Coldbook works out what it can, you fix the rest, and you see what it would do before anything is added.</span>
           </label>
           <template x-if="xl.report">
             <div class="ac-stack">
@@ -830,6 +835,22 @@
               </div>
             </div>
           </template>
+          <div class="ac-xl-imports" x-show="xl.saved.length">
+            <div class="ac-label">Saved mappings</div>
+            <template x-for="r in xl.saved" :key="r.id">
+              <div class="ac-xl-import ac-wz-saved" x-data="{ edit: false }">
+                <span class="ac-xl-name" x-show="!edit" x-text="r.name"></span>
+                <input class="input ac-input" x-show="edit" x-model="r.newName" maxlength="80" aria-label="Name of the mapping" @keydown.enter.prevent="wzRename(r); edit = false">
+                <span class="ac-hint" x-text="r.last_used_at ? 'Last used ' + when(r.last_used_at) : 'Not used yet'"></span>
+                <span class="ac-actions">
+                  <button type="button" class="btn btn-ghost" x-show="!edit" @click="r.newName = r.name; edit = true">Rename</button>
+                  <button type="button" class="btn btn-ghost" x-show="edit" @click="wzRename(r); edit = false">Save</button>
+                  <button type="button" class="btn btn-ghost" @click="wzForget(r)" title="Coldbook forgets how to read this kind of file. Nothing you imported is removed.">Delete</button>
+                </span>
+              </div>
+            </template>
+            <p class="ac-hint">A file with the same sheets and headings as one of these is read the same way again.</p>
+          </div>
           <div class="ac-xl-imports" x-show="xl.imports.length">
             <div class="ac-label">Recent imports</div>
             <template x-for="b in xl.imports" :key="b.id">
@@ -842,8 +863,267 @@
           </div>
         </section>
 
+
+        <!-- The import wizard: a file in another layout, read through a mapping (import-wizard.js) -->
+        <template x-if="xl.wiz">
+          <section class="ac-wz">
+            <div class="ac-wz-top">
+              <div class="ac-wz-file">
+                <span class="ac-xl-name" x-text="xl.wiz.file_name"></span>
+                <span class="ac-hint" x-text="xlCount(xl.wiz.sheets.length, 'sheet')"></span>
+              </div>
+              <ol class="ac-wz-steps" aria-label="Steps">
+                <template x-for="(name, si) in ['Sheets', 'Columns', 'Check']" :key="name">
+                  <li :class="{ 'is-on': Math.min(xl.wiz.step, 3) === si + 1, 'is-done': xl.wiz.step > si + 1 }" :aria-current="xl.wiz.step === si + 1 ? 'step' : false"><i x-text="si + 1"></i><span x-text="name"></span></li>
+                </template>
+              </ol>
+            </div>
+
+            <div class="ac-wz-note" x-show="xl.wiz.saved && xl.wiz.step < 3">
+              <span x-show="xl.wiz.usingSaved">Looks like <b x-text="'“' + (xl.wiz.saved || {}).name + '”'"></b>, which you imported before. Coldbook is reading it the same way.</span>
+              <span x-show="!xl.wiz.usingSaved">You have a saved mapping for this kind of file: <b x-text="(xl.wiz.saved || {}).name"></b>.</span>
+              <button type="button" class="btn btn-ghost" @click="wzUseSaved(!xl.wiz.usingSaved)" x-text="xl.wiz.usingSaved ? 'Start fresh instead' : 'Use it'"></button>
+            </div>
+
+            <!-- 1 · Sheets -->
+            <div class="ac-stack" x-show="xl.wiz.step === 1">
+              <p class="ac-hint">This file isn't in Coldbook's own layout, so here is what Coldbook thinks each sheet holds. Change anything that's wrong, and skip the sheets you don't want.</p>
+              <div class="ac-wz-sheets">
+                <template x-for="(m, i) in xl.wiz.recipe.sheets" :key="m.sheet">
+                  <div class="ac-wz-sheet" :class="!m.use && 'is-off'">
+                    <div class="ac-wz-sheet-name">
+                      <b x-text="m.sheet"></b>
+                      <span class="ac-hint" x-text="xlCount(wzSheet(i).rows, 'row') + ' · ' + xlCount(wzSheet(i).cols, 'column')"></span>
+                    </div>
+                    <select class="input ac-input" :aria-label="'What ' + m.sheet + ' holds'" @change="wzSetKind(i, $event.target.value)">
+                      <template x-for="k in xl.wiz.kinds" :key="k.id"><option :value="k.id" :selected="(m.use ? m.kind : 'ignore') === k.id" x-text="k.name"></option></template>
+                    </select>
+                    <div class="ac-wz-why">
+                      <template x-if="wzConf(i)">
+                        <span><em class="ac-chip" :class="wzConf(i).kind === 'ignore' ? '' : wzConf(i).confidence >= xl.wiz.low ? 'is-ok' : 'is-warn'" x-text="wzConf(i).kind === 'ignore' ? 'Skipped' : wzConfWord(wzConf(i).confidence)"></em> <span x-text="wzConf(i).reason ? wzConf(i).reason.charAt(0).toUpperCase() + wzConf(i).reason.slice(1) + (/[.?!]$/.test(wzConf(i).reason) ? '' : '.') : ''"></span></span>
+                      </template>
+                      <span x-show="wzAiTouched(i)"><em class="ac-chip is-ai">AI</em> Changed by the AI helper.</span>
+                      <span x-show="xl.wiz.source === 'saved'">From your saved mapping.</span>
+                    </div>
+                  </div>
+                </template>
+              </div>
+              <div class="ac-form-foot">
+                <button type="button" class="btn btn-ghost" @click="wzCancel()">Choose another file</button>
+                <button type="button" class="btn btn-primary" @click="wzGo(2)">Next: columns</button>
+              </div>
+            </div>
+
+            <!-- 2 · Columns -->
+            <template x-if="xl.wiz.step === 2">
+              <div class="ac-stack">
+                <div class="ac-wz-tabs" role="tablist" aria-label="Sheets" x-show="wzUsed().length > 1">
+                  <template x-for="u in wzUsed()" :key="u.m.sheet">
+                    <button type="button" role="tab" :aria-selected="xl.wiz.at === u.i ? 'true' : 'false'" @click="xl.wiz.at = u.i"><span x-text="u.m.sheet"></span><small x-text="wzKindName(u.m.kind)"></small></button>
+                  </template>
+                </div>
+                <p class="ac-hint">Use the menu above each column to say what it is. Click a row's number to mark it as the row with the headings. Greyed rows aren't read.</p>
+                <template x-for="note in wzNotes()" :key="note"><p class="ac-wz-flag" x-text="note"></p></template>
+
+                <div class="ac-wz-opts">
+                  <label class="ac-field ac-wz-n"><span class="ac-label">Heading row</span>
+                    <input class="input ac-input num" type="number" min="0" :max="wzSheet().rows" x-model.number="wzM().header_row" @change="wzRowsChanged()"></label>
+                  <label class="ac-field ac-wz-n"><span class="ac-label">First row</span>
+                    <input class="input ac-input num" type="number" min="1" :max="wzSheet().rows" x-model.number="wzM().first_row" @change="wzRowsChanged()"></label>
+                  <label class="ac-field ac-wz-n"><span class="ac-label">Last row</span>
+                    <input class="input ac-input num" type="number" min="1" :max="wzSheet().rows" placeholder="End" x-model="wzM().last_row" @change="wzRowsChanged()"></label>
+
+                  <template x-if="wzM().kind === 'transactions'">
+                    <label class="ac-field"><span class="ac-label">How amounts are written</span>
+                      <select class="input ac-input" x-model="wzM().options.amount_mode" @change="wzTouch()">
+                        <option value="signed">One column (minus is money out)</option>
+                        <option value="debit_credit">Two columns: money out and money in</option>
+                        <option value="direction">An amount, and a column that says in or out</option>
+                      </select></label>
+                  </template>
+                  <template x-if="wzM().kind === 'balance_grid'">
+                    <label class="ac-field" :class="wzMark('options.orientation') && 'is-' + wzMark('options.orientation')"><span class="ac-label">Which way the grid runs</span>
+                      <select class="input ac-input" x-model="wzM().options.orientation" @change="wzTouch()" :title="wzWhy('options.orientation')">
+                        <option value="accounts_in_rows">Accounts down the side, dates across the top</option>
+                        <option value="dates_in_rows">Dates down the side, accounts across the top</option>
+                      </select></label>
+                  </template>
+                  <template x-if="wzM().kind === 'accounts'">
+                    <label class="ac-field"><span class="ac-label">The balance column is</span>
+                      <select class="input ac-input" x-model="wzM().options.balance_as" @change="wzTouch()">
+                        <option value="point">What the account holds today</option>
+                        <option value="opening">The starting balance</option>
+                      </select></label>
+                  </template>
+                  <template x-if="'date_order' in wzM().options">
+                    <label class="ac-field" :class="wzMark('options.date_order') && 'is-' + wzMark('options.date_order')"><span class="ac-label">A date like 3/4/2026 is</span>
+                      <select class="input ac-input" x-model="wzM().options.date_order" @change="xl.wiz.touched[wzM().sheet + ':options.date_order'] = true; wzTouch()" :title="wzWhy('options.date_order')">
+                        <option value="auto">Worked out for me</option>
+                        <option value="mdy">March 4 (month first)</option>
+                        <option value="dmy">3 April (day first)</option>
+                      </select></label>
+                  </template>
+                  <template x-if="'decimal' in wzM().options">
+                    <label class="ac-field" :class="wzMark('options.decimal') && 'is-' + wzMark('options.decimal')"><span class="ac-label">Numbers look like</span>
+                      <select class="input ac-input" x-model="wzM().options.decimal" @change="xl.wiz.touched[wzM().sheet + ':options.decimal'] = true; wzTouch()" :title="wzWhy('options.decimal')">
+                        <option value="auto">Worked out for me</option>
+                        <option value="dot">1,234.56</option>
+                        <option value="comma">1.234,56</option>
+                      </select></label>
+                  </template>
+                  <template x-if="wzNeedsAccount()">
+                    <div class="ac-wz-acct" :class="wzMark('options.account') && 'is-' + wzMark('options.account')">
+                      <label class="ac-field"><span class="ac-label">All rows belong to this account</span>
+                        <input class="input ac-input" list="ac-wz-accounts" maxlength="80" placeholder="Account name" :value="wzAccount().name" @input="wzSetAccount('name', $event.target.value)" :title="wzWhy('options.account')"></label>
+                      <label class="ac-field"><span class="ac-label">Type (if it's new)</span>
+                        <select class="input ac-input" @change="wzSetAccount('type', $event.target.value)">
+                          <template x-for="t in wzTypes" :key="t[0]"><option :value="t[0]" :selected="wzAccount().type === t[0]" x-text="t[1]"></option></template>
+                        </select></label>
+                    </div>
+                  </template>
+                  <template x-if="wzM().kind === 'transactions'">
+                    <div class="ac-wz-checks">
+                      <label class="ac-check" :class="wzMark('options.flip_sign') && 'is-' + wzMark('options.flip_sign')" :title="wzWhy('options.flip_sign')"><input type="checkbox" x-model="wzM().options.flip_sign" @change="xl.wiz.touched[wzM().sheet + ':options.flip_sign'] = true; wzTouch()"> <span>Positive numbers are money out <small>(many card exports)</small></span></label>
+                      <label class="ac-check" x-show="'balance' in wzM().columns"><input type="checkbox" x-model="wzM().options.balance_points" @change="wzTouch()"> <span>Keep the running balance as the account's balance on each day</span></label>
+                      <label class="ac-check"><input type="checkbox" x-model="wzM().options.skip_totals" @change="wzTouch()"> <span>Leave out Total and Subtotal rows</span></label>
+                    </div>
+                  </template>
+                  <template x-if="wzM().kind === 'balance_grid'">
+                    <div class="ac-wz-checks">
+                      <label class="ac-check"><input type="checkbox" x-model="wzM().options.guess_types" @change="wzTouch()"> <span>Guess each new account's type from its name <small>(“401k” is Retirement, “Visa” is a credit card)</small></span></label>
+                      <label class="ac-check"><input type="checkbox" x-model="wzM().options.skip_totals" @change="wzTouch()"> <span>Leave out Total and Net worth rows</span></label>
+                    </div>
+                  </template>
+                </div>
+                <datalist id="ac-wz-accounts"><template x-for="acct in (a ? a.accounts : [])" :key="acct.id"><option :value="acct.name"></option></template></datalist>
+
+                <div class="ac-wz-grid-wrap" tabindex="0" role="region" :aria-label="'The first rows of ' + wzM().sheet">
+                  <table class="ac-wz-grid">
+                    <thead>
+                      <tr>
+                        <th class="ac-wz-rn" scope="col"><span class="sr-only">Row</span></th>
+                        <template x-for="j in wzSheet().shown_cols" :key="j">
+                          <th scope="col" :class="[wzFieldAt(j - 1) ? 'is-set' : '', wzMark(wzFieldAt(j - 1)) ? 'is-' + wzMark(wzFieldAt(j - 1)) : '']">
+                            <span class="ac-wz-col" x-text="wzLetter(j - 1)"></span>
+                            <select class="input ac-input" :aria-label="'What column ' + wzLetter(j - 1) + ' is'" :title="wzWhy(wzFieldAt(j - 1))" @change="wzSetField(j - 1, $event.target.value)">
+                              <option value="" :selected="!wzFieldAt(j - 1)">Ignore</option>
+                              <template x-for="f in wzFields()" :key="f.id"><option :value="f.id" :selected="wzFieldAt(j - 1) === f.id" x-text="f.name"></option></template>
+                            </select>
+                            <em class="ac-chip is-ai" x-show="wzMark(wzFieldAt(j - 1)) === 'ai'">AI</em>
+                            <em class="ac-chip is-warn" x-show="wzMark(wzFieldAt(j - 1)) === 'low'" :title="wzWhy(wzFieldAt(j - 1))">Check</em>
+                          </th>
+                        </template>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      <template x-for="(row, ri) in wzSheet().sample" :key="ri">
+                        <tr :class="wzRowClass(ri + 1)">
+                          <th class="ac-wz-rn" scope="row"><button type="button" @click="wzSetHeader(ri + 1)" :title="'Make row ' + (ri + 1) + ' the heading row'" x-text="ri + 1"></button></th>
+                          <template x-for="j in wzSheet().shown_cols" :key="j">
+                            <td :class="[(row[j - 1] || [])[1] === 'n' ? 'num money' : '', wzFieldAt(j - 1) ? 'is-set' : '']" x-text="(row[j - 1] || [''])[0]"></td>
+                          </template>
+                        </tr>
+                      </template>
+                    </tbody>
+                  </table>
+                </div>
+                <p class="ac-hint" x-show="wzSheet().rows > wzSheet().sample.length || wzSheet().cols > wzSheet().shown_cols" x-text="'Showing the first ' + wzSheet().sample.length + ' of ' + wzSheet().rows + ' rows' + (wzSheet().cols > wzSheet().shown_cols ? ' and ' + wzSheet().shown_cols + ' of ' + wzSheet().cols + ' columns' : '') + '. Every row in the range is imported.'"></p>
+
+                <!-- The optional AI helper (a plugin; asked only when the button is pressed) -->
+                <div class="ac-wz-ai" x-show="xl.wiz.ai.plugin_on">
+                  <template x-if="xl.wiz.ai.key_saved">
+                    <div class="ac-stack">
+                      <div class="ac-wz-ai-row">
+                        <button type="button" class="btn btn-ghost" :disabled="xl.wiz.asking" @click="wzAsk()" x-text="xl.wiz.asking ? 'Asking…' : 'Ask AI to map this'">Ask AI to map this</button>
+                        <label class="ac-check"><input type="checkbox" x-model="xl.wiz.mask" @change="xl.wiz.sent = null"> <span>Mask amounts and names in the sample</span></label>
+                        <button type="button" class="ac-wz-link" @click="wzShowSent()" x-text="xl.wiz.sent ? 'Hide what will be sent' : 'See exactly what will be sent'">See exactly what will be sent</button>
+                      </div>
+                      <p class="ac-hint">Sends the sheet names, headings and up to 20 sample rows per sheet to Anthropic with your API key. The suggestion only changes this screen: nothing is imported until you say so.</p>
+                      <template x-if="xl.wiz.sent">
+                        <div class="ac-wz-sent">
+                          <div class="ac-hint">This goes to <b x-text="xl.wiz.sent.url"></b> for the model <b x-text="xl.wiz.sent.model"></b>, with fixed instructions that describe the mapping. <span x-text="xl.wiz.sent.note"></span></div>
+                          <pre class="money" x-text="xl.wiz.sent.sample" tabindex="0"></pre>
+                          <details><summary>The fixed instructions</summary><pre x-text="xl.wiz.sent.system" tabindex="0"></pre></details>
+                        </div>
+                      </template>
+                    </div>
+                  </template>
+                  <template x-if="!xl.wiz.ai.key_saved">
+                    <p class="ac-hint">The AI helper is on but has no API key yet. Add one in <a class="ac-wz-link" href="/#settings/plugins">Settings → Plugins</a>.</p>
+                  </template>
+                </div>
+                <p class="ac-hint ac-wz-quiet" x-show="!xl.wiz.ai.plugin_on">Stuck on a messy sheet? An optional AI helper can suggest the mapping. It's off unless you turn it on in <a class="ac-wz-link" href="/#settings/plugins">Settings → Plugins</a>.</p>
+
+                <div class="ac-form-foot">
+                  <button type="button" class="btn btn-ghost" @click="wzGo(1)">Back</button>
+                  <button type="button" class="btn btn-primary" :disabled="xl.busy" @click="wzGo(3)" x-text="xl.busy ? 'Reading…' : 'Next: check'">Next: check</button>
+                </div>
+              </div>
+            </template>
+
+            <!-- 3 · Check -->
+            <template x-if="xl.wiz.step === 3 && xl.wiz.report">
+              <div class="ac-stack">
+                <div class="ac-xl-file-h">
+                  <span class="ac-modal-sub">What importing would do</span>
+                  <span class="ac-hint" x-text="xlSummary(xl.wiz.report)"></span>
+                </div>
+                {{ report('xl.wiz.report') }}
+                <div class="ac-stack" x-show="xl.wiz.tab">
+                  <div class="ac-wz-tabs" role="tablist" aria-label="Rows as they will be imported">
+                    <template x-for="k in ['transactions', 'balances', 'holdings', 'accounts'].filter((k) => xl.wiz.report.samples[k].length)" :key="k">
+                      <button type="button" role="tab" :aria-selected="xl.wiz.tab === k ? 'true' : 'false'" @click="xl.wiz.tab = k"><span x-text="k.charAt(0).toUpperCase() + k.slice(1)"></span><small x-text="'first ' + xl.wiz.report.samples[k].length"></small></button>
+                    </template>
+                  </div>
+                  <div class="ac-wz-grid-wrap is-sample" tabindex="0" role="region" aria-label="Rows as they will be imported">
+                    <table class="ac-wz-grid">
+                      <thead><tr>
+                        <th class="ac-wz-rn" scope="col">Row</th>
+                        <template x-for="k in wzSampleCols()" :key="k"><th scope="col" :class="wzIsMoney(k) && 'num'" x-text="wzColName(k)"></th></template>
+                      </tr></thead>
+                      <tbody>
+                        <template x-for="(r, ri) in (xl.wiz.report.samples[xl.wiz.tab] || [])" :key="ri">
+                          <tr>
+                            <th class="ac-wz-rn" scope="row" :title="r.sheet" x-text="r.row"></th>
+                            <template x-for="k in wzSampleCols()" :key="k"><td :class="[wzIsMoney(k) ? 'num money' : '', k === 'amount' && r[k] < 0 ? 'is-neg' : '', k === 'amount' && r[k] > 0 ? 'is-pos' : '']" x-text="wzCell(k, r[k])"></td></template>
+                          </tr>
+                        </template>
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+                <div class="ac-wz-save">
+                  <label class="ac-check"><input type="checkbox" x-model="xl.wiz.saveOn"> <span>Save this mapping for next time</span></label>
+                  <input class="input ac-input" x-show="xl.wiz.saveOn" x-model="xl.wiz.saveName" maxlength="80" placeholder="A name, like Budget 2026" aria-label="Name for the mapping">
+                </div>
+                <div class="ac-form-foot">
+                  <button type="button" class="btn btn-ghost" @click="xl.wiz.step = 2; xl.err = ''">Back</button>
+                  <button type="button" class="btn btn-primary" @click="wzImport()" :disabled="xl.busy || xl.wiz.report.nothing_to_do" x-text="xl.wiz.report.nothing_to_do ? 'Nothing to import' : xl.busy ? 'Importing…' : 'Import'">Import</button>
+                </div>
+              </div>
+            </template>
+
+            <!-- Done -->
+            <template x-if="xl.wiz.step === 4 && xl.wiz.done">
+              <div class="ac-stack ac-wz-done">
+                <div class="ac-xl-file-h">
+                  <span class="ac-chip is-ok">Imported</span>
+                  <span class="ac-modal-sub" x-text="xlSummary(xl.wiz.done)"></span>
+                </div>
+                <p class="ac-hint">These rows are yours now: change them here like any other. The file isn't needed any more, and importing it again adds nothing twice.<span x-show="xl.wiz.done.saved" x-text="xl.wiz.done.saved ? ' The mapping was saved as “' + xl.wiz.done.saved.name + '”.' : ''"></span></p>
+                {{ report('xl.wiz.done') }}
+                <div class="ac-form-foot">
+                  <button type="button" class="btn btn-ghost" :disabled="xl.busy" @click="wzUndo()" title="Removes what this import added">Undo this import</button>
+                  <button type="button" class="btn btn-ghost" @click="wzLeave('accounts')">See accounts</button>
+                  <button type="button" class="btn btn-primary" @click="wzLeave('transactions')">See transactions</button>
+                </div>
+              </div>
+            </template>
+          </section>
+        </template>
+
         <!-- A linked workbook -->
-        <section class="ac-xl-pane" x-show="xl.mode === 'link'">
+        <section class="ac-xl-pane" x-show="xl.mode === 'link' && !xl.wiz">
           <template x-if="!xl.link || !xl.link.linked">
             <form class="ac-stack" @submit.prevent="xlLink()">
               <p class="ac-hint">Coldbook opens the file only to read it, on every sync, and never writes to it. Its accounts and transactions show a lock here: you change them in Excel. Your own notes and tags on those rows are kept.</p>
@@ -902,7 +1182,7 @@
 
         <div class="ac-err" x-show="xl.err" x-text="xl.err" role="alert"></div>
 
-        <div class="ac-xl-export">
+        <div class="ac-xl-export" x-show="!xl.wiz">
           <div><b>Export to Excel</b><span>Everything on this page as a workbook in the same layout, for a copy or to keep working in Excel.</span></div>
           <a class="btn btn-ghost" href="/api/book/workbook/export" download>Export to Excel</a>
         </div>

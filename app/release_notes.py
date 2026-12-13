@@ -13,6 +13,44 @@ ROOT = Path(__file__).resolve().parent.parent
 
 RELEASES: list[dict] = [
     {
+        "version": "0.7.0",
+        "build": 9,
+        "date": "2026-12-12",
+        "title": "Accounts, transactions and spending",
+        "highlights": [
+            ("Accounts you keep yourself", "A new Accounts page, opened from the Accounts button at the top of the "
+                                           "dashboard, for bank, card, loan and investment accounts the app can't "
+                                           "read on its own. Keep just a balance you update now and then, or write "
+                                           "down every transaction and let the balance follow. Investment accounts "
+                                           "can list their holdings. Everything counts in net worth, history, "
+                                           "Performance and the All, Mine and Entity views."),
+            ("Transactions", "Categories with subcategories, tags, pending items, and transfers between your own "
+                             "accounts that are never counted as spending. Coldbook remembers the category you gave "
+                             "a payee and suggests it next time. Search, filter and change many at once."),
+            ("Excel", "Prefer a spreadsheet? Download the template, or export what you have in the same layout. "
+                      "Import a workbook once, with a preview first and an Undo afterwards, or link a workbook on "
+                      "this computer so Coldbook reads it again at every sync. A linked workbook is only ever read, "
+                      "never changed."),
+            ("Import any spreadsheet", "A bank export or your own spreadsheet doesn't need to match the template. "
+                                       "Coldbook guesses what each sheet and column holds, you correct it on screen "
+                                       "and check the result before anything is imported. Save the mapping and the "
+                                       "next file with the same headings is recognized."),
+            ("AI import helper (optional)", "A plugin in Settings → Plugins, off by default, that can suggest the "
+                                            "mapping for a sheet Coldbook can't work out. It uses your own Anthropic "
+                                            "API key. It sends the sheet names, the column headings and a few sample "
+                                            "rows, with amounts and names masked unless you choose otherwise, and "
+                                            "shows you exactly what will be sent first. Nothing is imported without "
+                                            "your check."),
+            ("Spending", "A new page, opened from the Spending button at the top of the dashboard. It shows income, "
+                         "spending, what was left over and your savings rate for this week, month, quarter or year "
+                         "(or any dates), compared with the period before or with a year ago. Below: a month-by-month "
+                         "chart, where the money went and came from by category, top payees, tags, the largest "
+                         "transactions and the cash flow of each account. Any number opens the transactions behind "
+                         "it. You can save it as a CSV file or print it."),
+        ],
+        "fixes": [],
+    },
+    {
         "version": "0.6.0",
         "build": 8,
         "date": "2026-12-12",
