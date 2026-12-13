@@ -203,6 +203,8 @@ def test_coins_moved_to_a_new_wallet_net_out(client):  # noqa: F811
     assert items["copilot:chk"]["status"] == "new" and not items["copilot:chk"]["from_zero"]
     assert (d["then_usd"], d["compared_now_usd"], d["change_usd"]) == (1000.0, 1180.0, 180.0)
     assert d["series"]["like_for_like"] == [1000.0, 1100.0, 1180.0]
+    assert new["moved"] and items["ledger:old"]["moved"] and not items["copilot:chk"]["moved"]
+    assert d["gainers"] == [] and d["losers"] == []  # a move between wallets is neither
 
 
 def test_leave_an_account_out_and_put_it_back(client):  # noqa: F811

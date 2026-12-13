@@ -205,7 +205,8 @@
         },
         itemTag(i) {
           if (i.status === "new") return "New · first recorded " + this.date(i.first_day);
-          if (i.status === "closed") return "Closed";
+          if (i.status === "closed") return i.moved ? "Emptied · coins moved or sold" : "Closed";
+          if (i.from_zero) return "First coins after " + this.date(this.d?.then_day);
           return "";
         },
         barW(i, list) {
