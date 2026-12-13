@@ -841,7 +841,7 @@ html.light .pf-tile { background: rgb(255 255 255 / 0.82); box-shadow: 0 1px 2px
 html.light .pf-tile[aria-pressed="true"] { background: #fff; border-color: rgb(0 0 0 / 0.42); box-shadow: 0 1px 2px rgb(0 0 0 / 0.06), 0 14px 28px -18px rgb(0 0 0 / 0.3); }
 
 /* Category table. Labels wrap, never truncate. Phones: name on the left, change and % on the right. */
-.pf-row { display: grid; grid-template-columns: minmax(0, 1fr) 84px 128px 128px 128px 70px; align-items: center; gap: 2px 14px; width: 100%;
+.pf-row { display: grid; grid-template-columns: minmax(0, 1fr) 84px 128px 128px 128px 78px; align-items: center; gap: 2px 14px; width: 100%;
   padding: 11px 12px; border-radius: 14px; text-align: right; font-size: 13.5px; }
 .pf-row-h { padding-top: 4px; padding-bottom: 8px; }
 .pf-row-h .pf-c-name { text-align: left; }
@@ -2237,3 +2237,8 @@ html.light .ac-pk-create .ac-form-foot { background: #fff; }
 .sp-chip-clear:hover { color: var(--color-fg); }
 @media (max-width: 640px) { .sp-fmenu { position: fixed; left: 8px; right: 8px; width: auto; top: auto; bottom: 8px; } .sp-fbtn { min-width: 0; } }
 @media print { .sp-chips button { display: none; } }
+
+/* Big numbers stay inside their boxes (0.8.7) */
+.pf-tile-pct, .pf-tile-usd { max-width: 100%; overflow-wrap: anywhere; }
+.pf-tile-pct { font-size: clamp(16px, 1.45vw, 21px); }
+.pf-c-chg, .pf-c-pct, .pf-c-now, .pf-c-then { min-width: 0; overflow-wrap: anywhere; }
