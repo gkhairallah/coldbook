@@ -177,16 +177,34 @@ class Loaded:
     first_day: date | None  # the earliest transaction in a USD account, whatever the view
 
 
+def _ids(v) -> set[int]:
+    """One id, several, or none (None / empty) as a set."""
+    if v is None:
+        return set()
+    return {int(x) for x in (v if isinstance(v, (list, tuple, set)) else [v]) if str(x).strip() != ""}
+
+
+def _tags(v) -> set[str]:
+    if v is None:
+        return set()
+    items = v if isinstance(v, (list, tuple, set)) else [v]
+    return {t.strip().lstrip("#").casefold() for t in items if t and t.strip().lstrip("#")}
+
+
 def load(s: Session, view: str = "all", since: date | None = None, until: date | None = None,
-         account: int | None = None, tag: str | None = None) -> Loaded:
-    """The transactions the report counts, dated `since`..`until`, each scaled by its account's share."""
+         account=None, tag=None, category=None) -> Loaded:
+    """The transactions the report counts, dated `since`..`until`, each scaled by its account's share.
+    `account`, `tag` and `category` each take one value or a list: a row passes when its account is one of the
+    accounts, it carries any of the tags, and its category is one of the categories (a top-level category takes
+    in its subcategories; 0 means no category). Filters left empty pass everything."""
     sh = ownership.Shares(s, view)
     accts = {a.id: a for a in s.exec(select(LedgerAccount)).all()}
     cats = {c.id: c for c in s.exec(select(Category)).all()}
     until = until or book.today()
     cond = [LedgerTx.date <= until]
-    if account is not None:
-        cond.append(LedgerTx.account_id == account)
+    acc_ids = _ids(account)
+    if acc_ids:
+        cond.append(LedgerTx.account_id.in_(acc_ids))
     first = s.exec(select(func.min(LedgerTx.date)).join(LedgerAccount, LedgerAccount.id == LedgerTx.account_id)
                    .where(*cond, LedgerAccount.currency == "USD")).one()
     if since is not None:
@@ -199,7 +217,8 @@ def load(s: Session, view: str = "all", since: date | None = None, until: date |
     # Your own tags on locked rows (TxOverlay) count like any tag, as in the Transactions list.
     overlays = {(o.source, o.source_ref): names for o, names in book._overlays(s)} \
         if any(book.is_locked(t) for t in txs) else {}
-    want = tag.strip().lstrip("#").casefold() if tag and tag.strip() else None
+    want = _tags(tag)
+    cat_ids = _ids(category)
     factors: dict[int, float] = {}
     rows, foreign = [], []
     for t in txs:
@@ -215,13 +234,16 @@ def load(s: Session, view: str = "all", since: date | None = None, until: date |
         if book.is_locked(t):
             have = {n.casefold() for n in names}
             names = names + [n for n in overlays.get((t.source, t.source_ref), []) if n.casefold() not in have]
-        if want is not None and want not in {n.casefold() for n in names}:
+        if want and not want & {n.casefold() for n in names}:
             continue
         if a.currency != "USD":
             foreign.append((a.id, t.date))
             continue
         c = cats.get(t.category_id)
         parent = cats.get(c.parent_id) if c is not None and c.parent_id else None
+        if cat_ids and not ((c is None and 0 in cat_ids) or (c is not None and c.id in cat_ids)
+                            or (parent is not None and parent.id in cat_ids)):
+            continue
         rows.append(Row(id=t.id, day=t.date, amount=t.amount * f, type=t.type,
                         top=parent.id if parent else c.id if c else None, sub=c.id if parent else None,
                         tags=tuple(names), payee=t.payee, memo=t.memo, account_id=a.id, pending=t.pending))
@@ -477,24 +499,24 @@ class _Ctx:
     prev: list[Row] | None  # None: comparing is off, or the comparison period has no transactions
 
 
-def _context(s: Session, view: str, period: str, compare: str, account: int | None, tag: str | None,
-             start: date | None, end: date | None, today: date | None) -> _Ctx:
+def _context(s: Session, view: str, period: str, compare: str, account, tag,
+             start: date | None, end: date | None, today: date | None, category=None) -> _Ctx:
     today = today or book.today()
     if period not in PERIODS:
         raise ValueError("period is one of " + ", ".join(PERIODS))
     span = period_range(period, today, start, end)
     cmp_span = compare_range(period, compare, *span)
     since = min([span[0], _month_start(today, MONTHS - 1)] + ([cmp_span[0]] if cmp_span else []))
-    loaded = load(s, view, since, today, account, tag)
+    loaded = load(s, view, since, today, account, tag, category)
     prev = _between(loaded.rows, cmp_span)
     return _Ctx(loaded=loaded, today=today, period=period, span=span, mode=compare, cmp_span=cmp_span,
                 cur=_between(loaded.rows, span), prev=prev if cmp_span and prev else None)
 
 
 def report(s: Session, view: str = "all", period: str = "this_month", compare: str = "previous",
-           account: int | None = None, tag: str | None = None, start: date | None = None, end: date | None = None,
-           today: date | None = None) -> dict:
-    c = _context(s, view, period, compare, account, tag, start, end, today)
+           account=None, tag=None, start: date | None = None, end: date | None = None,
+           today: date | None = None, category=None) -> dict:
+    c = _context(s, view, period, compare, account, tag, start, end, today, category)
     L, cur, prev = c.loaded, c.cur, c.prev
     sp = breakdown(cur, prev, L.cats, "expense")
     unc = next((r for r in sp["categories"] if r["uncategorized"]), None)
@@ -514,7 +536,9 @@ def report(s: Session, view: str = "all", period: str = "this_month", compare: s
                     # The transactions start part-way through it: the comparison period is not all there.
                     "partial": bool(prev is not None and L.first_day and L.first_day > c.cmp_span[0])},
         "compare_available": prev is not None,
-        "filters": {"account": account, "tag": tag.strip().lstrip("#") if tag and tag.strip() else None},
+        "filters": {"accounts": sorted(_ids(account)), "categories": sorted(_ids(category)),
+                    "tags": sorted({t.strip().lstrip("#") for t in ([tag] if isinstance(tag, str) else tag or [])
+                                    if t and t.strip().lstrip("#")}, key=str.casefold)},
         "has_transactions": n_tx > 0, "has_accounts": bool(L.accounts),
         "first_day": L.first_day.isoformat() if L.first_day else None,
         "count": sum(1 for r in cur if r.type in ("income", "expense")),
@@ -537,8 +561,14 @@ def report(s: Session, view: str = "all", period: str = "this_month", compare: s
 def options(s: Session) -> dict:
     """What the page's account and tag filters offer."""
     accts = s.exec(select(LedgerAccount).order_by(LedgerAccount.closed, func.lower(LedgerAccount.name))).all()
+    out = []
+    for t in book.categories(s):
+        for c in [t] + t["children"]:
+            out.append({"id": c["id"], "name": c["name"], "parent_id": c["parent_id"], "kind": c["kind"],
+                        "emoji": c["show_emoji"], "color": c["show_color"], "archived": c["archived"],
+                        "transactions": c["transactions"]})
     return {"accounts": [{"id": a.id, "name": a.name, "currency": a.currency, "closed": a.closed} for a in accts],
-            "tags": [t["name"] for t in book.tags(s) if t["transactions"]]}
+            "tags": [t["name"] for t in book.tags(s) if t["transactions"]], "categories": out}
 
 
 # ---------------------------------------------------------------------------
@@ -557,13 +587,14 @@ def _cell(v) -> str:
 
 
 def export(s: Session, what: str = "categories", view: str = "all", period: str = "this_month",
-           compare: str = "previous", account: int | None = None, tag: str | None = None,
-           start: date | None = None, end: date | None = None, today: date | None = None) -> tuple[list[str], list[list]]:
+           compare: str = "previous", account=None, tag=None,
+           start: date | None = None, end: date | None = None, today: date | None = None,
+           category=None) -> tuple[list[str], list[list]]:
     """(header, rows) of one of the two files: the category breakdown, or the transactions behind it (every
     included row of the period, with how it was counted; amounts scaled to the view)."""
     if what not in EXPORTS:
         raise ValueError("what is one of " + ", ".join(EXPORTS))
-    c = _context(s, view, period, compare, account, tag, start, end, today)
+    c = _context(s, view, period, compare, account, tag, start, end, today, category)
     L = c.loaded
     if what == "transactions":
         head = ["Date", "Account", "Payee", "Category", "Counted as", "Amount", "Tags", "Pending", "Memo"]

@@ -10,7 +10,7 @@ import csv
 import io
 from datetime import date
 
-from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi import APIRouter, Depends, HTTPException, Request, Query
 from fastapi.responses import HTMLResponse, Response
 from sqlmodel import Session
 
@@ -32,10 +32,10 @@ def _today() -> date | None:
     return None
 
 
-def _args(view: str, period: str, compare: str, account: int | None, tag: str | None, start: date | None,
-          end: date | None) -> dict:
-    return {"view": view, "period": period.lower(), "compare": compare.lower(), "account": account, "tag": tag,
-            "start": start, "end": end, "today": _today()}
+def _args(view: str, period: str, compare: str, account, tag, start: date | None, end: date | None,
+          category=None) -> dict:
+    return {"view": view, "period": period.lower(), "compare": compare.lower(), "account": account or None,
+            "tag": tag or None, "category": category or None, "start": start, "end": end, "today": _today()}
 
 
 @router.get("/spending", response_class=HTMLResponse)
@@ -45,12 +45,14 @@ def spending_page(request: Request):
 
 @router.get("/api/spending")
 def spending_report(s: Session = Depends(get_session), view: str = "all", period: str = "this_month",
-                    compare: str = "previous", account: int | None = None, tag: str | None = None,
+                    compare: str = "previous", account: list[int] | None = Query(None),
+                    tag: list[str] | None = Query(None), category: list[int] | None = Query(None),
                     start: date | None = None, end: date | None = None):
     """Income, spending and cash flow for `period`, against `compare` (previous, year_ago or none).
-    `start` and `end` go with period=custom. `account` (an id) and `tag` (a name) narrow it down."""
+    `start` and `end` go with period=custom. `account` (ids), `category` (ids; a top-level one takes in its
+    subcategories, 0 = no category) and `tag` (names) narrow it down; each can be repeated to pick several."""
     try:
-        out = spending.report(s, **_args(view, period, compare, account, tag, start, end))
+        out = spending.report(s, **_args(view, period, compare, account, tag, start, end, category))
     except ValueError as e:
         raise HTTPException(400, str(e)) from None
     out["options"] = spending.options(s)
@@ -61,11 +63,12 @@ def spending_report(s: Session = Depends(get_session), view: str = "all", period
 
 @router.get("/api/spending/export.csv")
 def spending_csv(s: Session = Depends(get_session), what: str = "categories", view: str = "all",
-                 period: str = "this_month", compare: str = "previous", account: int | None = None,
-                 tag: str | None = None, start: date | None = None, end: date | None = None):
+                 period: str = "this_month", compare: str = "previous", account: list[int] | None = Query(None),
+                 tag: list[str] | None = Query(None), category: list[int] | None = Query(None),
+                 start: date | None = None, end: date | None = None):
     """One of two files: what=categories (the breakdown) or what=transactions (the rows behind it)."""
     try:
-        head, rows = spending.export(s, what.lower(), **_args(view, period, compare, account, tag, start, end))
+        head, rows = spending.export(s, what.lower(), **_args(view, period, compare, account, tag, start, end, category))
     except ValueError as e:
         raise HTTPException(400, str(e)) from None
     buf = io.StringIO()

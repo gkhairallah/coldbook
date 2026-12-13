@@ -13,6 +13,19 @@ ROOT = Path(__file__).resolve().parent.parent
 
 RELEASES: list[dict] = [
     {
+        "version": "0.8.4",
+        "build": 14,
+        "date": "2026-12-12",
+        "title": "Spending filters",
+        "highlights": [
+            ("Filter by several at once", "On the Spending page, pick several accounts, categories and tags, each "
+                                          "with a search box, for any period including your own dates. Every total, "
+                                          "chart, list and CSV file follows. A top-level category includes its "
+                                          "subcategories, and No category finds the uncategorized ones. Active "
+                                          "filters show as chips you can remove one by one."),
+        ],
+    },
+    {
         "version": "0.8.3",
         "build": 13,
         "date": "2026-12-12",
