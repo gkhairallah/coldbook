@@ -18,6 +18,7 @@ def client(monkeypatch, fake_keychain):
     from app import main, scheduler
 
     eng = create_engine("sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool)
+
     SQLModel.metadata.create_all(eng)
     db.set_engine(eng)
     for name in ("start", "trigger_ledger_sync_async", "trigger_trade_tick_soon"):
@@ -33,6 +34,8 @@ def client(monkeypatch, fake_keychain):
     monkeypatch.setattr(ma, "_transport", httpx.MockTransport(spot))
     with TestClient(main.app, base_url="http://127.0.0.1:8787") as c:
         c.spot_calls = calls
+        with eng.connect() as conn:  # like the app's engine (app/db.py): foreign keys enforced (one shared connection)
+            conn.exec_driver_sql("PRAGMA foreign_keys=ON")
         yield c
 
 

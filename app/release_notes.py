@@ -13,6 +13,14 @@ ROOT = Path(__file__).resolve().parent.parent
 
 RELEASES: list[dict] = [
     {
+        "version": "0.8.11",
+        "build": 21,
+        "date": "2026-12-13",
+        "title": "Deleting tagged transactions",
+        "highlights": [],
+        "fixes": ["Deleting a transaction that has a tag (or several at once) no longer fails with \"Something went wrong\"."],
+    },
+    {
         "version": "0.8.10",
         "build": 20,
         "date": "2026-12-13",
