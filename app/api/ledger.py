@@ -20,7 +20,7 @@ from app.api.routes import _asset_version, templates
 from app.db import get_session
 from app.models import BalancePoint, Category, Holding, LedgerAccount, LedgerTx, Tag
 from app.services import ledger as book
-from app.services import ownership
+from app.services import looks, ownership
 from app.services.networth import CATEGORIES
 
 router = APIRouter()
@@ -281,11 +281,13 @@ class CategoryIn(BaseModel):
     parent_id: int | None = None
     kind: str | None = None
     archived: bool | None = None
+    emoji: str | None = Field(default=None, max_length=32)  # one emoji; "" or null clears it
+    color: str | None = Field(default=None, max_length=9)  # "#rrggbb"; "" or null clears it
 
 
 @router.get("/api/book/categories")
 def list_categories(s: Session = Depends(get_session)):
-    return {"categories": book.categories(s), "kinds": list(book.CATEGORY_KINDS)}
+    return {"categories": book.categories(s), "kinds": list(book.CATEGORY_KINDS), "palette": list(looks.PALETTE)}
 
 
 @router.post("/api/book/categories")
@@ -309,28 +311,38 @@ def remove_category(cid: int, s: Session = Depends(get_session), reassign_to: in
 
 
 class TagIn(BaseModel):
-    name: str = Field(max_length=40)
+    name: str | None = Field(default=None, max_length=40)
+    color: str | None = Field(default=None, max_length=9)  # "#rrggbb"; "" or null: the palette's, by the name
+
+
+def _tag_args(body: TagIn) -> dict:
+    data = body.model_dump(exclude_unset=True)
+    return {"name": data.get("name"), **({"color": data["color"]} if "color" in data else {})}
 
 
 @router.get("/api/book/tags")
 def list_tags(s: Session = Depends(get_session)):
-    return {"tags": book.tags(s)}
+    return {"tags": book.tags(s), "palette": list(looks.PALETTE)}
 
 
 @router.post("/api/book/tags")
 def add_tag(body: TagIn, s: Session = Depends(get_session)):
-    t = _run(book.save_tag, s, None, body.name)
-    return {"id": t.id, "name": t.name, "tags": book.tags(s)}
+    if not (body.name or "").strip():
+        raise HTTPException(400, "Give the tag a name")
+    t = _run(book.save_tag, s, None, **_tag_args(body))
+    return {"id": t.id, "name": t.name, "color": t.color, "tags": book.tags(s)}
 
 
 @router.put("/api/book/tags/{tid}")
-def rename_tag(tid: int, body: TagIn, s: Session = Depends(get_session)):
-    t = _run(book.save_tag, s, _get(s, Tag, tid, "Tag"), body.name)
-    return {"id": t.id, "name": t.name, "tags": book.tags(s)}
+def edit_tag(tid: int, body: TagIn, s: Session = Depends(get_session)):
+    """Rename or recolor. Your tags on locked transactions follow a new name."""
+    t = _run(book.save_tag, s, _get(s, Tag, tid, "Tag"), **_tag_args(body))
+    return {"id": t.id, "name": t.name, "color": t.color, "tags": book.tags(s)}
 
 
 @router.delete("/api/book/tags/{tid}")
 def remove_tag(tid: int, s: Session = Depends(get_session)):
+    """Removes it from every transaction it is on, your own tags on locked ones included."""
     book.delete_tag(s, _get(s, Tag, tid, "Tag"))
     return {"ok": True, "tags": book.tags(s)}
 

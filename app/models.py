@@ -573,6 +573,8 @@ class Category(SQLModel, table=True):
     source_ref: str | None = None  # the category's id at its source (Copilot), so a re-sync finds it again
     archived: bool = False  # hidden from pickers, kept on the transactions that use it
     import_batch_id: int | None = None
+    emoji: str | None = None  # shown before the name; a subcategory without one shows its parent's
+    color: str | None = None  # "#rrggbb"; without one: the parent's, else one picked from the name
 
 
 class Tag(SQLModel, table=True):
@@ -582,6 +584,7 @@ class Tag(SQLModel, table=True):
 
     id: int | None = Field(default=None, primary_key=True)
     name: str
+    color: str | None = None  # "#rrggbb"; a new tag gets one from the palette, picked by its name
 
 
 class LedgerTxTag(SQLModel, table=True):

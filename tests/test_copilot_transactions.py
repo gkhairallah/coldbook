@@ -73,9 +73,9 @@ ACCTS = {
     "a10": ("i1", {"name": "Side Account", "type": "depository", "subtype": "savings", "current_balance": 500.0}),
 }
 CATS = {
-    "c_food": {"name": "Food & Drink"},
-    "c_groc": {"name": "Groceries", "parent_category_id": "c_food"},
-    "c_pay": {"name": "Paychecks"},
+    "c_food": {"name": "Food & Drink", "emoji": "🍔", "color": "#F59E0B", "bg_color": "#FEF3C7"},
+    "c_groc": {"name": "Groceries", "parent_category_id": "c_food", "emoji": "🛒", "bg_color": "#14b8a6"},
+    "c_pay": {"name": "Paychecks", "emoji": "<b>", "color": "green"},  # neither is usable: left empty
     "c_ex": {"name": "Reimbursed", "excluded": True},
     "c_exk": {"name": "Work trips", "parent_category_id": "c_ex"},
     "c_int": {"name": "Interest"},  # unused: income by its name
@@ -264,6 +264,34 @@ def test_categories_parents_kinds_and_excluded():
     deep = {"a": {"name": "A"}, "b": {"name": "B", "parent_category_id": "a"}, "c": {"name": "C", "parent_category_id": "b"}}
     flat = cptx.categories([cl.FsDoc(f"users/u/categories/{k}", f, None) for k, f in deep.items()], [])
     assert flat["c"].parent == "a"  # Coldbook has two levels: a third one sits under the top
+
+
+def test_categories_and_tags_bring_their_emoji_and_color(client, cache):  # noqa: F811
+    rows = cptx.tx_rows([cl.FsDoc(f"items/i/accounts/{a}/transactions/{t}", f, None) for a, t, f in TXS])
+    cats = cptx.categories([cl.FsDoc(f"users/u/categories/{k}", f, None) for k, f in CATS.items()], rows)
+    assert (cats["c_food"].emoji, cats["c_food"].color) == ("🍔", "#f59e0b")  # `color` first
+    assert (cats["c_groc"].emoji, cats["c_groc"].color) == ("🛒", "#14b8a6")  # no `color`: `bg_color`
+    assert (cats["c_pay"].emoji, cats["c_pay"].color) == (None, None)  # markup and a color name are ignored
+    with _s() as s:
+        _turn_on(s)
+        _sync(s, cache)
+        food = s.exec(select(Category).where(Category.source_ref == "c_food")).one()
+        assert (food.emoji, food.color) == ("🍔", "#f59e0b")
+        shown = {c["name"]: c for c in book.categories(s)}
+        groc = next(k for k in shown["Food & Drink"]["children"] if k["name"] == "Groceries")
+        assert groc["locked"] and (groc["show_emoji"], groc["show_color"]) == ("🛒", "#14b8a6")
+        pay = shown["Paychecks"]
+        assert pay["emoji"] is None and pay["show_color"].startswith("#")  # one picked by the name
+        tags = {t.name: t for t in s.exec(select(Tag)).all()}
+        assert tags["Vacation"].color == "#ff0000"  # Copilot's hex_color ("#f00")
+        assert tags["tax deductible"].color.startswith("#")  # none in Copilot: one from the palette
+        # A new color in Copilot follows on the next sync for its category, which is read-only here.
+        root = write_cache(cache, docs(cats={**CATS, "c_food": {**CATS["c_food"], "color": "#22c55e", "emoji": "🥗"}}))
+        _sync(s, root)
+        s.refresh(food)
+        assert (food.emoji, food.color) == ("🥗", "#22c55e")
+    r = client.put(f"/api/book/categories/{food.id}", json={"color": "#000000"}, headers=H)
+    assert r.status_code == 423
 
 
 def test_transfer_pairing():

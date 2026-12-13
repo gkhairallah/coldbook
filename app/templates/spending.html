@@ -13,6 +13,7 @@
   <script src="/static/js/webauthn.js?v={{ v }}" defer></script>
   <script src="/static/js/lock.js?v={{ v }}" defer></script>
   <script src="/static/js/motion.js?v={{ v }}" defer></script>
+  <script src="/static/js/pills.js?v={{ v }}" defer></script>
   <script src="/static/js/spending.js?v={{ v }}" defer></script>
   <script src="/static/vendor/alpine.min.js" defer></script>
 </head>
@@ -115,7 +116,7 @@
           </select>
           <select class="input ac-input sp-filter" x-model="tag" @change="load()" aria-label="Tag" x-show="opts.tags.length">
             <option value="">All tags</option>
-            <template x-for="t in opts.tags" :key="t"><option :value="t" x-text="'#' + t" :selected="t === tag"></option></template>
+            <template x-for="t in opts.tags" :key="t"><option :value="t" x-text="t" :selected="t === tag"></option></template>
           </select>
           <div class="sp-export" @click.outside="expMenu = false" @keydown.escape="expMenu = false">
             <button type="button" class="btn btn-ghost yr-more" :aria-expanded="expMenu ? 'true' : 'false'" aria-haspopup="true" @click="expMenu = !expMenu">
@@ -256,9 +257,8 @@
                     <svg class="nw-chev" :class="isOpen(side.id, c) && 'open'" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m9 6 6 6-6 6"/></svg>
                   </button>
                   <span class="sp-toggle" x-show="!c.children.length" aria-hidden="true"></span>
-                  <span class="nw-dot" :style="`background:${c.color}`"></span>
                   <span class="pf-name">
-                    <span class="pf-label"><span x-text="c.name"></span><span class="pf-tag is-closed" x-show="c.net_refund">Net refund</span></span>
+                    <span class="pf-label"><span class="ac-pill" :class="c.uncategorized && 'is-none'" :style="pill(c.color)"><span class="ac-pill-e" x-show="c.emoji" x-text="c.emoji" aria-hidden="true"></span><span class="ac-pill-dot" x-show="!c.emoji" aria-hidden="true"></span><span x-text="c.name"></span></span><span class="pf-tag is-closed" x-show="c.net_refund">Net refund</span></span>
                     <span class="pf-sub" x-text="countText(c)"></span>
                   </span>
                 </span>
@@ -276,7 +276,7 @@
                 <template x-for="k in c.children" :key="k.id + (k.direct ? 'd' : '')">
                   <a class="sp-row sp-kid" role="row" :href="txUrl({ category_id: k.id })" :title="'See the transactions in ' + (k.direct ? c.name : k.name)">
                     <span class="sp-c-name" role="cell"><span class="pf-name">
-                      <span class="pf-label"><span x-text="k.name"></span><span class="pf-tag is-closed" x-show="k.net_refund">Net refund</span></span>
+                      <span class="pf-label"><template x-if="!k.direct"><span class="ac-pill is-sm" :style="pill(c.color)"><span class="ac-pill-e" x-show="k.emoji" x-text="k.emoji" aria-hidden="true"></span><span class="ac-pill-dot" x-show="!k.emoji" aria-hidden="true"></span><span x-text="k.name"></span></span></template><span x-show="k.direct" x-text="k.name"></span><span class="pf-tag is-closed" x-show="k.net_refund">Net refund</span></span>
                       <span class="pf-sub" x-text="countText(k)"></span>
                     </span></span>
                     <span class="sp-c-share" role="cell"><span class="sp-share"><i :style="`width:${shareW(k, side.id)};background:${c.color}`"></i></span><span class="sp-share-n num" x-text="k.share_pct == null ? '' : sharePct(k.share_pct)"></span></span>
@@ -323,7 +323,7 @@
             <span class="pf-mover-bar" :style="`width:${barW(t.amount, d.largest[0].amount)}`"></span>
             <span class="pf-name">
               <span class="pf-label"><span x-text="t.payee || 'No payee'"></span><span class="pf-tag is-closed" x-show="t.pending">Pending</span></span>
-              <span class="pf-sub" x-text="dateShort(t.date) + ' · ' + (t.category || 'No category')"></span>
+              <span class="pf-sub sp-sub-cat"><span x-text="dateShort(t.date)"></span><template x-if="t.category"><span class="ac-pill is-sm" :style="pill(t.category_color)"><span class="ac-pill-e" x-show="t.category_emoji" x-text="t.category_emoji" aria-hidden="true"></span><span class="ac-pill-dot" x-show="!t.category_emoji" aria-hidden="true"></span><span x-text="t.category"></span></span></template><span x-show="!t.category">· No category</span></span>
               <span class="pf-sub" x-text="t.account"></span>
             </span>
             <span class="pf-mover-n num"><span x-text="usd(t.amount)"></span></span>
@@ -338,7 +338,7 @@
           <a class="pf-mover sp-item" :href="txUrl({ tag: t.name })" :title="'See the transactions tagged ' + t.name">
             <span class="pf-mover-bar" :style="`width:${barW(Math.max(t.spending, t.income), tagTop)}`"></span>
             <span class="pf-name">
-              <span class="pf-label"><span class="ac-tag" x-text="'#' + t.name"></span></span>
+              <span class="pf-label"><span class="ac-tag is-c" :style="pill(t.color)" x-text="t.name"></span></span>
               <span class="pf-sub" x-text="times(t.count) + (t.income ? ' · ' + usd(t.income) + ' in' : '')"></span>
             </span>
             <span class="pf-mover-n num">

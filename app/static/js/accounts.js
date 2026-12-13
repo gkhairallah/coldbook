@@ -68,6 +68,7 @@
         payeeList: [], payeeOpen: false, suggest: null, payeeSeq: 0,
         locked: null, lockedErr: "",   // read-only detail of a locked transaction
         catOpen: false, catForm: null, catErr: "", catDel: null, tagEdit: null,
+        cmTab: "cats", cmQ: "",       // the Categories and tags window: which list, and what is typed in its search
         xl: null, xlLinked: false,     // the Excel panel; whether a workbook is linked (the dot on the button)
 
         async init() {
@@ -76,7 +77,7 @@
             const t = e.target;
             const typing = t.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(t.tagName);
             if (e.key === "Escape") this.closeTop();
-            else if (e.key.toLowerCase() === "d" && !e.metaKey && !e.ctrlKey && !e.altKey && !typing) this.toggleDiscreet();
+            else if (e.key.toLowerCase() === "d" && !e.metaKey && !e.ctrlKey && !e.altKey && !typing && !this.pk) this.toggleDiscreet();
           });
           window.addEventListener("storage", (e) => {
             if (e.key === "discreet") { this.discreet = e.newValue === "1"; document.documentElement.classList.toggle("discreet", this.discreet); }
@@ -124,7 +125,8 @@
           if (tab === "transactions" && !this.txLoaded) this.loadTx();
         },
         closeTop() {
-          if (this.xl) this.closeExcel();
+          if (this.pk) this.pkClose();
+          else if (this.xl) this.closeExcel();
           else if (this.catDel) this.catDel = null;
           else if (this.catOpen) this.catOpen = false;
           else if (this.locked) this.locked = null;
@@ -218,6 +220,7 @@
             const r = await api("/api/book/accounts?view=" + encodeURIComponent(this.viewQ()));
             this.a = r;
             this.today = r.today || this.today;
+            this.syncFormAccount();
             if (r.entities) this.entities = r.entities;
             this.error = "";
           } catch (e) { this.error = e.message; }
@@ -225,6 +228,18 @@
         get noAccounts() { return !!this.a && !this.a.accounts.length; },
         get openAccounts() { return this.a ? this.a.accounts.filter((x) => !x.closed) : []; },
         get writable() { return this.openAccounts.filter((x) => !x.locked); },
+        // The add form can be set up before the accounts arrive, or point at an account that is now closed or
+        // read-only: the menu then shows an account the form doesn't hold. Keep the two the same.
+        syncFormAccount() {
+          const f = this.form;
+          if (!f) return;
+          const ids = this.writable.map((x) => String(x.id));
+          if (!ids.includes(String(f.account_id))) {
+            if (f.id) return;  // editing: keep the row's own account (the server says if it can't be changed)
+            f.account_id = ids.length ? (ids.includes(String(this.filter.account_id)) ? String(this.filter.account_id) : ids[0]) : "";
+          }
+          if (f.to_account_id && !ids.includes(String(f.to_account_id))) f.to_account_id = "";
+        },
         acctName(id) { const x = this.a && this.a.accounts.find((y) => y.id === +id); return x ? x.name : ""; },
         acctCur(id) { const x = this.a && this.a.accounts.find((y) => y.id === +id); return x ? x.currency : "USD"; },
         typeOf(id) { return (this.a ? this.a.types : []).find((t) => t.id === id) || { label: "", liability: false }; },
@@ -369,16 +384,52 @@
           return "";
         },
         kindWord(k) { return k === "income" ? "Income" : k === "transfer" ? "Transfers" : "Spending"; },
-        openCats() { this.catOpen = true; this.catForm = null; this.catErr = ""; this.catDel = null; this.tagEdit = null; },
-        newCat(parent) { this.catErr = ""; this.catForm = { id: null, name: "", parent_id: parent ? String(parent.id) : "", kind: parent ? parent.kind : "expense" }; },
-        editCat(c) { this.catErr = ""; this.catForm = { id: c.id, name: c.name, parent_id: c.parent_id ? String(c.parent_id) : "", kind: c.kind, hasKids: !!(c.children && c.children.length) }; },
+        openCats(tab = "cats") { this.catOpen = true; this.cmTab = tab; this.cmQ = ""; this.catForm = null; this.catErr = ""; this.catDel = null; this.tagEdit = null; },
+        cmSwitch(tab) { this.cmTab = tab; this.catForm = null; this.catDel = null; this.tagEdit = null; this.catErr = ""; },
+        // The manager's lists, narrowed by its search: a category shows with its subcategories when its name matches,
+        // a subcategory that matches shows under its category.
+        get cmCats() {
+          const q = this.cmQ.trim().toLowerCase();
+          if (!q) return this.cats;
+          return this.cats.map((c) => {
+            const hit = c.name.toLowerCase().includes(q);
+            const kids = hit ? c.children : c.children.filter((k) => k.name.toLowerCase().includes(q));
+            return hit || kids.length ? { ...c, children: kids } : null;
+          }).filter(Boolean);
+        },
+        get cmTags() { const q = this.cmQ.trim().toLowerCase(); return q ? this.tags.filter((t) => t.name.toLowerCase().includes(q)) : this.tags; },
+        newCat(parent) {
+          this.catErr = ""; this.catDel = null; this.tagEdit = null;
+          this.catForm = { id: null, name: "", parent_id: parent ? String(parent.id) : "", kind: parent ? parent.kind : "expense",
+                           emoji: "", color: "", hex: "", hasKids: false };
+        },
+        editCat(c) {
+          this.catErr = ""; this.catDel = null; this.tagEdit = null;
+          this.catForm = { id: c.id, name: c.name, parent_id: c.parent_id ? String(c.parent_id) : "", kind: c.kind, hasKids: !!(c.children && c.children.length),
+                           emoji: c.emoji || "", color: c.color || "", hex: c.color || "" };
+        },
+        // What the category being edited will look like.
+        catFormLook() {
+          const f = this.catForm, parent = f.parent_id ? this.catLook(+f.parent_id) : null;
+          return { name: f.name.trim() || "New category", parent: parent ? parent.name : "",
+                   emoji: f.emoji.trim() || (parent ? parent.emoji : null),
+                   color: f.color || (parent ? parent.color : window.ColdbookPills.nameColor(f.name)) };
+        },
+        setCatColor(hex) { this.catForm.color = hex; this.catForm.hex = hex; },
+        setTagColor(hex) { this.tagEdit.color = hex; this.tagEdit.hex = hex; },
+        typedHex(obj) {
+          const v = obj.hex.trim(), ok = /^#?([0-9a-f]{3}|[0-9a-f]{6})$/i.test(v);
+          if (!v) obj.color = "";
+          else if (ok) obj.color = window.ColdbookPills.look(v.startsWith("#") ? v : "#" + v).color;
+        },
         async saveCat() {
           const f = this.catForm;
-          const body = { name: f.name, parent_id: f.parent_id ? +f.parent_id : null };
+          const body = { name: f.name, parent_id: f.parent_id ? +f.parent_id : null, emoji: f.emoji.trim() || null, color: f.color || null };
           if (!f.parent_id) body.kind = f.kind;
           try {
             const r = f.id ? await api("/api/book/categories/" + f.id, "PUT", body) : await api("/api/book/categories", "POST", body);
             this.cats = r.categories; this.catForm = null; this.catErr = "";
+            this.say(f.id ? "Category saved" : "Category added");
             if (f.id && this.tab === "transactions") this.loadTx();
             else if (f.id) this.txLoaded = false;
           } catch (e) { this.catErr = e.message; }
@@ -387,7 +438,7 @@
           try { this.cats = (await api("/api/book/categories/" + c.id, "PUT", { archived: !c.archived })).categories; this.catErr = ""; }
           catch (e) { this.catErr = e.message; }
         },
-        askDeleteCat(c) { this.catErr = ""; this.catDel = { cat: c, to: "" }; },
+        askDeleteCat(c) { this.catErr = ""; this.catForm = null; this.catDel = { cat: c, to: "" }; },
         async deleteCat() {
           const d = this.catDel;
           try {
@@ -399,18 +450,25 @@
             if (this.tab === "transactions") this.loadTx();
           } catch (e) { this.catErr = e.message; }
         },
+        editTag(t) { this.catErr = ""; this.tagEdit = { id: t.id, name: t.name, color: t.color || "", hex: t.color || "" }; },
         async saveTag() {
           const t = this.tagEdit;
           try {
-            this.tags = (await api("/api/book/tags/" + t.id, "PUT", { name: t.name })).tags; this.tagEdit = null; this.catErr = "";
+            const r = await api("/api/book/tags/" + t.id, "PUT", { name: t.name, color: t.color || null });
+            const old = this.tags.find((x) => x.id === t.id);
+            this.tags = r.tags; this.tagEdit = null; this.catErr = "";
+            if (old && this.filter.tag === old.name) this.filter.tag = r.name;
+            this.say("Tag saved");
             if (this.tab === "transactions") this.loadTx();
           } catch (e) { this.catErr = e.message; }
         },
         async deleteTag(t) {
-          if (t.transactions && !confirm(`Remove the tag ${t.name} from ${t.transactions} transaction${t.transactions === 1 ? "" : "s"}?`)) return;
+          const n = t.transactions;
+          if (!confirm(n ? `Remove the tag ${t.name}? It comes off ${n} transaction${n === 1 ? "" : "s"}.` : `Remove the tag ${t.name}?`)) return;
           try {
-            this.tags = (await api("/api/book/tags/" + t.id, "DELETE")).tags; this.catErr = "";
+            this.tags = (await api("/api/book/tags/" + t.id, "DELETE")).tags; this.catErr = ""; this.tagEdit = null;
             if (this.filter.tag === t.name) this.filter.tag = "";
+            this.say("Tag removed");
             if (this.tab === "transactions") this.loadTx();
           } catch (e) { this.catErr = e.message; }
         },
@@ -498,14 +556,14 @@
         blankTx(keep = null) {  // keep: the form just saved, when adding several in a row (same account and day)
           const first = (this.a ? this.a.accounts : []).find((x) => !x.closed && !x.locked);
           return { id: null, mode: "out", date: keep ? keep.date : this.today, account_id: keep ? keep.account_id : (this.filter.account_id || (first ? String(first.id) : "")),
-                   to_account_id: "", payee: "", amount: "", to_amount: "", category_id: "", tags: "", memo: "", pending: false, keepType: false, paired: false };
+                   to_account_id: "", payee: "", amount: "", to_amount: "", category_id: "", tags: [], memo: "", pending: false, keepType: false, paired: false };
         },
         startAdd() {
           this.form = this.blankTx(); this.formErr = ""; this.suggest = null; this.payeeList = []; this.formOpen = false;
           this.$nextTick(() => { const el = this.$refs.payee; if (el && el.offsetParent) el.focus(); });
         },
         openRow(t) {
-          if (t.locked) { this.lockedErr = ""; this.locked = { ...t, noteText: t.note || "", tagText: (t.own_tags || t.tags).join(", ") }; return; }
+          if (t.locked) { this.lockedErr = ""; this.locked = { ...t, noteText: t.note || "", tagList: (t.own_tags || t.tags).slice() }; return; }
           this.formErr = ""; this.suggest = null; this.payeeList = [];
           const transfer = t.type === "transfer";
           this.form = { id: t.id, mode: transfer ? "transfer" : t.amount > 0 ? "in" : "out", date: t.date,
@@ -513,7 +571,7 @@
                         account_id: String(transfer && t.amount > 0 && t.transfer_account_id ? t.transfer_account_id : t.account_id),
                         to_account_id: transfer && t.transfer_account_id ? String(t.amount > 0 ? t.account_id : t.transfer_account_id) : "",
                         payee: /^Transfer (to|from) /.test(t.payee) && transfer ? "" : t.payee, amount: String(Math.abs(t.amount)), to_amount: "",
-                        category_id: t.category_id ? String(t.category_id) : "", tags: t.tags.join(", "), memo: t.memo || "", pending: t.pending,
+                        category_id: t.category_id ? String(t.category_id) : "", tags: t.tags.slice(), memo: t.memo || "", pending: t.pending,
                         keepType: t.type === "trade", paired: !!t.transfer_pair_id, incoming: transfer && t.amount > 0 && !!t.transfer_account_id,
                         single: transfer && !t.transfer_account_id, sign: t.amount > 0 ? 1 : -1 };
           this.formOpen = true;
@@ -546,10 +604,15 @@
         useSuggestion() { this.form.category_id = String(this.suggest.category_id); this.suggest = null; },
         async saveTx() {
           const f = this.form, amt = num(f.amount);
-          if (!f.account_id) { this.formErr = this.noAccounts ? "Add an account first (Accounts tab)." : "Choose an account."; return; }
+          this.syncFormAccount();
+          if (!f.account_id) {
+            this.formErr = this.writable.length ? "Choose an account."
+              : "Add an account of your own first (Accounts tab). Accounts from Copilot or a linked workbook are read-only here.";
+            return;
+          }
           if (amt == null || amt === 0) { this.formErr = "Enter the amount as a number, like 42.50."; return; }
           const body = { date: f.date || this.today, payee: f.payee, memo: f.memo, category_id: f.category_id ? +f.category_id : null, pending: f.pending,
-                         tags: f.tags.split(",").map((x) => x.trim()).filter(Boolean) };
+                         tags: f.tags.slice() };
           if (f.mode === "transfer") {
             body.type = "transfer";
             body.account_id = +f.account_id;
@@ -717,7 +780,7 @@
           const l = this.locked;
           this.busy = true; this.lockedErr = "";
           try {
-            await api(`/api/book/transactions/${l.id}/note`, "PUT", { note: l.noteText, tags: l.tagText.split(",").map((x) => x.trim()).filter(Boolean) });
+            await api(`/api/book/transactions/${l.id}/note`, "PUT", { note: l.noteText, tags: l.tagList.slice() });
             this.locked = null;
             this.say("Note saved");
             await Promise.all([this.loadTx(), this.loadCats()]);
@@ -726,6 +789,8 @@
         },
         // The import wizard (any spreadsheet, through a mapping): xlFile and the wz... methods.
         ...window.ColdbookImportWizard(api, H),
+        // The category and tag pickers, and the pills (pickers.js, pills.js).
+        ...window.ColdbookPickers(api),
       };
     });
   });

@@ -50,6 +50,7 @@ from sqlmodel import Session, select
 from app.models import (BalancePoint, Category, CopilotAccount, LedgerAccount, LedgerTx, LedgerTxTag, PayeeMemory,
                         Setting, Tag, TxOverlay, utcnow)
 from app.plugins.copilot_money.reader import FsDoc
+from app.services import looks
 
 log = logging.getLogger(__name__)
 
@@ -153,6 +154,8 @@ class CatInfo:
     parent: str | None  # the TOP-level category it sits under (Coldbook has two levels)
     excluded: bool  # excluded in Copilot, itself or through its parent
     kind: str = "expense"  # of its top-level category: income | expense | transfer
+    emoji: str | None = None  # Copilot's emoji, when it is one
+    color: str | None = None  # "#rrggbb": Copilot's `color`, else its `bg_color`
 
 
 def tx_type(copilot_type: str | None, amount: float, cat: CatInfo | None) -> str:
@@ -229,7 +232,9 @@ def categories(docs: list[FsDoc], txs: list[dict]) -> dict[str, CatInfo]:
     for cid, f in raw.items():
         top = top_of(cid)
         out[cid] = CatInfo(id=cid, name=_text(f.get("name"), 60) or "Copilot category",
-                           parent=None if top == cid else top, excluded=excluded(cid))
+                           parent=None if top == cid else top, excluded=excluded(cid),
+                           emoji=looks.emoji_or_none(f.get("emoji")),
+                           color=looks.color_or_none(f.get("color")) or looks.color_or_none(f.get("bg_color")))
     use: dict[str, Counter] = {}
     for t in txs:
         cid = t.get("category_id")
@@ -413,12 +418,14 @@ class Mirror:
                 c = next((x for x in rows if x.source != SOURCE and x.parent_id == parent_id
                           and _key(x.name) == _key(info.name)), None)
             if c is None:
-                c = Category(name=info.name, kind=info.kind, parent_id=parent_id, source=SOURCE, source_ref=info.id)
+                c = Category(name=info.name, kind=info.kind, parent_id=parent_id, source=SOURCE, source_ref=info.id,
+                             emoji=info.emoji, color=info.color)
                 s.add(c)
                 s.flush()
                 rows.append(c)
-            elif c.source == SOURCE and (c.name, c.kind, c.parent_id) != (info.name, info.kind, parent_id):
-                c.name, c.kind, c.parent_id = info.name, info.kind, parent_id
+            elif c.source == SOURCE and (c.name, c.kind, c.parent_id, c.emoji, c.color) != \
+                    (info.name, info.kind, parent_id, info.emoji, info.color):
+                c.name, c.kind, c.parent_id, c.emoji, c.color = info.name, info.kind, parent_id, info.emoji, info.color
                 s.add(c)
             self.cat_ids[info.id] = c.id
             seen.add(c.id)
@@ -453,10 +460,14 @@ class Mirror:
             names = book._tag_names([d.fields.get("name")])
             if not names:
                 continue
+            color = looks.color_or_none(d.fields.get("hex_color"))
             t = book._tag(s, names[0], create=False)
             if t is None:
-                t = book._tag(s, names[0])
+                t = book._tag(s, names[0], color=color)
                 made.add(t.id)
+            elif color and t.color is None:  # a tag from before tags had colors; one you colored keeps yours
+                t.color = color
+                s.add(t)
             self.tag_ids[d.path.split("/")[-1]] = t.id
         _set(s, TAGS_MADE, json.dumps(sorted(made)))
 

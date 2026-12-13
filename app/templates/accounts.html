@@ -31,6 +31,56 @@
             </div>
           </div>
 {% endmacro -%}
+{#- A category as a pill: its emoji (or a dot in its color) and its name on a tint of its color. `id` is an Alpine
+   expression for the category id; `path` shows "Parent ›" before a subcategory's name. -#}
+{%- macro catpill(id, cls='', path=True) -%}
+<span class="ac-pill {{ cls }}" :style="catStyle({{ id }})" :title="catTitle({{ id }})"><span class="ac-pill-e" x-show="catLook({{ id }}).emoji" x-text="catLook({{ id }}).emoji" aria-hidden="true"></span><span class="ac-pill-dot" x-show="!catLook({{ id }}).emoji" aria-hidden="true"></span>{% if path %}<span class="ac-pill-p" x-show="catLook({{ id }}).parent" x-text="catLook({{ id }}).parent + ' ›'"></span>{% endif %}<span x-text="catLook({{ id }}).name"></span></span>
+{%- endmacro %}
+{#- The same pill from a look object (name, parent, emoji, color): previews while you edit. -#}
+{%- macro lookpill(l, cls='') -%}
+<span class="ac-pill {{ cls }}" :style="pillStyle({{ l }}.color)"><span class="ac-pill-e" x-show="{{ l }}.emoji" x-text="{{ l }}.emoji" aria-hidden="true"></span><span class="ac-pill-dot" x-show="!{{ l }}.emoji" aria-hidden="true"></span><span class="ac-pill-p" x-show="{{ l }}.parent" x-text="{{ l }}.parent + ' ›'"></span><span x-text="{{ l }}.name"></span></span>
+{%- endmacro %}
+{#- A tag as a pill in its color; `drop` adds a remove button (an Alpine statement run with the tag as `g`). -#}
+{%- macro tagpill(name, drop='') -%}
+<span class="ac-tag is-c" :style="tagStyle({{ name }})"><span x-text="{{ name }}"></span>{% if drop %}<button type="button" class="ac-tag-x" @click.stop="{{ drop }}" :aria-label="'Remove the tag ' + {{ name }}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M7 7l10 10M17 7 7 17"/></svg></button>{% endif %}</span>
+{%- endmacro %}
+{#- A field that opens the category picker. `value` is the Alpine expression of the chosen id ("" = none). -#}
+{%- macro catfield(target, value, empty, label, none_value=None, none_label=None) -%}
+<button type="button" class="input ac-input ac-pk-btn" @click="pkOpen('cat', '{{ target }}', $event)" @keydown="pkKeyOpen('cat', '{{ target }}', $event)"
+        aria-haspopup="dialog" :aria-expanded="pkIs('cat', '{{ target }}') ? 'true' : 'false'" aria-label="{{ label }}">
+  {%- if none_value %}<template x-if="{{ value }} === '{{ none_value }}'"><span class="ac-pk-ph is-set">{{ none_label }}</span></template>{% endif %}
+  <template x-if="{{ value }}{% if none_value %} && {{ value }} !== '{{ none_value }}'{% endif %}">{{ catpill(value) }}</template>
+  <template x-if="!{{ value }}"><span class="ac-pk-ph">{{ empty }}</span></template>
+  <svg class="ac-pk-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+</button>
+{%- endmacro %}
+{#- A tags field: the chosen tags as pills (each with a remove button), opening the tag picker. `list` is the array. -#}
+{%- macro tagsfield(target, list, label) -%}
+<div class="input ac-input ac-pk-btn ac-pk-tags" role="button" tabindex="0" @click="pkOpen('tag', '{{ target }}', $event)" @keydown="pkKeyOpen('tag', '{{ target }}', $event)"
+     aria-haspopup="dialog" :aria-expanded="pkIs('tag', '{{ target }}') ? 'true' : 'false'" aria-label="{{ label }}">
+  <template x-for="g in {{ list }}" :key="g">{{ tagpill('g', 'dropTag(' ~ list ~ ', g)') }}</template>
+  <span class="ac-pk-ph" x-show="!{{ list }}.length">Add tags</span>
+  <svg class="ac-pk-plus" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+</div>
+{%- endmacro %}
+{#- Emoji: a grid of common ones (the first `n`), and a box for any other. `obj` holds `emoji`. -#}
+{%- macro emojifield(obj, n=63) -%}
+<div class="ac-emo">
+  <div class="ac-emo-grid" role="group" aria-label="Emoji">
+    <button type="button" class="ac-emo-b is-none" :aria-pressed="!{{ obj }}.emoji ? 'true' : 'false'" @click="{{ obj }}.emoji = ''" title="No emoji (a dot in its color)"><span class="ac-pill-dot"></span></button>
+    <template x-for="e in emojiList.slice(0, {{ n }})" :key="e"><button type="button" class="ac-emo-b" :aria-pressed="{{ obj }}.emoji === e ? 'true' : 'false'" @click="{{ obj }}.emoji = e" x-text="e" :aria-label="'Emoji ' + e"></button></template>
+  </div>
+  <label class="ac-emo-own"><span>Any emoji</span><input class="input ac-input" x-model="{{ obj }}.emoji" maxlength="16" placeholder="Paste or type one" autocomplete="off" aria-label="Any emoji"></label>
+</div>
+{%- endmacro %}
+{#- Color: the sixteen swatches, an "automatic" one (the parent's, or picked by the name), and a hex box. -#}
+{%- macro colorfield(obj, auto_label, set) -%}
+<div class="ac-swatches" role="group" aria-label="Color">
+  <button type="button" class="ac-sw is-auto" :aria-pressed="!{{ obj }}.color ? 'true' : 'false'" @click="{{ set }}('')" title="{{ auto_label }}" aria-label="{{ auto_label }}"><span>Auto</span></button>
+  <template x-for="c in palette" :key="c"><button type="button" class="ac-sw" :style="'--sw:' + c" :aria-pressed="{{ obj }}.color === c ? 'true' : 'false'" @click="{{ set }}(c)" :aria-label="'Color ' + c"></button></template>
+  <input class="input ac-input ac-hex" x-model="{{ obj }}.hex" @input="typedHex({{ obj }})" maxlength="7" placeholder="#hex" autocomplete="off" spellcheck="false" aria-label="Color as a hex code">
+</div>
+{%- endmacro %}
 <!doctype html>
 <html lang="en">
 <head>
@@ -47,6 +97,8 @@
   <script src="/static/js/lock.js?v={{ v }}" defer></script>
   <script src="/static/js/motion.js?v={{ v }}" defer></script>
   <script src="/static/js/import-wizard.js?v={{ v }}" defer></script>
+  <script src="/static/js/pills.js?v={{ v }}" defer></script>
+  <script src="/static/js/pickers.js?v={{ v }}" defer></script>
   <script src="/static/js/accounts.js?v={{ v }}" defer></script>
   <script src="/static/vendor/alpine.min.js" defer></script>
 </head>
@@ -275,6 +327,7 @@
                 <input type="date" class="input ac-input" x-model="form.date" required></label>
               <label class="ac-field ac-f-acct"><span class="ac-label" x-text="form.mode === 'transfer' ? 'From account' : 'Account'">Account</span>
                 <select class="input ac-input" x-model="form.account_id">
+                  <option value="" x-show="!writable.length" :selected="!form.account_id">No account of your own yet</option>
                   <template x-for="x in writable" :key="x.id"><option :value="String(x.id)" x-text="x.name" :selected="String(x.id) === form.account_id"></option></template>
                 </select></label>
               <label class="ac-field ac-f-payee" x-show="form.mode === 'transfer'"><span class="ac-label">To account</span>
@@ -291,7 +344,7 @@
                      x-transition:enter="pop-enter" x-transition:enter-start="pop-from" x-transition:enter-end="pop-to">
                   <template x-for="p in payeeList" :key="p.payee">
                     <button type="button" class="ac-payee-opt" role="option" @click="pickPayee(p)">
-                      <span x-text="p.payee"></span><span class="ac-payee-cat" x-show="p.category" x-text="p.category"></span>
+                      <span x-text="p.payee"></span><template x-if="p.category_id">{{ catpill('p.category_id', 'is-sm') }}</template>
                     </button>
                   </template>
                 </div>
@@ -301,26 +354,17 @@
               <label class="ac-field ac-f-amt2" x-show="twoCurrencies"><span class="ac-label" x-text="'Amount received (' + acctCur(form.to_account_id) + ')'">Amount received</span>
                 <input class="input ac-input num" inputmode="decimal" x-model="form.to_amount" placeholder="0.00" autocomplete="off"></label>
               <div class="ac-field ac-f-cat">
-                <label class="ac-label" for="ac-cat">Category</label>
-                <select id="ac-cat" class="input ac-input" x-model="form.category_id" @change="suggest = null">
-                  <option value="">No category</option>
-                  <template x-for="c in pickCats(form.category_id)" :key="c.id">
-                    <optgroup :label="c.name">
-                      <template x-if="c.usable"><option :value="String(c.id)" x-text="c.children.length ? c.name + ' (general)' : c.name" :selected="String(c.id) === form.category_id"></option></template>
-                      <template x-for="k in c.children" :key="k.id"><option :value="String(k.id)" x-text="k.name" :selected="String(k.id) === form.category_id"></option></template>
-                    </optgroup>
-                  </template>
-                </select>
+                <span class="ac-label" id="ac-cat-l">Category</span>
+                {{ catfield('form', 'form.category_id', 'No category', 'Category') }}
                 <button type="button" class="ac-suggest" x-show="suggest && form.mode !== 'transfer'" x-cloak @click="useSuggestion()">
-                  Last time: <b x-text="suggest ? suggest.category : ''"></b> · use it
+                  Last time: <template x-if="suggest">{{ catpill('suggest.category_id', 'is-sm') }}</template> · use it
                 </button>
               </div>
-              <label class="ac-field ac-f-tags"><span class="ac-label">Tags</span>
-                <input class="input ac-input" x-model="form.tags" list="ac-tags" placeholder="Separate with commas" autocomplete="off"></label>
+              <div class="ac-field ac-f-tags"><span class="ac-label">Tags</span>
+                {{ tagsfield('form', 'form.tags', 'Tags') }}</div>
               <label class="ac-field ac-f-memo"><span class="ac-label">Note</span>
                 <input class="input ac-input" x-model="form.memo" maxlength="300" placeholder="Optional" autocomplete="off"></label>
             </div>
-            <datalist id="ac-tags"><template x-for="t in tags" :key="t.id"><option :value="t.name"></option></template></datalist>
             <div class="ac-form-foot">
               <label class="ac-check"><input type="checkbox" x-model="form.pending"> Not cleared yet</label>
               <div class="ac-err" x-show="formErr" x-text="formErr" role="alert"></div>
@@ -345,19 +389,15 @@
             <select class="input ac-input ac-filter" x-model="filter.period" @change="applyFilter()" aria-label="Period">
               <template x-for="p in periods" :key="p[0]"><option :value="p[0]" x-text="p[1]" :selected="p[0] === filter.period"></option></template>
             </select>
-            <select class="input ac-input ac-filter" x-model="filter.category_id" @change="filter.uncategorized = false; applyFilter()" aria-label="Category">
-              <option value="">All categories</option>
-              <template x-for="c in cats" :key="c.id">
-                <optgroup :label="c.name">
-                  <option :value="String(c.id)" x-text="c.children.length ? 'All of ' + c.name : c.name" :selected="String(c.id) === filter.category_id"></option>
-                  <template x-for="k in c.children" :key="k.id"><option :value="String(k.id)" x-text="k.name" :selected="String(k.id) === filter.category_id"></option></template>
-                </optgroup>
-              </template>
-            </select>
-            <select class="input ac-input ac-filter" x-model="filter.tag" @change="applyFilter()" aria-label="Tag" x-show="tags.length">
-              <option value="">All tags</option>
-              <template x-for="t in tags" :key="t.id"><option :value="t.name" x-text="t.name" :selected="t.name === filter.tag"></option></template>
-            </select>
+            <div class="ac-filter ac-filter-pk">{{ catfield('filter', "(filter.uncategorized ? 'none' : filter.category_id)", 'All categories', 'Category', 'none', 'No category') }}</div>
+            <div class="ac-filter ac-filter-pk" x-show="tags.length">
+              <button type="button" class="input ac-input ac-pk-btn" @click="pkOpen('tag', 'filter', $event)" @keydown="pkKeyOpen('tag', 'filter', $event)"
+                      aria-haspopup="dialog" :aria-expanded="pkIs('tag', 'filter') ? 'true' : 'false'" aria-label="Tag">
+                <template x-if="filter.tag">{{ tagpill('filter.tag') }}</template>
+                <template x-if="!filter.tag"><span class="ac-pk-ph">All tags</span></template>
+                <svg class="ac-pk-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+              </button>
+            </div>
             <button type="button" class="chip" :aria-pressed="filter.uncategorized ? 'true' : 'false'" @click="filter.uncategorized = !filter.uncategorized; filter.category_id = ''; applyFilter()">No category</button>
             <button type="button" class="btn btn-ghost ac-clear" x-show="filtered" @click="clearFilter()">Clear</button>
             <button type="button" class="btn btn-ghost ac-cats-btn" @click="openCats()" title="Add, rename or remove categories and tags">Categories</button>
@@ -398,12 +438,16 @@
                   <span class="ac-tx-sub" x-show="txSub(t)" x-text="txSub(t)"></span>
                   <span class="ac-tx-tags" x-show="t.tags.length || t.locked">
                     <span class="ac-chip is-locked" x-show="t.locked"><span x-text="t.source_label"></span></span>
-                    <template x-for="g in t.tags" :key="g"><span class="ac-tag" x-text="g"></span></template>
+                    <template x-for="g in t.tags" :key="g">{{ tagpill('g') }}</template>
                   </span>
-                  <span class="ac-tx-m"><span x-text="dateShort(t.date)"></span> · <span x-text="t.account"></span><span x-show="t.category" x-text="' · ' + t.category"></span></span>
+                  <span class="ac-tx-m"><span x-text="dateShort(t.date)"></span> · <span x-text="t.account"></span></span>
+                  <span class="ac-tx-mcat" x-show="t.category_id"><template x-if="t.category_id">{{ catpill('t.category_id', 'is-sm') }}</template></span>
                 </button>
                 <span class="ac-c-acct" role="cell" x-text="t.account"></span>
-                <span class="ac-c-cat" role="cell" :class="!t.category && 'is-none'" x-text="t.category || (t.type === 'transfer' ? 'Transfer' : 'No category')"></span>
+                <span class="ac-c-cat" role="cell" :class="!t.category_id && 'is-none'">
+                  <template x-if="t.category_id">{{ catpill('t.category_id') }}</template>
+                  <template x-if="!t.category_id"><span x-text="t.type === 'transfer' ? 'Transfer' : 'No category'"></span></template>
+                </span>
                 <span class="ac-c-amt num" role="cell" :class="txAmountClass(t)" x-text="signed(t.amount, t.currency)"></span>
               </div>
             </template>
@@ -431,20 +475,16 @@
        x-transition:leave="toast-leave" x-transition:leave-start="toast-to" x-transition:leave-end="toast-from">
     <span class="ac-bulk-n" x-text="sel.length + ' selected'"></span>
     <span class="ac-bulk-set">
-      <select class="input ac-input" x-model="bulkCat" aria-label="Category for the selected">
-        <option value="">Set category…</option>
-        <option value="none">No category</option>
-        <template x-for="c in pickCats()" :key="c.id">
-          <optgroup :label="c.name">
-            <template x-if="c.usable"><option :value="String(c.id)" x-text="c.children.length ? c.name + ' (general)' : c.name"></option></template>
-            <template x-for="k in c.children" :key="k.id"><option :value="String(k.id)" x-text="k.name"></option></template>
-          </optgroup>
-        </template>
-      </select>
+      {{ catfield('bulk', 'bulkCat', 'Set category…', 'Category for the selected', 'none', 'No category') }}
       <button type="button" class="btn btn-ghost" @click="bulk('categorize')" :disabled="busy || !bulkCat">Apply</button>
     </span>
     <span class="ac-bulk-set">
-      <input class="input ac-input" x-model="bulkTag" list="ac-tags" placeholder="Tag" aria-label="Tag for the selected" maxlength="40">
+      <button type="button" class="input ac-input ac-pk-btn" @click="pkOpen('tag', 'bulk', $event)" @keydown="pkKeyOpen('tag', 'bulk', $event)"
+              aria-haspopup="dialog" :aria-expanded="pkIs('tag', 'bulk') ? 'true' : 'false'" aria-label="Tag for the selected">
+        <template x-if="bulkTag">{{ tagpill('bulkTag') }}</template>
+        <template x-if="!bulkTag"><span class="ac-pk-ph">Tag…</span></template>
+        <svg class="ac-pk-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+      </button>
       <button type="button" class="btn btn-ghost" @click="bulk('add_tag')" :disabled="busy">Add</button>
       <button type="button" class="btn btn-ghost" @click="bulk('remove_tag')" :disabled="busy">Remove</button>
     </span>
@@ -647,13 +687,14 @@
           <div><dt>Amount</dt><dd class="num" :class="txAmountClass(locked)" x-text="signed(locked.amount, locked.currency)"></dd></div>
           <div><dt>Date</dt><dd x-text="date(locked.date)"></dd></div>
           <div><dt>Account</dt><dd x-text="locked.account"></dd></div>
-          <div><dt>Category</dt><dd x-text="locked.category || 'No category'"></dd></div>
+          <div><dt>Category</dt><dd><template x-if="locked.category_id">{{ catpill('locked.category_id') }}</template><span x-show="!locked.category_id">No category</span></dd></div>
+          <div x-show="locked.tags.some((g) => !(locked.own_tags || []).includes(g))"><dt>Tags from the source</dt><dd class="ac-tx-tags"><template x-for="g in locked.tags.filter((g) => !(locked.own_tags || []).includes(g))" :key="g">{{ tagpill('g') }}</template></dd></div>
           <div x-show="locked.memo"><dt>Note from the source</dt><dd x-text="locked.memo"></dd></div>
         </dl>
         <template x-if="locked.can_annotate">
           <div class="ac-stack">
             <label class="ac-field"><span class="ac-label">Your note</span><input class="input ac-input" x-model="locked.noteText" maxlength="500" placeholder="Only kept in Coldbook" autocomplete="off"></label>
-            <label class="ac-field"><span class="ac-label">Your tags</span><input class="input ac-input" x-model="locked.tagText" list="ac-tags" placeholder="Separate with commas" autocomplete="off"></label>
+            <div class="ac-field"><span class="ac-label">Your tags</span>{{ tagsfield('locked', 'locked.tagList', 'Your tags') }}</div>
           </div>
         </template>
         <div class="ac-hint" x-show="!locked.can_annotate">Its account is read-only here, so this transaction can't be changed.</div>
@@ -669,40 +710,50 @@
   <!-- Categories and tags -->
   <div class="ac-modal-wrap" x-show="catOpen" x-cloak @click.self="catOpen = false"
        x-transition:enter="transition-opacity duration-200" x-transition:enter-start="opacity-0" x-transition:enter-end="opacity-100">
-    <div class="ac-modal is-wide" role="dialog" aria-modal="true" aria-label="Categories and tags">
+    <div class="ac-modal is-wide ac-cm" role="dialog" aria-modal="true" aria-label="Categories and tags">
       <div class="ac-form-head">
-        <div class="ac-modal-h">Categories</div>
-        <button type="button" class="btn btn-ghost" x-show="!catForm && !catDel" @click="newCat()">+ Add category</button>
+        <div class="seg ac-cm-tabs" role="tablist" aria-label="Categories or tags">
+          <button type="button" role="tab" :aria-selected="cmTab === 'cats' ? 'true' : 'false'" :aria-pressed="cmTab === 'cats' ? 'true' : 'false'" @click="cmSwitch('cats')">Categories</button>
+          <button type="button" role="tab" :aria-selected="cmTab === 'tags' ? 'true' : 'false'" :aria-pressed="cmTab === 'tags' ? 'true' : 'false'" @click="cmSwitch('tags')">Tags</button>
+        </div>
+        <button type="button" class="btn btn-ghost" x-show="cmTab === 'cats' && !catForm && !catDel" @click="newCat()">+ Add category</button>
         <button type="button" class="btn btn-ghost !px-2.5" @click="catOpen = false" aria-label="Close">
           <svg class="size-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg>
         </button>
       </div>
       <div class="ac-err" x-show="catErr" x-text="catErr" role="alert"></div>
 
-      <form class="ac-inline" x-show="catForm" @submit.prevent="saveCat()">
+      <!-- Add or edit a category -->
+      <form class="ac-inline ac-cm-form" x-show="cmTab === 'cats' && catForm" @submit.prevent="saveCat()">
         <template x-if="catForm">
-          <div class="ac-inline-grid is-cat">
-            <label class="ac-field"><span class="ac-label">Name</span><input class="input ac-input" x-model="catForm.name" maxlength="60" autocomplete="off" x-init="$nextTick(() => $el.focus())"></label>
-            <label class="ac-field"><span class="ac-label">Under</span>
-              <select class="input ac-input" x-model="catForm.parent_id" :disabled="catForm.hasKids" :title="catForm.hasKids ? 'It has subcategories, so it stays at the top level' : ''">
-                <option value="">Nothing (top level)</option>
-                <template x-for="c in cats.filter((c) => c.id !== catForm.id && !c.locked)" :key="c.id"><option :value="String(c.id)" x-text="c.name" :selected="String(c.id) === catForm.parent_id"></option></template>
-              </select></label>
-            <label class="ac-field" x-show="!catForm.parent_id"><span class="ac-label">Kind</span>
-              <select class="input ac-input" x-model="catForm.kind">
-                <option value="expense" :selected="catForm.kind === 'expense'">Spending</option>
-                <option value="income" :selected="catForm.kind === 'income'">Income</option>
-                <option value="transfer" :selected="catForm.kind === 'transfer'">Transfers</option>
-              </select></label>
+          <div class="ac-stack">
+            <div class="ac-cm-prev"><span class="ac-label" x-text="catForm.id ? 'Edit category' : 'New category'"></span>{{ lookpill('catFormLook()') }}</div>
+            <div class="ac-inline-grid is-cat">
+              <label class="ac-field"><span class="ac-label">Name</span><input class="input ac-input" x-model="catForm.name" maxlength="60" autocomplete="off" x-init="$nextTick(() => $el.focus())"></label>
+              <label class="ac-field"><span class="ac-label">Under</span>
+                <select class="input ac-input" x-model="catForm.parent_id" :disabled="catForm.hasKids" :title="catForm.hasKids ? 'It has subcategories, so it stays at the top level' : ''">
+                  <option value="">Nothing (top level)</option>
+                  <template x-for="c in cats.filter((c) => c.id !== catForm.id && !c.locked)" :key="c.id"><option :value="String(c.id)" x-text="(c.show_emoji ? c.show_emoji + ' ' : '') + c.name" :selected="String(c.id) === catForm.parent_id"></option></template>
+                </select></label>
+              <label class="ac-field" x-show="!catForm.parent_id"><span class="ac-label">Kind</span>
+                <select class="input ac-input" x-model="catForm.kind">
+                  <option value="expense" :selected="catForm.kind === 'expense'">Spending</option>
+                  <option value="income" :selected="catForm.kind === 'income'">Income</option>
+                  <option value="transfer" :selected="catForm.kind === 'transfer'">Transfers</option>
+                </select></label>
+            </div>
+            <div class="ac-field"><span class="ac-label">Emoji</span>{{ emojifield('catForm') }}</div>
+            <div class="ac-field"><span class="ac-label" x-text="catForm.parent_id ? 'Color (Auto: the same as the category it is under)' : 'Color'"></span>{{ colorfield('catForm', 'Automatic color', 'setCatColor') }}</div>
           </div>
         </template>
         <div class="ac-form-foot"><button type="button" class="btn btn-ghost" @click="catForm = null">Cancel</button><button type="submit" class="btn btn-primary" x-text="catForm && catForm.id ? 'Save' : 'Add'"></button></div>
       </form>
 
-      <form class="ac-inline" x-show="catDel" @submit.prevent="deleteCat()">
+      <!-- Delete a category: where its transactions go -->
+      <form class="ac-inline" x-show="cmTab === 'cats' && catDel" @submit.prevent="deleteCat()">
         <template x-if="catDel">
           <div class="ac-stack">
-            <div class="ac-modal-sub" x-text="'Delete ' + catDel.cat.name + '?'"></div>
+            <div class="ac-modal-sub">Delete {{ catpill('catDel.cat.id') }}?</div>
             <div class="ac-hint" x-text="catDel.cat.transactions ? catDel.cat.transactions + (catDel.cat.transactions === 1 ? ' transaction uses it.' : ' transactions use it.') + ' Choose where they go.' : 'No transactions use it.'"></div>
             <div class="ac-hint" x-show="catDel.cat.children && catDel.cat.children.length">Its subcategories are kept and move to the top level.</div>
             <label class="ac-field" x-show="catDel.cat.transactions"><span class="ac-label">Move its transactions to</span>
@@ -710,8 +761,8 @@
                 <option value="">No category</option>
                 <template x-for="c in pickCats()" :key="c.id">
                   <optgroup :label="c.name">
-                    <template x-if="c.usable && c.id !== catDel.cat.id"><option :value="String(c.id)" x-text="c.children.length ? c.name + ' (general)' : c.name"></option></template>
-                    <template x-for="k in c.children.filter((k) => k.id !== catDel.cat.id)" :key="k.id"><option :value="String(k.id)" x-text="k.name"></option></template>
+                    <template x-if="c.usable && c.id !== catDel.cat.id"><option :value="String(c.id)" x-text="(c.show_emoji ? c.show_emoji + ' ' : '') + (c.children.length ? c.name + ' (general)' : c.name)"></option></template>
+                    <template x-for="k in c.children.filter((k) => k.id !== catDel.cat.id)" :key="k.id"><option :value="String(k.id)" x-text="(k.show_emoji ? k.show_emoji + ' ' : '') + k.name"></option></template>
                   </optgroup>
                 </template>
               </select></label>
@@ -720,25 +771,34 @@
         <div class="ac-form-foot"><button type="button" class="btn btn-ghost" @click="catDel = null">Cancel</button><button type="submit" class="btn btn-primary">Delete category</button></div>
       </form>
 
-      <div class="ac-cat-list" x-show="!catDel">
-        <template x-for="c in cats" :key="c.id">
+      <label class="ac-filter ac-search ac-cm-q" x-show="!catForm && !catDel">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+        <input class="input" type="search" x-model="cmQ" :placeholder="cmTab === 'cats' ? 'Search categories' : 'Search tags'" :aria-label="cmTab === 'cats' ? 'Search categories' : 'Search tags'">
+      </label>
+
+      <!-- The categories, grouped under their top-level category -->
+      <div class="ac-cat-list" x-show="cmTab === 'cats' && !catDel && !catForm">
+        <p class="ac-hint" x-show="cats.some((c) => c.locked)">
+          <svg class="ac-lock-i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>
+          Categories from Copilot Money or a linked workbook are read-only here: rename, recolor or remove them there.</p>
+        <template x-for="c in cmCats" :key="c.id">
           <div class="ac-cat-group">
             <div class="ac-cat" :class="c.archived && 'is-off'">
-              <span class="ac-cat-name"><b x-text="c.name"></b><span class="ac-chip" x-text="kindWord(c.kind)"></span><span class="ac-chip" x-show="c.archived">Archived</span><span class="ac-chip is-locked" x-show="c.locked" x-text="c.source_label"></span></span>
-              <span class="ac-cat-n num" x-text="c.transactions ? c.transactions : ''"></span>
+              <span class="ac-cat-name">{{ catpill('c.id') }}<span class="ac-chip" x-text="kindWord(c.kind)"></span><span class="ac-chip" x-show="c.archived">Archived</span><span class="ac-chip is-locked" x-show="c.locked"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg><span x-text="c.source_label + ', read-only'"></span></span></span>
+              <span class="ac-cat-n num" x-text="c.transactions ? c.transactions.toLocaleString('en-US') : ''" :title="c.transactions + ' transactions'"></span>
               <span class="ac-cat-acts" x-show="!c.locked">
                 <button type="button" @click="newCat(c)" title="Add a subcategory">+ Sub</button>
-                <button type="button" @click="editCat(c)">Rename</button>
+                <button type="button" @click="editCat(c)">Edit</button>
                 <button type="button" @click="archiveCat(c)" x-text="c.archived ? 'Bring back' : 'Archive'" :title="c.archived ? 'Show it in the pickers again' : 'Hide it from the pickers; transactions keep it'"></button>
                 <button type="button" class="is-danger" @click="askDeleteCat(c)">Delete</button>
               </span>
             </div>
             <template x-for="k in c.children" :key="k.id">
               <div class="ac-cat is-child" :class="k.archived && 'is-off'">
-                <span class="ac-cat-name"><span x-text="k.name"></span><span class="ac-chip" x-show="k.archived">Archived</span></span>
-                <span class="ac-cat-n num" x-text="k.transactions ? k.transactions : ''"></span>
+                <span class="ac-cat-name">{{ catpill('k.id', path=False) }}<span class="ac-chip" x-show="k.archived">Archived</span><span class="ac-chip is-locked" x-show="k.locked && !c.locked"><span x-text="k.source_label + ', read-only'"></span></span></span>
+                <span class="ac-cat-n num" x-text="k.transactions ? k.transactions.toLocaleString('en-US') : ''"></span>
                 <span class="ac-cat-acts" x-show="!k.locked">
-                  <button type="button" @click="editCat(k)">Rename or move</button>
+                  <button type="button" @click="editCat(k)">Edit</button>
                   <button type="button" @click="archiveCat(k)" x-text="k.archived ? 'Bring back' : 'Archive'"></button>
                   <button type="button" class="is-danger" @click="askDeleteCat(k)">Delete</button>
                 </span>
@@ -747,29 +807,114 @@
           </div>
         </template>
         <div class="ac-hint" x-show="!cats.length">No categories. Add one to start sorting your transactions.</div>
+        <div class="ac-hint" x-show="cats.length && !cmCats.length">No category matches. <button type="button" class="help-link" @click="newCat(); catForm.name = cmQ.trim()">Add “<span x-text="cmQ.trim()"></span>”</button></div>
       </div>
 
-      <div x-show="!catDel && tags.length">
-        <div class="ac-sec-h"><div class="ac-modal-h">Tags</div></div>
-        <p class="ac-hint">Tags are made when you type them on a transaction. Rename or remove them here.</p>
+      <!-- Tags -->
+      <div x-show="cmTab === 'tags'">
+        <p class="ac-hint">Tags are made when you add them to a transaction. Rename them, change their color, or remove them here.</p>
         <div class="ac-tag-list">
-          <template x-for="t in tags" :key="t.id">
-            <div class="ac-cat">
-              <span class="ac-cat-name" x-show="!tagEdit || tagEdit.id !== t.id"><span class="ac-tag" x-text="t.name"></span></span>
-              <form class="ac-cat-name" x-show="tagEdit && tagEdit.id === t.id" @submit.prevent="saveTag()">
-                <template x-if="tagEdit && tagEdit.id === t.id"><input class="input ac-input" x-model="tagEdit.name" maxlength="40" aria-label="Tag name" x-init="$nextTick(() => $el.focus())"></template>
+          <template x-for="t in cmTags" :key="t.id">
+            <div class="ac-cat" :class="tagEdit && tagEdit.id === t.id && 'is-editing'">
+              <span class="ac-cat-name" x-show="!tagEdit || tagEdit.id !== t.id">{{ tagpill('t.name') }}</span>
+              <form class="ac-cat-name ac-tag-edit" x-show="tagEdit && tagEdit.id === t.id" @submit.prevent="saveTag()">
+                <template x-if="tagEdit && tagEdit.id === t.id">
+                  <div class="ac-stack">
+                    <div class="ac-tag-edit-row"><input class="input ac-input" x-model="tagEdit.name" maxlength="40" aria-label="Tag name" x-init="$nextTick(() => $el.focus())">
+                      <span class="ac-tag is-c" :style="pillStyle(tagEdit.color || window.ColdbookPills.nameColor(tagEdit.name))" x-text="tagEdit.name || 'Tag'"></span></div>
+                    {{ colorfield('tagEdit', 'Automatic color (picked by the name)', 'setTagColor') }}
+                  </div>
+                </template>
               </form>
-              <span class="ac-cat-n num" x-text="t.transactions ? t.transactions : ''"></span>
+              <span class="ac-cat-n num" x-text="t.transactions ? t.transactions.toLocaleString('en-US') : ''" :title="t.transactions + ' transactions'"></span>
               <span class="ac-cat-acts">
-                <button type="button" x-show="!tagEdit || tagEdit.id !== t.id" @click="tagEdit = { id: t.id, name: t.name }">Rename</button>
+                <button type="button" x-show="!tagEdit || tagEdit.id !== t.id" @click="editTag(t)">Edit</button>
                 <button type="button" x-show="tagEdit && tagEdit.id === t.id" @click="saveTag()">Save</button>
+                <button type="button" x-show="tagEdit && tagEdit.id === t.id" @click="tagEdit = null">Cancel</button>
                 <button type="button" class="is-danger" @click="deleteTag(t)">Remove</button>
               </span>
             </div>
           </template>
         </div>
+        <div class="ac-hint" x-show="!tags.length">No tags yet. Add them to a transaction in its Tags box.</div>
+        <div class="ac-hint" x-show="tags.length && !cmTags.length">No tag matches.</div>
       </div>
     </div>
+  </div>
+
+  <!-- The category and tag picker (pickers.js): one popover for every category and tag field on the page -->
+  <div class="ac-pk-scrim" x-show="pk" x-cloak @click="pkClose()" :class="pk && pk.sheet && 'is-sheet'"></div>
+  <div class="ac-pk" x-show="pk" x-cloak :style="pk ? pk.pos : ''" :class="pk && [pk.up && 'is-up', pk.sheet && 'is-sheet']" role="dialog" :aria-label="pkTitle()" @keydown="pkKey($event)">
+    <template x-if="pk">
+      <div class="ac-pk-in">
+        <div class="ac-pk-head">
+          <span class="ac-pk-title" x-text="pkTitle()"></span>
+          <button type="button" class="ac-pk-x" @click="pkClose()" aria-label="Close"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
+        </div>
+        <template x-if="!pk.create">
+          <div class="ac-pk-body">
+            <div class="ac-pk-chosen" x-show="pkMulti() && pkChosen().length">
+              <template x-for="g in pkChosen()" :key="g">{{ tagpill('g', 'pkToggleTag(g)') }}</template>
+            </div>
+            <div class="ac-pk-search">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+              <input class="ac-pk-q" x-ref="pkq" x-model="pk.q" @input="pkTyped()" type="text" autocomplete="off" spellcheck="false" enterkeyhint="done"
+                     role="combobox" aria-autocomplete="list" aria-expanded="true" aria-controls="ac-pk-list"
+                     :aria-activedescendant="pk && pkList()[pk.active] ? 'ac-pk-o' + pk.active : null"
+                     :placeholder="pk.type === 'cat' ? 'Search categories' : pkConf().create ? 'Search or type a new tag' : 'Search tags'"
+                     :aria-label="pk.type === 'cat' ? 'Search categories' : 'Search tags'">
+            </div>
+            <div class="ac-pk-list" id="ac-pk-list" role="listbox" :aria-multiselectable="pkMulti() ? 'true' : null" :aria-label="pkTitle()">
+              <template x-for="(o, i) in pkList()" :key="o.key">
+                <div :id="'ac-pk-o' + i" :role="o.kind === 'head' ? 'presentation' : 'option'" :aria-selected="o.kind === 'head' ? null : (o.sel ? 'true' : 'false')"
+                     class="ac-pk-opt" :class="['is-' + o.kind, o.depth && 'is-sub', i === pk.active && 'is-active', o.sel && 'is-sel']"
+                     @mousedown.prevent @click="o.kind !== 'head' && pkPick(o)" @mousemove="o.kind !== 'head' && pk.active !== i && (pk.active = i)">
+                  <template x-if="o.kind === 'cat' || o.kind === 'head'">{{ catpill('o.id', path=False) }}</template>
+                  <template x-if="o.kind === 'tag'">{{ tagpill('o.value') }}</template>
+                  <template x-if="o.kind === 'special'"><span class="ac-pk-sp" x-text="o.label"></span></template>
+                  <template x-if="o.kind === 'create'"><span class="ac-pk-new"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg><span>Create <b x-text="'“' + o.label + '”'"></b></span></span></template>
+                  <span class="ac-pk-note" x-show="o.note" x-text="o.note"></span>
+                  <span class="ac-pk-n num" x-show="o.count" x-text="o.count"></span>
+                  <svg class="ac-pk-check" x-show="o.sel" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg>
+                </div>
+              </template>
+              <div class="ac-pk-none" x-show="!pkList().length">Nothing matches.</div>
+            </div>
+            <div class="ac-pk-foot" x-show="pkMulti()"><span>Enter or comma adds · Backspace removes the last</span><button type="button" class="btn btn-ghost" @click="pkClose()">Done</button></div>
+          </div>
+        </template>
+        <template x-if="pk.create">
+          <form class="ac-pk-create" @submit.prevent="pkCreate()">
+            <div class="ac-cm-prev">{{ lookpill('pkCreateLook()') }}</div>
+            <label class="ac-field"><span class="ac-label">Name</span><input class="input ac-input" x-ref="pkname" x-model="pk.create.name" maxlength="60" autocomplete="off" enterkeyhint="done"></label>
+            <div class="ac-pk-two">
+              <label class="ac-field"><span class="ac-label">Under</span>
+                <select class="input ac-input" x-model="pk.create.parent_id" @change="pkParentChanged()">
+                  <option value="">Nothing (top level)</option>
+                  <template x-for="c in cats.filter((c) => !c.locked && !c.archived)" :key="c.id"><option :value="String(c.id)" x-text="(c.show_emoji ? c.show_emoji + ' ' : '') + c.name"></option></template>
+                </select></label>
+              <label class="ac-field" x-show="!pk.create.parent_id"><span class="ac-label">Kind</span>
+                <select class="input ac-input" x-model="pk.create.kind">
+                  <option value="expense" :selected="pk.create.kind === 'expense'">Spending</option>
+                  <option value="income" :selected="pk.create.kind === 'income'">Income</option>
+                  <option value="transfer" :selected="pk.create.kind === 'transfer'">Transfers</option>
+                </select></label>
+            </div>
+            <div class="ac-field"><span class="ac-label">Emoji</span>{{ emojifield('pk.create', 23) }}</div>
+            <div class="ac-field"><span class="ac-label">Color</span>
+              <div class="ac-swatches is-small" role="group" aria-label="Color">
+                <button type="button" class="ac-sw is-auto" x-show="pk.create.parent_id" :aria-pressed="!pk.create.color ? 'true' : 'false'" @click="pkCreateColor('')" title="The same as the category it is under" aria-label="The same as the category it is under"><span>Auto</span></button>
+                <template x-for="c in palette" :key="c"><button type="button" class="ac-sw" :style="'--sw:' + c" :aria-pressed="pk.create.color === c ? 'true' : 'false'" @click="pkCreateColor(c)" :aria-label="'Color ' + c"></button></template>
+              </div></div>
+            <div class="ac-err" x-show="pk.err" x-text="pk.err" role="alert"></div>
+            <div class="ac-form-foot">
+              <button type="button" class="btn btn-ghost" @click="pk.create = null; pk.err = ''; $nextTick(() => $refs.pkq && $refs.pkq.focus())">Back</button>
+              <button type="submit" class="btn btn-primary" :disabled="pk.busy">Create and use</button>
+            </div>
+          </form>
+        </template>
+      </div>
+    </template>
   </div>
 
   <!-- Excel: the template, a one-time import, a linked workbook, the export -->

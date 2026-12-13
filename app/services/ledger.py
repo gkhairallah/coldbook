@@ -34,6 +34,7 @@ from sqlmodel import Session, select
 
 from app.models import (LOCKED_SOURCES, BalancePoint, Category, Holding, LedgerAccount, LedgerTx, LedgerTxTag,
                         PayeeMemory, Setting, Tag, TxOverlay, utcnow)
+from app.services import looks
 from app.services.networth import CATEGORIES
 
 REF = "ledger_account:"  # snapshot ref and ownership key prefix
@@ -43,28 +44,30 @@ TX_TYPES = ("income", "expense", "transfer", "trade")
 CATEGORY_KINDS = ("income", "expense", "transfer")
 NOT_SPENDING = ("transfer", "trade")  # left out of the money in / money out totals
 SEEDED_KEY = "book:categories_seeded"
+STYLED_KEY = "book:categories_styled"  # the starter categories got their emoji and colors (once, see `style_defaults`)
 SOURCE_NAMES = {"manual": "you", "import": "a file you imported", "workbook": "your Excel workbook",
                 "copilot": "Copilot Money"}
 SOURCE_LABELS = {"manual": "Kept by hand", "import": "Imported", "workbook": "Excel workbook",
                  "copilot": "Copilot Money"}
 
-# First-use categories: (name, kind, children). Seeded once (SEEDED_KEY), so one you delete stays deleted.
+# First-use categories: (name, kind, emoji, color, [(child, emoji)]). Seeded once (SEEDED_KEY), so one you delete
+# stays deleted. A subcategory takes its parent's color.
 DEFAULT_CATEGORIES = [
-    ("Income", "income", ["Salary", "Interest", "Dividends", "Other income"]),
-    ("Housing", "expense", ["Rent or mortgage", "Home maintenance"]),
-    ("Food", "expense", ["Groceries", "Restaurants"]),
-    ("Transport", "expense", ["Fuel", "Public transit"]),
-    ("Utilities", "expense", ["Electricity & gas", "Internet & phone"]),
-    ("Health", "expense", []),
-    ("Insurance", "expense", []),
-    ("Shopping", "expense", []),
-    ("Travel", "expense", []),
-    ("Entertainment", "expense", ["Subscriptions"]),
-    ("Education", "expense", []),
-    ("Gifts & donations", "expense", []),
-    ("Taxes", "expense", []),
-    ("Fees", "expense", []),
-    ("Transfers", "transfer", []),
+    ("Income", "income", "💰", "#22c55e", [("Salary", "💼"), ("Interest", "🏦"), ("Dividends", "📈"), ("Other income", "💵")]),
+    ("Housing", "expense", "🏠", "#f97316", [("Rent or mortgage", "🔑"), ("Home maintenance", "🛠️")]),
+    ("Food", "expense", "🍽️", "#eab308", [("Groceries", "🛒"), ("Restaurants", "🍔")]),
+    ("Transport", "expense", "🚗", "#3b82f6", [("Fuel", "⛽"), ("Public transit", "🚌")]),
+    ("Utilities", "expense", "💡", "#06b6d4", [("Electricity & gas", "🔌"), ("Internet & phone", "📱")]),
+    ("Health", "expense", "🩺", "#ef4444", []),
+    ("Insurance", "expense", "🛡️", "#6366f1", []),
+    ("Shopping", "expense", "🛍️", "#ec4899", []),
+    ("Travel", "expense", "✈️", "#14b8a6", []),
+    ("Entertainment", "expense", "🎬", "#8b5cf6", [("Subscriptions", "🔁")]),
+    ("Education", "expense", "🎓", "#0ea5e9", []),
+    ("Gifts & donations", "expense", "🎁", "#d946ef", []),
+    ("Taxes", "expense", "🏛️", "#f59e0b", []),
+    ("Fees", "expense", "🧾", "#f43f5e", []),
+    ("Transfers", "transfer", "🔄", "#64748b", []),
 ]
 
 
@@ -433,11 +436,13 @@ def daily_track(s: Session, a: LedgerAccount, until: date) -> list[tuple[date, f
 
 
 def ensure_seeded(s: Session) -> bool:
-    """Add the starter categories, once. Returns True when it did."""
-    if not seed(s):
-        return False
-    s.commit()
-    return True
+    """Add the starter categories, once, and give the ones from before emoji and colors theirs (once). Returns True
+    when it added them."""
+    added = seed(s)
+    styled = style_defaults(s)
+    if added or styled:
+        s.commit()
+    return added
 
 
 def seed(s: Session) -> bool:
@@ -445,15 +450,58 @@ def seed(s: Session) -> bool:
     if s.get(Setting, SEEDED_KEY) is not None:
         return False
     if s.exec(select(Category.id).limit(1)).first() is None:
-        for name, kind, children in DEFAULT_CATEGORIES:
-            top = Category(name=name, kind=kind)
+        for name, kind, emoji, color, children in DEFAULT_CATEGORIES:
+            top = Category(name=name, kind=kind, emoji=emoji, color=color)
             s.add(top)
             s.flush()
-            for child in children:
-                s.add(Category(name=child, kind=kind, parent_id=top.id))
+            for child, child_emoji in children:
+                s.add(Category(name=child, kind=kind, parent_id=top.id, emoji=child_emoji))
     s.add(Setting(key=SEEDED_KEY, value="1"))
     s.flush()
     return True
+
+
+def style_defaults(s: Session) -> bool:
+    """Once: the starter categories made before categories had an emoji and a color get the starter ones. Only a
+    category of yours with a starter's name (at the same level) and nothing set yet; whatever you chose is kept, and
+    so is a category from a linked workbook or Copilot. Returns True when it ran."""
+    if s.get(Setting, STYLED_KEY) is not None:
+        return False
+    rows = [c for c in s.exec(select(Category)).all() if not is_locked(c)]
+    by_id = {c.id: c for c in rows}
+    want = {}
+    for name, _, emoji, color, children in DEFAULT_CATEGORIES:
+        want[(None, name.casefold())] = (emoji, color)
+        for child, child_emoji in children:
+            want[(name.casefold(), child.casefold())] = (child_emoji, None)
+    for c in rows:
+        parent = by_id.get(c.parent_id) if c.parent_id is not None else None
+        if c.parent_id is not None and parent is None:
+            continue
+        got = want.get((parent.name.casefold() if parent else None, c.name.casefold()))
+        if got is None:
+            continue
+        emoji, color = got
+        if c.emoji is None and emoji:
+            c.emoji = emoji
+        if c.color is None and color:
+            c.color = color
+        s.add(c)
+    s.add(Setting(key=STYLED_KEY, value="1"))
+    s.flush()
+    return True
+
+
+def _looks(s: Session) -> dict[int, tuple[str | None, str]]:
+    """id -> (emoji, color) as shown: its own, else its parent's; a color from the name when neither has one."""
+    rows = {c.id: c for c in s.exec(select(Category)).all()}
+    out = {}
+    for c in rows.values():
+        p = rows.get(c.parent_id) if c.parent_id is not None else None
+        emoji = c.emoji or (p.emoji if p else None)
+        color = c.color or (p.color if p else None) or looks.name_color(p.name if p else c.name)
+        out[c.id] = (emoji, color)
+    return out
 
 
 def _cat_names(s: Session) -> dict[int, str]:
@@ -469,9 +517,15 @@ def categories(s: Session) -> list[dict]:
     counts = dict(s.exec(select(LedgerTx.category_id, func.count(LedgerTx.id))
                          .where(LedgerTx.category_id.is_not(None)).group_by(LedgerTx.category_id)).all())
 
+    shown = _looks(s)
+
     def view(c: Category) -> dict:
+        emoji, color = shown[c.id]
         return {"id": c.id, "name": c.name, "parent_id": c.parent_id, "kind": c.kind, "source": c.source,
-                "source_label": SOURCE_LABELS.get(c.source, c.source), "archived": c.archived, "locked": is_locked(c), "transactions": counts.get(c.id, 0), "children": []}
+                "source_label": SOURCE_LABELS.get(c.source, c.source), "archived": c.archived, "locked": is_locked(c),
+                "transactions": counts.get(c.id, 0), "children": [],
+                # emoji and color: what you chose (empty = not chosen); show_*: what the pages show
+                "emoji": c.emoji, "color": c.color, "show_emoji": emoji, "show_color": color}
 
     tops = {c.id: view(c) for c in rows if c.parent_id is None}
     for c in rows:
@@ -519,6 +573,10 @@ def save_category(s: Session, c: Category | None, data: dict) -> Category:
         c.kind = _category(s, c.parent_id).kind  # a subcategory is the same kind as its parent
     if data.get("archived") is not None:
         c.archived = bool(data["archived"])
+    if "emoji" in data:
+        c.emoji = looks.clean_emoji(data["emoji"])
+    if "color" in data:
+        c.color = looks.clean_color(data["color"])
     clash = s.exec(select(Category).where(func.lower(Category.name) == c.name.lower(),
                                           Category.parent_id.is_(None) if c.parent_id is None
                                           else Category.parent_id == c.parent_id)).all()
@@ -577,10 +635,12 @@ def _tag_names(names) -> list[str]:
     return out[:20]
 
 
-def _tag(s: Session, name: str, create: bool = True) -> Tag | None:
+def _tag(s: Session, name: str, create: bool = True, color: str | None = None) -> Tag | None:
+    """The tag with this name whatever the capitals; with `create`, a new one when there is none (in `color`, or
+    one from the palette picked by the name)."""
     t = s.exec(select(Tag).where(func.lower(Tag.name) == name.lower())).first()
     if t is None and create:
-        t = Tag(name=name)
+        t = Tag(name=name, color=color or looks.name_color(name))
         s.add(t)
         s.flush()
     return t
@@ -615,20 +675,35 @@ def tags(s: Session) -> list[dict]:
         for n in names:
             extra[n.casefold()] = extra.get(n.casefold(), 0) + 1
     rows = s.exec(select(Tag)).all()
-    return sorted(({"id": t.id, "name": t.name, "transactions": counts.get(t.id, 0) + extra.get(t.name.casefold(), 0)}
+    return sorted(({"id": t.id, "name": t.name, "color": t.color, "show_color": tag_color(t),
+                    "transactions": counts.get(t.id, 0) + extra.get(t.name.casefold(), 0)}
                    for t in rows), key=lambda t: t["name"].casefold())
 
 
-def save_tag(s: Session, t: Tag | None, name: str) -> Tag:
-    names = _tag_names([name])
-    if not names:
-        raise ValueError("Give the tag a name")
-    other = _tag(s, names[0], create=False)
-    if other is not None and (t is None or other.id != t.id):
-        raise ValueError(f"There is already a tag called {other.name}")
+def tag_color(t: Tag) -> str:
+    return t.color or looks.name_color(t.name)
+
+
+def save_tag(s: Session, t: Tag | None, name: str | None = None, color=...) -> Tag:
+    """Add a tag, or rename or recolor one. `name` None keeps the name; `color` left out keeps the color (a new tag
+    gets one from the palette), None or "" goes back to the palette's."""
     old = t.name if t else None
+    if name is not None or t is None:
+        names = _tag_names([name])
+        if not names:
+            raise ValueError("Give the tag a name")
+        other = _tag(s, names[0], create=False)
+        if other is not None and (t is None or other.id != t.id):
+            raise ValueError(f"There is already a tag called {other.name}")
+    else:
+        names = [t.name]
+    new_color = looks.clean_color(color) if color is not ... else None
     t = t or Tag(name="")
     t.name = names[0]
+    if color is not ...:
+        t.color = new_color or looks.name_color(t.name)
+    elif t.color is None:
+        t.color = looks.name_color(t.name)
     s.add(t)
     if old and old != t.name:  # your tags on locked transactions are kept by name
         for o, tag_names in _overlays(s):

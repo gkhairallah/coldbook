@@ -181,6 +181,8 @@
         },
 
         // ---- formatting --------------------------------------------------------
+        // A category or tag pill in its color (pills.js works out the tint and a readable text for both themes).
+        pill(hex) { return window.ColdbookPills ? window.ColdbookPills.style(hex) : ""; },
         toggleDiscreet() {
           this.discreet = !this.discreet;
           document.documentElement.classList.toggle("discreet", this.discreet);
@@ -241,7 +243,7 @@
         get filterLine() {
           const bits = [], a = this.opts.accounts.find((x) => String(x.id) === this.account);
           if (a) bits.push(a.name);
-          if (this.tag) bits.push("#" + this.tag);
+          if (this.tag) bits.push("tagged " + this.tag);
           if (this.view === "mine") bits.push("your share");
           else if (this.view === "entity") bits.push(this.entLabel());
           return bits.length ? "Showing " + bits.join(" · ") : "";

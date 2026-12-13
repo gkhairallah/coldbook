@@ -795,7 +795,8 @@ def _book(s: Session, demo: Demo) -> None:
     for a in (chk, sav, brk):
         s.add(a)
     s.flush()
-    tags = {n: Tag(name=n) for n in ("Vacation", "Tax deductible", "Reimbursable", "Household")}
+    tags = {n: Tag(name=n, color=c) for n, c in (("Vacation", "#06b6d4"), ("Tax deductible", "#f59e0b"),
+                                                  ("Reimbursable", "#8b5cf6"), ("Household", "#84cc16"))}
     for t in tags.values():
         s.add(t)
     s.flush()
@@ -930,13 +931,19 @@ def _copilot_transactions(s: Session, demo: Demo) -> None:
             "cc-fun": ("Entertainment", None), "cc-travel": ("Travel & Vacation", None), "cc-pay": ("Paychecks", None),
             "cc-reimb": ("Reimbursed", None)}
     docs: dict[str, list[FsDoc]] = {"categories": [], "tags": [], "transactions": [], "balance_history": []}
+    # Copilot gives each category an emoji and a color (and a lighter `bg_color`), and each tag a `hex_color`.
+    looks = {"cc-food": ("🍔", "#F59E0B"), "cc-groc": ("🛒", None), "cc-rest": ("🍝", None), "cc-shop": ("🛍️", "#EC4899"),
+             "cc-bills": ("🧾", "#0EA5E9"), "cc-car": ("🚙", "#3B82F6"), "cc-fun": ("🍿", "#8B5CF6"),
+             "cc-travel": ("🏝️", "#14B8A6"), "cc-pay": ("💸", "#22C55E"), "cc-reimb": ("↩️", "#64748B")}
     for cid, (name, parent) in cats.items():
-        f = {"name": name, "excluded": cid == "cc-reimb"}
+        f = {"name": name, "excluded": cid == "cc-reimb", "emoji": looks[cid][0]}
+        if looks[cid][1]:
+            f["color"] = looks[cid][1]
         if parent:
             f["parent_category_id"] = parent
         docs["categories"].append(FsDoc(f"users/demo-user/categories/{cid}", f, None))
-    for tid, name in (("ct-vac", "Vacation"), ("ct-biz", "Business")):
-        docs["tags"].append(FsDoc(f"users/demo-user/tags/{tid}", {"name": name}, None))
+    for tid, name, color in (("ct-vac", "Vacation", "#06B6D4"), ("ct-biz", "Business", "#6366F1")):
+        docs["tags"].append(FsDoc(f"users/demo-user/tags/{tid}", {"name": name, "hex_color": color, "color_name": "custom"}, None))
     n = 0
 
     def tx(acct: str, day: date, amount: float, name: str, cat: str | None = None, typ: str = "regular", **kw) -> str | None:
