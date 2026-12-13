@@ -124,8 +124,9 @@ def test_then_is_the_snapshot_on_or_before_the_start_and_short_history_is_clippe
         _snap(s, date(2026, 1, 2), "manual:1", 950.0, category="retirement", backfilled=True)
         s.commit()
         ytd = {p["id"]: p for p in perf.performance(s, "all", "YTD")["periods"]}["YTD"]
-        assert (ytd["start"], ytd["then_day"], ytd["then_usd"], ytd["change_usd"]) == ("2025-12-31", "2025-12-28", 900.0, 200.0)
-        assert ytd["new_count"] == 3 and ytd["partial"]
+        assert (ytd["start"], ytd["then_day"], ytd["then_usd"], ytd["change_usd"]) == ("2025-12-31", "2025-12-28", 900.0, 380.0)
+        # 200 from the pension, +180 from Cold Storage: its rebuilt history starts in May, so it held nothing then
+        assert ytd["new_count"] == 2 and ytd["partial"]  # the loan and Checking; Cold Storage is compared from zero
         with pytest.raises(ValueError):
             perf.performance(s, "all", "2Y")
 
@@ -180,3 +181,42 @@ def test_api_and_page(client):  # noqa: F811
     page = client.get("/performance")
     assert page.status_code == 200 and "Performance · Coldbook" in page.text and "performance.js" in page.text
     assert 'href="/performance"' in client.get("/").text
+
+
+def test_coins_moved_to_a_new_wallet_net_out(client):  # noqa: F811
+    """A wallet rebuilt from its own transactions has a row from the first day it held coins. Coins moved from an
+    old wallet (closed) to a new one mid-period: the new wallet is compared from zero, so the move nets out and
+    only the price move remains. A new item without rebuilt history (Copilot) is still left out."""
+    with _session() as s:
+        _snap(s, THEN, "ledger:old", 1000.0, category="crypto", qty=10.0, price=100.0, backfilled=True)
+        _snap(s, MID, "ledger:old", 1100.0, category="crypto", qty=10.0, price=110.0, backfilled=True)
+        _snap(s, MID, "copilot:chk", 500.0)
+        _snap(s, NOW, "ledger:new", 1180.0, category="crypto", qty=9.8, price=120.0 + 0.4 / 9.8, backfilled=True)
+        _snap(s, NOW, "copilot:chk", 500.0)
+        s.commit()
+        d = perf.performance(s, "all", "1M")["detail"]
+    items = {i["ref"]: i for c in d["categories"] for i in c["items"]}
+    new = items["ledger:new"]
+    assert (new["status"], new["from_zero"], new["then_usd"], new["change_usd"]) == ("held", True, 0.0, 1180.0)
+    assert (new["price_effect_usd"], new["quantity_effect_usd"], new["change_pct"]) == (0.0, 1180.0, None)
+    assert items["ledger:old"]["status"] == "closed" and items["ledger:old"]["change_usd"] == -1000.0
+    assert items["copilot:chk"]["status"] == "new" and not items["copilot:chk"]["from_zero"]
+    assert (d["then_usd"], d["compared_now_usd"], d["change_usd"]) == (1000.0, 1180.0, 180.0)
+    assert d["series"]["like_for_like"] == [1000.0, 1100.0, 1180.0]
+
+
+def test_leave_an_account_out_and_put_it_back(client):  # noqa: F811
+    with _session() as s:
+        _history(s)
+    r = client.put("/api/performance/left-out", json={"ref": "manual:9", "left_out": True}, headers=H)
+    assert r.status_code == 200 and r.json()["left_out"] == ["manual:9"]
+    out = client.get("/api/performance?period=1M", headers=H).json()
+    d = out["detail"]
+    assert [i["ref"] for i in out["left_out"]] == ["manual:9"] and out["left_out"][0]["last_usd"] == 50.0
+    assert "manual:9" not in {i["ref"] for c in d["categories"] for i in c["items"]}
+    assert (d["then_usd"], d["change_usd"], d["closed_count"]) == (700.0, 280.0, 0)  # the -50 is gone
+    assert d["series"]["like_for_like"] == [700.0, 700.0, 980.0]
+    assert out["net_worth_usd"] == 5980.0 and d["series"]["net_worth"] == [750.0, 4750.0, 5980.0]  # still counted
+    assert client.put("/api/performance/left-out", json={"ref": "manual:9", "left_out": False}, headers=H).json() == {"left_out": []}
+    assert client.get("/api/performance?period=1M", headers=H).json()["detail"]["change_usd"] == 230.0
+    assert client.put("/api/performance/left-out", json={"ref": "nope"}, headers=H).status_code == 400

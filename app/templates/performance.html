@@ -234,9 +234,10 @@
                   <span class="pf-c-now num" role="cell" x-text="i.status === 'closed' ? '—' : usd(i.now_usd)"></span>
                   <span class="pf-c-chg num" role="cell" :class="cls(i.change_usd)" x-text="i.status === 'new' ? usd(i.now_usd) : signed(i.change_usd)"></span>
                   <span class="pf-c-pct num" role="cell" :class="cls(i.change_usd)" x-text="i.status === 'new' ? 'new' : pct(i.change_pct)"></span>
-                  <span class="pf-c-fx" x-show="i.price_effect_usd != null && i.asset !== 'USD'">
-                    <span class="pf-fx"><span class="pf-fx-k">Price</span><span class="num" :class="cls(i.price_effect_usd)" x-text="signed(i.price_effect_usd)"></span></span>
-                    <span class="pf-fx"><span class="pf-fx-k">Amount held</span><span class="num" :class="cls(i.quantity_effect_usd)" x-text="signed(i.quantity_effect_usd)"></span></span>
+                  <span class="pf-c-fx">
+                    <span class="pf-fx" x-show="i.price_effect_usd != null && i.asset !== 'USD'"><span class="pf-fx-k">Price</span><span class="num" :class="cls(i.price_effect_usd)" x-text="signed(i.price_effect_usd)"></span></span>
+                    <span class="pf-fx" x-show="i.price_effect_usd != null && i.asset !== 'USD'"><span class="pf-fx-k">Amount held</span><span class="num" :class="cls(i.quantity_effect_usd)" x-text="signed(i.quantity_effect_usd)"></span></span>
+                    <button type="button" class="pf-leave" @click="leaveOut(i)" :aria-label="'Leave ' + i.label + ' out of Performance'" title="Leave this account out of every comparison here. Net worth still counts it.">Leave out</button>
                   </span>
                 </div>
               </template>
@@ -254,6 +255,19 @@
           <span class="pf-c-pct num" role="cell" :class="cls(d?.change_usd)" x-text="pct(d?.change_pct)"></span>
         </div>
       </div>
+    </section>
+
+    <!-- Accounts left out -->
+    <section class="card p-5 sm:p-6 mb-5 enter" style="--i:6" x-show="r?.left_out?.length" x-cloak>
+      <div class="text-[15px] font-semibold tracking-tight mb-1">Left out of Performance</div>
+      <div class="text-[12.5px] text-fg-3 mb-3">Not compared here. Net worth still counts them.</div>
+      <template x-for="i in (r?.left_out || [])" :key="i.ref">
+        <div class="pf-left-row">
+          <span class="pf-name"><span class="pf-label" x-text="i.label"></span>
+            <span class="pf-sub num" x-text="'Last ' + usd(i.last_usd) + ' on ' + date(i.last_day)"></span></span>
+          <button type="button" class="pf-leave" @click="leaveOut(i, false)" :aria-label="'Put ' + i.label + ' back'">Put back</button>
+        </div>
+      </template>
     </section>
 
     <!-- Gainers and losers -->
