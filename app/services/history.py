@@ -346,6 +346,72 @@ def backfill(session: Session, prices=None, today_: date | None = None, tz: tzin
 # Copilot accounts: their own balance history (Copilot plugin)
 # ---------------------------------------------------------------------------
 
+def redraw_ledger_account(session: Session, account_id: int, today_: date | None = None) -> int:
+    """Redraw one Accounts-page account's past in history from what it holds now: its starting balance, every
+    dated balance and its transactions. The one-time backfill ran long ago, so without this a new account, or a
+    balance entered for a past day, would only count from today and Performance couldn't show its change.
+
+    Writes the account's value on every day that already has a snapshot, up to yesterday (today's row is the
+    live snapshot's), and drops its rows from before it existed. Other items are never touched. An account with
+    holdings (no record of past prices), a Copilot mirror, or one net worth doesn't count is left as it is.
+    Returns how many rows changed."""
+    from app.models import LedgerAccount
+    from app.services import ledger as book
+
+    a = session.get(LedgerAccount, account_id)
+    if a is None or book.mirrored(a) or not (a.counted and not a.closed and a.currency == "USD") \
+            or book.holdings_of(session, a):
+        return 0
+    last = (today_ or today()) - timedelta(days=1)
+    ref = f"{book.REF}{a.id}"
+    with _lock:
+        tr = _Track("ledger", ref, a.name, a.category, "USD")
+        for day, value in book.daily_track(session, a, last):
+            tr.days.append(day)
+            tr.values.append(value)
+        mine = {r.day: r for r in session.exec(select(Snapshot).where(
+            Snapshot.kind == "ledger", Snapshot.ref == ref, Snapshot.day <= last)).all()}
+        days = set(session.exec(select(Snapshot.day).where(Snapshot.day <= last).distinct()).all())
+        changed = 0
+        for day in sorted(days | set(mine)):
+            v = tr.at(day)
+            row = mine.get(day)
+            if v is None:
+                if row is not None:  # before the account existed (its start moved later)
+                    session.delete(row)
+                    changed += 1
+                continue
+            v = round(v, 2)
+            if row is None:
+                row = Snapshot(day=day, kind="ledger", ref=ref, backfilled=True)
+            elif row.value_usd == v and row.label == a.name:
+                continue
+            row.label, row.category, row.asset, row.quantity, row.price = a.name, a.category, "USD", None, None
+            row.value_usd, row.created_at = v, utcnow()
+            session.add(row)
+            changed += 1
+        session.commit()
+    if changed:
+        log.info("History: redrew %d day(s) of %s", changed, ref)
+    return changed
+
+
+LEDGER_REDRAWN_KEY = "history:ledger_redrawn"  # Setting: the one-time redraw of every Accounts-page account ran
+
+
+def redraw_ledger_once(session: Session) -> int:
+    """Once (LEDGER_REDRAWN_KEY): redraw every Accounts-page account, for the ones added, or given past balances,
+    before each change redrew its own (0.8.10)."""
+    from app.models import LedgerAccount
+
+    if session.get(Setting, LEDGER_REDRAWN_KEY) is not None:
+        return 0
+    n = sum(redraw_ledger_account(session, aid) for aid in session.exec(select(LedgerAccount.id)).all())
+    session.add(Setting(key=LEDGER_REDRAWN_KEY, value=utcnow().isoformat()))
+    session.commit()
+    return n
+
+
 COPILOT_BACKFILL_KEY = "history:copilot_backfill"  # Setting: JSON {"done": bool, ...}; separate from BACKFILL_KEY
 
 

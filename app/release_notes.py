@@ -16,8 +16,10 @@ RELEASES: list[dict] = [
         "version": "0.8.10",
         "build": 20,
         "date": "2026-12-13",
-        "title": "A small fix",
-        "highlights": [],
+        "title": "Past balances count in Performance",
+        "highlights": [
+            ("Track an account by its balance alone", "Add an account on the Accounts page with its balance as of a past date, then update the balance now and then, each with its own date. Coldbook now draws those balances into your history, so Performance shows how the account changed over 1M, 3M, 1Y and more, without entering a single transaction. Changing or removing a dated balance, or a transaction, redraws that account's past too; nothing else is touched."),
+        ],
         "fixes": ["The switch for Coldbook's starter categories now reads \"Hide Coldbook's categories\" while they're shown."],
     },
     {

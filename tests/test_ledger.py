@@ -4,6 +4,7 @@ import json
 from datetime import date, timedelta
 
 import pytest
+from sqlalchemy import delete as sa_delete
 from sqlmodel import Session, select
 
 from app import db, demo
@@ -793,6 +794,46 @@ def test_backfill_rebuilds_past_balances_from_points_and_transactions(client):  
     assert rows[(ref, start)].kind == "ledger" and rows[(ref, start)].backfilled
     assert rows[(f"ledger_account:{card['id']}", TODAY - timedelta(days=15))].value_usd == -200
     assert not any(r == f"ledger_account:{brk['id']}" for r, _ in rows)  # holdings have no past prices
+
+
+def test_a_new_account_and_past_balances_are_drawn_into_history_after_the_backfill(client):  # noqa: F811
+    """The one-time backfill ran long ago: an account added later, and balances dated in the past, still reach
+    history (so Performance can compare), on the days history already has. Other items are left alone."""
+    with _session() as s:
+        for n in range(1, 41):
+            s.add(Snapshot(day=TODAY - timedelta(days=n), kind="manual", ref="manual:1", label="Acme LLC savings",
+                           category="cash", asset="USD", value_usd=500.0, backfilled=False))
+        s.add(Setting(key=history.BACKFILL_KEY, value=json.dumps({"done": True})))
+        s.commit()
+    a = _acct(client, "Jane Doe savings", balance=1000, opening_date=_days(30))
+    ref = f"ledger_account:{a['id']}"
+
+    def rows():
+        with _session() as s:
+            return {r.day: r.value_usd for r in s.exec(select(Snapshot).where(Snapshot.ref == ref)).all()}
+
+    def at(n):
+        return rows().get(TODAY - timedelta(days=n))
+
+    assert (at(31), at(30), at(1)) == (None, 1000, 1000) and len(rows()) == 30 and TODAY not in rows()
+    client.post(f"{B}/accounts/{a['id']}/balances", json={"balance": 1200, "date": _days(10)}, headers=H)
+    assert (at(11), at(10), at(1)) == (1000, 1200, 1200)
+    t = _tx(client, a["id"], -50, "Corner Cafe", date=_days(20))
+    assert (at(21), at(20), at(11), at(10)) == (1000, 950, 950, 1200)
+    client.delete(f"{B}/transactions/{t['id']}", headers=H)
+    assert at(20) == 1000
+    pid = _view(client, a["id"])["balances"][0]["id"]
+    client.delete(f"{B}/balances/{pid}", headers=H)
+    assert at(10) == 1000
+    client.put(f"{B}/accounts/{a['id']}", json={"name": "Jane Doe savings", "opening_date": _days(15)}, headers=H)
+    assert at(16) is None and at(15) == 1000  # its start moved later: the earlier days are dropped
+    with _session() as s:  # the other item is untouched
+        other = s.exec(select(Snapshot).where(Snapshot.ref == "manual:1")).all()
+        assert len(other) == 40 and all(r.value_usd == 500 for r in other)
+    with _session() as s:  # the one-time redraw covers accounts from before, then never runs again
+        s.exec(sa_delete(Snapshot).where(Snapshot.ref == ref))
+        s.commit()
+        assert history.redraw_ledger_once(s) == 15 and history.redraw_ledger_once(s) == 0
 
 
 # ---------------------------------------------------------------------------

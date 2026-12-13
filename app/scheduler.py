@@ -45,6 +45,8 @@ def run_history_snapshot() -> None:
         with Session(get_engine()) as s:
             if history.backfill_needed(s):
                 history.backfill(s)
+            else:
+                history.redraw_ledger_once(s)  # accounts added after the backfill ran (once, 0.8.10)
             history.take_snapshot(s)
     except Exception:
         log.exception("History snapshot failed")
