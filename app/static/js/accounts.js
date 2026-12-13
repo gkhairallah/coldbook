@@ -208,7 +208,7 @@
         },
         balanceWord(acct) { return acct && acct.liability ? "Amount owed" : acct && acct.has_holdings ? "Cash balance" : "Balance"; },
         shareTag(acct) {
-          if (this.view !== "mine" || !acct.in_net_worth || acct.share_pct == null || acct.share_pct >= 100) return "";
+          if (this.view !== "mine" || !acct.in_totals || acct.share_pct == null || acct.share_pct >= 100) return "";
           return (acct.business_name ? acct.business_name + " " : "") + acct.share_pct + "%";
         },
 

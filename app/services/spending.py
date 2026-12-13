@@ -22,7 +22,7 @@ Which accounts
   Pending rows are included and also added up apart in `pending_usd`. Rows dated after today are left out.
 
 Views (all / mine / ent:<ids>): each transaction is scaled by its account's share (`ownership.Shares`, key
-`ledger_account:<id>`), like balances are.
+`ledger_account:<id>`, or `copilot:<id>` for an account mirrored from Copilot Money), like balances are.
 
 Periods (calendar ones run to today) and what they are compared with (`compare=previous`):
   this_week      Monday to today            the same weekdays of the week before
@@ -209,7 +209,7 @@ def load(s: Session, view: str = "all", since: date | None = None, until: date |
         if a is None:
             continue
         if a.id not in factors:
-            factors[a.id] = sh.factor(f"{book.REF}{a.id}")
+            factors[a.id] = sh.factor(book.own_key(a))
         f = factors[a.id]
         if sh.filtering and f == 0:
             continue

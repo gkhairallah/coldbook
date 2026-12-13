@@ -78,7 +78,10 @@ def is_enabled(s: Session | None = None) -> bool:
 
 def set_enabled(s: Session, on: bool) -> None:
     if on:
+        from app.services import history
+
         _kv_set(s, "copilot_enabled", "1")
+        history.reset_copilot_backfill(s)  # fill in the history from Copilot's balance history at the next sync
         s.commit()
     else:
         purge(s)
@@ -88,8 +91,11 @@ def status(s: Session) -> dict:
     from app import plugins
 
     enabled = is_enabled(s)
+    from app.plugins.copilot_money import transactions as cptx
+
     return {"plugin": plugins.is_on(s, "copilot_money"), "connected": enabled, "available": available(), "source": "Copilot Mac app",
-            "data_as_of": _kv_get(s, "copilot_as_of") if enabled else None}
+            "data_as_of": _kv_get(s, "copilot_as_of") if enabled else None,
+            "transactions": enabled and cptx.is_on(s), "tx_report": cptx.report(s) if enabled else None}
 
 
 # ---------------------------------------------------------------------------
@@ -183,15 +189,53 @@ class CopilotSync:
         self.s = s
         self.root = root or data_root()
         self.progress = progress or (lambda msg: None)
+        self.errors: dict[str, str] = {}
 
     def run(self) -> int:
+        """Balances (always), then, each on its own so a failure leaves the rest alone: the history backfill from
+        Copilot's balance history (once), and the transactions (when that switch is on). Their errors are in
+        `self.errors` ({"history" | "transactions": message}); the balances are saved either way."""
+        from app.plugins.copilot_money import transactions as cptx
+        from app.services import history
+
+        self.errors: dict[str, str] = {}
+        want_tx = cptx.is_on(self.s)
+        want_hist = history.copilot_backfill_needed(self.s)
+        extra = (copilot_local.TX_COLLECTIONS if want_tx else ()) + \
+            (copilot_local.HISTORY_COLLECTIONS if want_tx or want_hist else ())
         self.progress("reading the Copilot app's data")
         try:
-            raw, shape = copilot_local.read_accounts(self.root)
+            got = copilot_local.read_all(self.root, extra)
+            raw, shape = copilot_local.account_rows(got["accounts"], got["items"])
         except PermissionError as exc:
             raise CopilotError(_permission_help()) from exc
         except copilot_local.CopilotLocalError as exc:
             raise CopilotError(str(exc)) from exc
+        n = self._accounts(raw, shape)
+        if want_hist:
+            self.progress("filling in the history")
+            try:
+                from app.plugins.copilot_money.transactions import balance_points
+
+                history.backfill_copilot(self.s, balance_points(got.get("balance_history", [])))
+            except Exception as exc:  # never fails the sync: the balances are saved already
+                log.error("Copilot history backfill failed: %s", type(exc).__name__)
+                self.s.rollback()
+                self.errors["history"] = "The history couldn't be filled in from Copilot's balance history"
+        if want_tx:
+            self.progress("transactions")
+            try:
+                cptx.Mirror(self.s, got).run()
+            except Exception as exc:
+                log.error("Copilot transactions failed: %s", type(exc).__name__)
+                log.debug("Copilot transactions failure detail", exc_info=True)
+                self.s.rollback()
+                msg = "Transactions couldn't be read; the ones from the last good read are kept"
+                self.errors["transactions"] = msg
+                cptx.record_error(self.s, msg)
+        return n
+
+    def _accounts(self, raw: list[dict], shape: dict) -> int:
         rows = [m for m in (map_account(r) for r in raw) if m]
         shape["mapped"] = len(rows)
         _kv_set(self.s, "copilot_debug", json.dumps(shape))
@@ -221,6 +265,9 @@ class CopilotSync:
 
 
 def purge(s: Session) -> None:
+    from app.plugins.copilot_money import transactions as cptx
+
+    cptx.remove_all(s)  # accounts and transactions mirrored on the Accounts page; your notes on them stay
     s.exec(delete(CopilotAccount))
     for row in s.exec(select(Setting).where(Setting.key.startswith("copilot_"))).all():
         s.delete(row)

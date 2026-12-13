@@ -670,6 +670,7 @@ def build(path: Path, seed: int = DEFAULT_SEED, as_of: date | None = None) -> di
 
             _other_assets(s, demo, kv)
             _book(s, demo)
+            _copilot_transactions(s, demo)
             _history(s, demo)
             kv("schema_version", str(db.SCHEMA_VERSION))
             s.commit()
@@ -909,6 +910,99 @@ def _book(s: Session, demo: Demo) -> None:
             ("QQQM", "Nasdaq 100 ETF", 20, 212.50, 2_960.00)):
         s.add(Holding(account_id=brk.id, symbol=symbol, name=name, quantity=qty, price=price, price_as_of=priced,
                       cost_basis=cost, updated_at=_utc(priced, 12)))
+    s.commit()
+
+
+def _copilot_transactions(s: Session, demo: Demo) -> None:
+    """The Copilot plugin's "Also bring in transactions", switched on: about four months of Copilot-style documents
+    for the Copilot checking account and card, run through the plugin's own mirror
+    (app/plugins/copilot_money/transactions.py), so the Accounts page shows locked Copilot rows next to the ones kept
+    by hand. Amounts are written Copilot's way (money out positive). Its own random stream."""
+    from app.models import Setting, TxOverlay
+    from app.plugins.copilot_money import transactions as cptx
+    from app.plugins.copilot_money.reader import FsDoc
+
+    rng = random.Random(f"coldbook-demo-copilot-tx:{demo.seed}")
+    as_of = demo.as_of
+    start = as_of - timedelta(days=120)
+    cats = {"cc-food": ("Food & Drink", None), "cc-groc": ("Groceries", "cc-food"), "cc-rest": ("Restaurants", "cc-food"),
+            "cc-shop": ("Shopping", None), "cc-bills": ("Bills & Utilities", None), "cc-car": ("Car & Transport", None),
+            "cc-fun": ("Entertainment", None), "cc-travel": ("Travel & Vacation", None), "cc-pay": ("Paychecks", None),
+            "cc-reimb": ("Reimbursed", None)}
+    docs: dict[str, list[FsDoc]] = {"categories": [], "tags": [], "transactions": [], "balance_history": []}
+    for cid, (name, parent) in cats.items():
+        f = {"name": name, "excluded": cid == "cc-reimb"}
+        if parent:
+            f["parent_category_id"] = parent
+        docs["categories"].append(FsDoc(f"users/demo-user/categories/{cid}", f, None))
+    for tid, name in (("ct-vac", "Vacation"), ("ct-biz", "Business")):
+        docs["tags"].append(FsDoc(f"users/demo-user/tags/{tid}", {"name": name}, None))
+    n = 0
+
+    def tx(acct: str, day: date, amount: float, name: str, cat: str | None = None, typ: str = "regular", **kw) -> str | None:
+        nonlocal n
+        if not start <= day <= as_of:
+            return None
+        n += 1
+        tid = f"demo-cptx-{n:04d}"
+        f = {"transaction_id": tid, "account_id": acct, "date": day.isoformat(), "amount": round(amount, 2),
+             "name": name, "type": typ, "pending": (as_of - day).days <= 1 and amount > 0 and typ == "regular",
+             "user_deleted": False, "plaid_deleted": False, "category_id": cat, **kw}
+        docs["transactions"].append(FsDoc(f"items/demo-item-1/accounts/{acct}/transactions/{tid}", f, None))
+        return tid
+
+    grocers = ["FRESH FIELDS MKT", "Maple Street Grocer", "Harvest Co-op"]
+    eats = ["Lantern Noodle Bar", "Copper Kettle Diner", "Olive & Vine", "Sunrise Bagels"]
+    d0 = start.replace(day=1)
+    months = sorted({(d0 + timedelta(days=k)).replace(day=1) for k in range(0, (as_of - d0).days + 1)})
+    for first in months:
+        last = (first.replace(day=28) + timedelta(days=4)).replace(day=1) - timedelta(days=1)
+
+        def day(k: int) -> date:
+            return first.replace(day=min(k, last.day))
+
+        tx("cp-chk", day(1), -2_310.00, "Northwind Consulting PAYROLL", "cc-pay", "income")
+        tx("cp-chk", day(15), -2_310.00, "Northwind Consulting PAYROLL", "cc-pay", "income")
+        tx("cp-chk", day(4), round(rng.uniform(88, 140), 2), "Harbor City Water & Power", "cc-bills")
+        tx("cp-chk", day(9), 54.99, "Brightwave Wireless", "cc-bills")
+        for week in range(4):
+            g = rng.choice(grocers)
+            tx("cp-chk", day(3 + 7 * week + rng.randint(0, 2)), round(rng.uniform(46, 128), 2), g.upper(), "cc-groc",
+               name_override=g.title() if g.isupper() else None)
+        for _ in range(rng.randint(2, 4)):
+            tx("cp-card", day(rng.randint(1, last.day)), round(rng.uniform(12, 68), 2), rng.choice(eats), "cc-rest")
+        for _ in range(rng.randint(1, 3)):
+            tx("cp-card", day(rng.randint(1, last.day)), round(rng.uniform(18, 140), 2),
+               rng.choice(["Northside Outfitters", "Paper & Pine", "Gadget Barn"]), "cc-shop")
+        tx("cp-card", day(rng.randint(2, 26)), round(rng.uniform(34, 62), 2), "Quickfill Gas", "cc-car")
+        tx("cp-card", day(12), 15.99, "Streamline TV", "cc-fun")
+        # Paying the card off from checking: both sides are in Copilot's data, and are paired as one transfer.
+        pay = round(rng.uniform(380, 720), 2)
+        tx("cp-chk", day(22), pay, "Summit Card Services payment", typ="internal_transfer")
+        tx("cp-card", day(23), -pay, "Payment, thank you", typ="internal_transfer")
+    # A trip on the card, tagged; a refund; a work dinner Copilot leaves out of the budget; a split grocery run;
+    # something deleted in Copilot (left out).
+    trip = as_of - timedelta(days=52)
+    tx("cp-card", trip, 412.80, "Skyway Air", "cc-travel", tag_ids=["ct-vac"], user_note="Flights for the coast trip")
+    tx("cp-card", trip + timedelta(days=9), 286.40, "Seabreeze Hotel", "cc-travel", tag_ids=["ct-vac"])
+    tx("cp-card", as_of - timedelta(days=30), -42.50, "Northside Outfitters", "cc-shop", name_override="Northside Outfitters refund")
+    tx("cp-card", as_of - timedelta(days=18), 96.20, "Olive & Vine", "cc-reimb", tag_ids=["ct-biz"],
+       user_note="Client dinner, claimed back")
+    parent = tx("cp-chk", as_of - timedelta(days=11), 148.30, "Warehouse Club", "cc-shop",
+                children_transaction_ids=["demo-cptx-split-a", "demo-cptx-split-b"])
+    for tid, amt, cat in (("demo-cptx-split-a", 101.10, "cc-groc"), ("demo-cptx-split-b", 47.20, "cc-shop")):
+        docs["transactions"].append(FsDoc(f"items/demo-item-1/accounts/cp-chk/transactions/{tid}", {
+            "transaction_id": tid, "account_id": "cp-chk", "date": (as_of - timedelta(days=11)).isoformat(),
+            "amount": amt, "name": "Warehouse Club", "type": "regular", "pending": False, "user_deleted": False,
+            "plaid_deleted": False, "category_id": cat, "parent_transaction_id": parent}, None))
+    tx("cp-chk", as_of - timedelta(days=6), 19.99, "Duplicate charge", "cc-shop", user_deleted=True)
+
+    s.merge(Setting(key=cptx.SETTING, value="1"))
+    s.flush()
+    cptx.Mirror(s, docs, today=as_of).run()
+    # A note of your own on one of the locked rows: kept apart, so it survives Copilot being read again.
+    s.merge(TxOverlay(source="copilot", source_ref="demo-cptx-0003", note="Paid on time", tags='["Household"]',
+                      updated_at=_utc(as_of, 9)))
     s.commit()
 
 

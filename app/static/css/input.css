@@ -1842,3 +1842,11 @@ html.discreet .page-accounts input.num { filter: none; }
 @media (max-width: 640px) { .sp-axis > span:nth-child(even) { visibility: hidden; } }
 .sp-bar { position: relative; z-index: 3; }  /* its menus open over the row below */
 .sp-bar2 { position: relative; z-index: 2; }
+/* Settings → Plugins → Copilot Money: "Also bring in transactions" and its report */
+.cp-tx { border-top: 1px solid var(--color-line); padding-top: 12px; }
+.cp-tx-report { font-size: 12px; line-height: 1.5; color: var(--color-fg-3); }
+.cp-tx-list { margin: 0; padding: 0 0 4px; list-style: none; border-bottom: 1px solid var(--color-line); }
+.cp-tx-list li { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 10px; padding: 4px 0; border-top: 1px solid var(--color-line); }
+.cp-tx-list li:first-child { border-top: 0; }
+.cp-tx-name { flex: 1 1 160px; min-width: 0; color: var(--color-fg-2); font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cp-tx-dates { color: var(--color-fg-3); white-space: nowrap; }

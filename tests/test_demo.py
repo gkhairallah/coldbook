@@ -45,11 +45,22 @@ def test_sample_database_has_every_kind_of_data(demo_db):
     biz = json.loads(_rows(path, "SELECT value FROM setting WHERE key = 'own:businesses'")[0][0])
     assert biz == [{"id": "b1", "name": "Acme LLC", "pct": 50.0}]
     # Accounts kept by hand: all editable, with a good run of transactions, and none dated after the sample's day.
-    assert counts["ledgeraccount"] == 3 and counts["ledgertx"] > 300 and counts["holding"] >= 4
-    assert _rows(path, "SELECT DISTINCT source FROM ledgeraccount") == [("manual",)]
-    assert _rows(path, "SELECT DISTINCT source FROM ledgertx") == [("manual",)]
+    # Next to them, the Copilot accounts mirrored by the plugin's transactions switch (every one but Coinbase),
+    # locked, with a few months of transactions in the checking account and the card.
+    assert counts["ledgertx"] > 300 and counts["holding"] >= 4
+    assert _rows(path, "SELECT source, COUNT(*) FROM ledgeraccount GROUP BY source ORDER BY source") == \
+        [("copilot", 9), ("manual", 3)]
+    assert _rows(path, "SELECT COUNT(*) FROM ledgeraccount WHERE source = 'copilot' AND source_ref = 'cp-cb'")[0][0] == 0
+    by = dict(_rows(path, "SELECT source, COUNT(*) FROM ledgertx GROUP BY source"))
+    assert by["manual"] > 300 and 40 < by["copilot"] < 150
     assert _rows(path, "SELECT MAX(date) FROM ledgertx")[0][0] <= "2026-12-01"
-    assert _rows(path, "SELECT COUNT(*) FROM ledgertx WHERE type = 'transfer' AND transfer_pair_id IS NULL")[0][0] == 0
+    assert _rows(path, "SELECT COUNT(*) FROM ledgertx WHERE type = 'transfer' AND transfer_pair_id IS NULL "
+                       "AND source = 'manual'")[0][0] == 0
+    # Copilot's card payments are paired; the one unpaired Copilot transfer is the dinner Copilot excludes.
+    assert _rows(path, "SELECT COUNT(*) FROM ledgertx WHERE type = 'transfer' AND transfer_pair_id IS NULL "
+                       "AND source = 'copilot'")[0][0] == 1
+    rep = json.loads(_rows(path, "SELECT value FROM setting WHERE key = 'copilot_tx_report'")[0][0])
+    assert rep["skipped"]["split_parent"] == 1 and rep["skipped"]["deleted"] == 1 and rep["conflicts"] == []
 
 
 def test_sample_is_repeatable(demo_db, tmp_path):

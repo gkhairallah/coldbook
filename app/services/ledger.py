@@ -144,6 +144,20 @@ def _next_hash(s: Session, tx: LedgerTx) -> str:
     return h
 
 
+def own_key(a: LedgerAccount) -> str:
+    """The account's ownership key (app/services/ownership.py). An account mirrored from Copilot Money keeps the key
+    its Copilot account always had (`copilot:<id>`), so a Mine / business share set on it applies here too."""
+    if a.source == "copilot" and a.source_ref:
+        return f"copilot:{a.source_ref}"
+    return f"{REF}{a.id}"
+
+
+def mirrored(a: LedgerAccount) -> bool:
+    """An account mirrored from Copilot Money with its transactions. Net worth already counts it through the
+    Copilot plugin (kind `copilot`, ref `copilot:<id>`), so it is never counted again as an account from here."""
+    return a.source == "copilot"
+
+
 def liability(category: str) -> bool:
     return CATEGORIES.get(category, CATEGORIES["other"])[2]
 
@@ -230,7 +244,10 @@ def account_view(s: Session, a: LedgerAccount, day: date | None = None, detail: 
         "id": a.id, "name": a.name, "institution": a.institution, "category": a.category, "category_label": label,
         "color": color, "liability": liab, "currency": a.currency, "balance": round(_sign(a) * value, 2) + 0.0,
         "value": value, "value_usd": value if usd else None, "as_of": as_of.isoformat() if as_of else None,
-        "counted": a.counted, "closed": a.closed, "in_net_worth": bool(a.counted and not a.closed and usd),
+        "counted": a.counted, "closed": a.closed, "own_key": own_key(a),
+        # A Copilot mirror is in net worth already, as its Copilot account: counted there, once.
+        "in_net_worth": bool(a.counted and not a.closed and usd and not mirrored(a)),
+        "counted_via_copilot": mirrored(a),
         "notes": a.notes, "source": a.source, "source_label": SOURCE_LABELS.get(a.source, a.source),
         "locked": is_locked(a), "opening_balance": a.opening_balance,
         "opening_date": a.opening_date.isoformat() if a.opening_date else None,

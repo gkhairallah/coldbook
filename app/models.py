@@ -570,6 +570,7 @@ class Category(SQLModel, table=True):
     parent_id: int | None = Field(default=None, index=True)
     kind: str = "expense"  # income | expense | transfer
     source: str = "manual"
+    source_ref: str | None = None  # the category's id at its source (Copilot), so a re-sync finds it again
     archived: bool = False  # hidden from pickers, kept on the transactions that use it
     import_batch_id: int | None = None
 

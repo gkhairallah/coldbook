@@ -82,9 +82,12 @@ def list_accounts(s: Session = Depends(get_session), view: str = "all"):
     sh = ownership.Shares(s, view)
     rows = []
     for a in book.accounts(s):
-        key = f"{book.REF}{a['id']}"
+        key = a["own_key"]  # copilot:<id> for an account mirrored from Copilot Money
         a.update(full_value=a["value"], full_balance=a["balance"], **sh.info(key))
-        if a["in_net_worth"]:
+        # In this page's totals: what net worth counts from here, plus the Copilot mirrors (net worth counts those
+        # as Copilot accounts, with the same share).
+        a["in_totals"] = a["in_net_worth"] or (a["counted_via_copilot"] and not a["closed"] and a["currency"] == "USD")
+        if a["in_totals"]:
             f = sh.factor(key)
             if sh.filtering and f == 0:
                 continue
@@ -97,9 +100,9 @@ def list_accounts(s: Session = Depends(get_session), view: str = "all"):
         if mine:
             label, color, liability = CATEGORIES[cid]
             groups.append({"id": cid, "label": label, "color": color, "liability": liability,
-                           "total_usd": round(sum(a["value_usd"] for a in mine if a["in_net_worth"]), 2),
+                           "total_usd": round(sum(a["value_usd"] for a in mine if a["in_totals"]), 2),
                            "accounts": mine})
-    counted = [a for a in rows if a["in_net_worth"]]
+    counted = [a for a in rows if a["in_totals"]]
     assets = round(sum(a["value_usd"] for a in counted if a["value_usd"] > 0), 2)
     debts = round(-sum(a["value_usd"] for a in counted if a["value_usd"] < 0), 2)
     return {

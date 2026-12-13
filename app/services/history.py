@@ -17,7 +17,8 @@ Writing
                    accounts    (the Accounts page) each account's balance points and transactions; not the ones
                                with holdings, whose past prices aren't known.
                    properties  dated estimates only (yours and RentCast's), the latest one carried forward.
-                   Copilot accounts and metals have no history to rebuild from: they start at the first snapshot.
+                   Metals have no history to rebuild from: they start at the first snapshot. Copilot accounts have
+                   their own backfill (`backfill_copilot`), from Copilot's balance history, run by the Copilot sync.
                  Daily for the last DAILY_DAYS days and weekly before that, back to the first record. Rows are
                  marked `backfilled`. A day and coin without a price is skipped.
 
@@ -232,8 +233,8 @@ def _ledger_tracks(session: Session, until: date) -> list[_Track]:
 
     out = []
     for a in session.exec(select(LedgerAccount).order_by(LedgerAccount.id)).all():
-        if not (a.counted and not a.closed and a.currency == "USD"):
-            continue
+        if not (a.counted and not a.closed and a.currency == "USD") or book.mirrored(a):
+            continue  # a Copilot mirror's history is its Copilot account's (kind copilot), see backfill_copilot
         tr = _Track("ledger", f"{book.REF}{a.id}", a.name, a.category, "USD")
         for day, value in book.daily_track(session, a, until):
             tr.days.append(day)
@@ -339,6 +340,82 @@ def backfill(session: Session, prices=None, today_: date | None = None, tz: tzin
              f"; left out (transactions don't add up to the balance): {len(skipped)}" if skipped else "",
              f"; no prices for {', '.join(failed)}" if failed else "")
     return {"ran": True, **state}
+
+
+# ---------------------------------------------------------------------------
+# Copilot accounts: their own balance history (Copilot plugin)
+# ---------------------------------------------------------------------------
+
+COPILOT_BACKFILL_KEY = "history:copilot_backfill"  # Setting: JSON {"done": bool, ...}; separate from BACKFILL_KEY
+
+
+def copilot_backfill_needed(session: Session) -> bool:
+    row = session.get(Setting, COPILOT_BACKFILL_KEY)
+    try:
+        return not (json.loads(row.value) if row else {}).get("done")
+    except ValueError:
+        return True
+
+
+def reset_copilot_backfill(session: Session) -> None:
+    """Run it again at the next Copilot sync (the plugin was turned on)."""
+    row = session.get(Setting, COPILOT_BACKFILL_KEY)
+    if row is not None:
+        session.delete(row)
+
+
+def backfill_copilot(session: Session, points: dict[str, list[tuple[date, float]]], today_: date | None = None) -> dict:
+    """The days before each Copilot account's first live snapshot, from Copilot's own balance history (`points`:
+    {Copilot account id: [(day, balance as Copilot reports it)]}). Same item as the live rows (kind `copilot`, ref
+    `copilot:<id>`, the same sign: a debt negative), marked `backfilled`, the last known balance carried forward,
+    daily for the last DAILY_DAYS days before that first live day and weekly before that. Only the accounts net
+    worth counts right now. Never changes a row that is already there. Runs once (COPILOT_BACKFILL_KEY), again
+    when the plugin is turned on."""
+    from app.api.networth import _copilot
+    from app.models import CopilotAccount
+    from app.plugins.copilot_money.service import signed_value
+
+    rows = 0
+    accounts = 0
+    with _lock:
+        live = dict(session.exec(select(Snapshot.ref, func.min(Snapshot.day))
+                                 .where(Snapshot.kind == "copilot", Snapshot.backfilled == False)  # noqa: E712
+                                 .group_by(Snapshot.ref)).all())
+        have = {(r[0], r[1]) for r in session.exec(select(Snapshot.day, Snapshot.ref)
+                                                   .where(Snapshot.kind == "copilot")).all()}
+        for v in _copilot(session)["accounts"]:
+            if not (v["included"] and not v["linked_property"] and v["currency"] == "USD"
+                    and v["category"] in CATEGORIES):
+                continue  # not in net worth: no history either (the same rule as networth.items)
+            hist = sorted(points.get(v["id"]) or [])
+            a = session.get(CopilotAccount, v["id"])
+            if not hist or a is None:
+                continue
+            ref = "copilot:" + a.id
+            last = (live.get(ref) or today_ or today()) - timedelta(days=1)
+            if hist[0][0] > last:
+                continue
+            tr = _Track("copilot", ref, a.name, a.category, "USD")
+            for day, bal in hist:
+                tr.days.append(day)
+                tr.values.append(signed_value(CopilotAccount(id=a.id, name=a.name, category=a.category, balance=bal)))
+            n = 0
+            for day in _backfill_days(tr.days[0], last):
+                val = tr.at(day)
+                if val is None or (day, ref) in have:
+                    continue
+                session.add(Snapshot(day=day, kind="copilot", ref=ref, label=a.name, category=a.category, asset="USD",
+                                     value_usd=round(val, 2), backfilled=True))
+                n += 1
+            rows += n
+            accounts += 1 if n else 0
+        state = {"done": True, "at": utcnow().isoformat(), "rows": rows, "accounts": accounts}
+        row = session.get(Setting, COPILOT_BACKFILL_KEY) or Setting(key=COPILOT_BACKFILL_KEY, value="")
+        row.value = json.dumps(state)
+        session.add(row)
+        session.commit()
+    log.info("Copilot history backfill: %d row(s) for %d account(s)", rows, accounts)
+    return state
 
 
 # ---------------------------------------------------------------------------
