@@ -110,14 +110,49 @@
           </div>
         </div>
         <div class="sp-filters">
-          <select class="input ac-input sp-filter" x-model="account" @change="load()" aria-label="Account" x-show="opts.accounts.length > 1">
-            <option value="">All accounts</option>
-            <template x-for="a in opts.accounts" :key="a.id"><option :value="String(a.id)" x-text="a.name + (a.closed ? ' (closed)' : '')" :selected="String(a.id) === account"></option></template>
-          </select>
-          <select class="input ac-input sp-filter" x-model="tag" @change="load()" aria-label="Tag" x-show="opts.tags.length">
-            <option value="">All tags</option>
-            <template x-for="t in opts.tags" :key="t"><option :value="t" x-text="t" :selected="t === tag"></option></template>
-          </select>
+          <template x-for="f in [{ id: 'acc', label: 'Accounts', show: opts.accounts.length > 1 }, { id: 'cat', label: 'Categories', show: (opts.categories || []).length }, { id: 'tag', label: 'Tags', show: opts.tags.length }]" :key="f.id">
+            <div class="sp-fwrap" x-show="f.show" @click.outside="fMenu === f.id && (fMenu = '')" @keydown.escape.stop="fMenu = ''">
+              <button type="button" class="input ac-input sp-filter sp-fbtn" :class="listOf(f.id).length && 'is-on'" :aria-expanded="fMenu === f.id ? 'true' : 'false'" aria-haspopup="true" :aria-label="f.label + ': ' + filterSummary(f.id)" @click="openFilter(f.id)">
+                <span class="sp-fbtn-t" x-text="filterSummary(f.id)"></span>
+                <svg class="sp-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+              </button>
+              <div class="sp-menu sp-fmenu" x-show="fMenu === f.id" x-cloak role="dialog" :aria-label="'Filter by ' + f.label.toLowerCase()"
+                   x-transition:enter="pop-enter" x-transition:enter-start="pop-from" x-transition:enter-end="pop-to">
+                <input class="input ac-input sp-fsearch" type="search" :data-fq="f.id" x-model="fq" :placeholder="'Search ' + f.label.toLowerCase()" autocomplete="off">
+                <div class="sp-flist" role="group" :aria-label="f.label">
+                  <template x-if="f.id === 'acc'">
+                    <div>
+                      <template x-for="a in accOptions" :key="a.id">
+                        <label class="sp-fopt"><input type="checkbox" :checked="picked('acc', a.id)" @change="togglePick('acc', a.id)">
+                          <span x-text="a.name"></span><span class="pf-tag is-closed" x-show="a.closed">Closed</span></label>
+                      </template>
+                    </div>
+                  </template>
+                  <template x-if="f.id === 'cat'">
+                    <div>
+                      <template x-for="c in catOptions" :key="c.id">
+                        <label class="sp-fopt" :class="c.parent_id && 'is-sub'"><input type="checkbox" :checked="picked('cat', c.id)" @change="togglePick('cat', c.id)">
+                          <span class="ac-pill is-sm" :class="c.none && 'is-none'" :style="c.none ? '' : pill(c.color)"><span class="ac-pill-e" x-show="c.emoji" x-text="c.emoji" aria-hidden="true"></span><span class="ac-pill-dot" x-show="!c.emoji" aria-hidden="true"></span><span x-text="c.name"></span></span>
+                          <span class="sp-fhint" x-show="!c.parent_id && !c.none && (opts.categories || []).some((k) => k.parent_id === c.id)">with its subcategories</span></label>
+                      </template>
+                    </div>
+                  </template>
+                  <template x-if="f.id === 'tag'">
+                    <div>
+                      <template x-for="t in tagOptions" :key="t">
+                        <label class="sp-fopt"><input type="checkbox" :checked="picked('tag', t)" @change="togglePick('tag', t)"><span x-text="t"></span></label>
+                      </template>
+                    </div>
+                  </template>
+                  <div class="sp-fnone" x-show="(f.id === 'acc' ? accOptions : f.id === 'cat' ? catOptions : tagOptions).length === 0">Nothing matches.</div>
+                </div>
+                <div class="sp-ffoot">
+                  <button type="button" class="btn btn-ghost" @click="clearFilter(f.id)" :disabled="!listOf(f.id).length">Clear</button>
+                  <button type="button" class="btn btn-primary" @click="fMenu = ''">Done</button>
+                </div>
+              </div>
+            </div>
+          </template>
           <div class="sp-export" @click.outside="expMenu = false" @keydown.escape="expMenu = false">
             <button type="button" class="btn btn-ghost yr-more" :aria-expanded="expMenu ? 'true' : 'false'" aria-haspopup="true" @click="expMenu = !expMenu">
               <svg class="sp-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11"/><path d="m7.5 10.5 4.5 4.5 4.5-4.5"/><path d="M5 19h14"/></svg>
@@ -132,6 +167,13 @@
             </div>
           </div>
         </div>
+      </div>
+      <div class="sp-chips" x-show="hasFilters" x-cloak>
+        <template x-for="c in chips" :key="c.which + ':' + c.v">
+          <span class="sp-chip"><span x-text="chipName(c.which, c.v)"></span>
+            <button type="button" class="sp-chip-x" @click="togglePick(c.which, c.v)" :aria-label="'Remove filter ' + chipName(c.which, c.v)">×</button></span>
+        </template>
+        <button type="button" class="sp-chip-clear" @click="clearFilter()">Clear all</button>
       </div>
     </header>
 

@@ -49,8 +49,13 @@
         view: ["mine", "entity"].includes(localStorage.getItem("view")) ? localStorage.getItem("view") : "all",
         entSel: Array.isArray(ents) ? ents : [], entMenu: false, entities: [{ id: "me", name: "Personal" }],
         period, compare: pick("compare", "spendCompare", COMPARE, "previous"),
-        from, to, account: /^\d+$/.test(q.get("account") || "") ? q.get("account") : "", tag: q.get("tag") || "",
-        opts: { accounts: [], tags: [] },
+        from, to,
+        // Filters: several of each. Category "0" = no category; a top-level category takes in its subcategories.
+        accounts: q.getAll("account").filter((v) => /^\d+$/.test(v)),
+        cats: q.getAll("category").filter((v) => /^\d+$/.test(v)),
+        tags: q.getAll("tag").filter(Boolean),
+        opts: { accounts: [], tags: [], categories: [] },
+        fMenu: "", fq: "",
         perMenu: false, expMenu: false,
         r: null, loading: true, error: "", seq: 0,
         discreet: localStorage.getItem("discreet") === "1",
@@ -88,8 +93,9 @@
           p.set("period", this.period);
           p.set("compare", this.compare);
           if (this.period === "custom") { p.set("start", this.from); p.set("end", this.to); }
-          if (this.account) p.set("account", this.account);
-          if (this.tag) p.set("tag", this.tag);
+          for (const a of this.accounts) p.append("account", a);
+          for (const c of this.cats) p.append("category", c);
+          for (const t of this.tags) p.append("tag", t);
           return p;
         },
         get key() { return this.params().toString(); },
@@ -145,8 +151,10 @@
           const d = this.d, p = new URLSearchParams();
           if (!d) return "/accounts#transactions";
           p.set("start", d.period.start); p.set("end", d.period.end);
-          if (this.account) p.set("account_id", this.account);
-          if (this.tag) p.set("tag", this.tag);
+          // The Transactions list takes one of each: pass a filter on when exactly one is picked.
+          if (this.accounts.length === 1) p.set("account_id", this.accounts[0]);
+          if (this.cats.length === 1 && this.cats[0] !== "0") p.set("category_id", this.cats[0]);
+          if (this.tags.length === 1) p.set("tag", this.tags[0]);
           for (const [k, v] of Object.entries(extra || {})) if (v != null && v !== "") p.set(k, v);
           return "/accounts#transactions?" + p;
         },
@@ -240,10 +248,64 @@
           return "compared with " + this.cmpRange;
         },
         get cmpHead() { return this.d && this.d.compare.mode === "year_ago" ? "A year ago" : "Before"; },
+        // ---- filters (several accounts, categories and tags) ------------------
+        openFilter(which) {
+          this.fMenu = this.fMenu === which ? "" : which; this.fq = "";
+          if (this.fMenu) this.$nextTick(() => document.querySelector(`[data-fq="${which}"]`)?.focus());
+        },
+        listOf(which) { return which === "acc" ? this.accounts : which === "cat" ? this.cats : this.tags; },
+        picked(which, v) { return this.listOf(which).includes(String(v)); },
+        togglePick(which, v) {
+          v = String(v);
+          const key = which === "acc" ? "accounts" : which === "cat" ? "cats" : "tags";
+          this[key] = this[key].includes(v) ? this[key].filter((x) => x !== v) : [...this[key], v];
+          this.load();
+        },
+        clearFilter(which) {
+          if (which === "acc" || !which) this.accounts = [];
+          if (which === "cat" || !which) this.cats = [];
+          if (which === "tag" || !which) this.tags = [];
+          this.load();
+        },
+        get hasFilters() { return !!(this.accounts.length || this.cats.length || this.tags.length); },
+        matches(name) { const q = this.fq.trim().toLowerCase(); return !q || String(name).toLowerCase().includes(q); },
+        get accOptions() { return this.opts.accounts.filter((a) => this.matches(a.name)); },
+        get tagOptions() { return this.opts.tags.filter((t) => this.matches(t)); },
+        get catOptions() {
+          const all = this.opts.categories || [], q = this.fq.trim().toLowerCase();
+          const byId = Object.fromEntries(all.map((c) => [c.id, c]));
+          const shown = all.filter((c) => (!c.archived || this.picked("cat", c.id)) && (!q
+            || c.name.toLowerCase().includes(q) || (c.parent_id && byId[c.parent_id]?.name.toLowerCase().includes(q))
+            || all.some((k) => k.parent_id === c.id && k.name.toLowerCase().includes(q))));
+          const none = { id: 0, name: "No category", parent_id: null, none: true };
+          return (this.matches(none.name) ? [none] : []).concat(shown);
+        },
+        catById(id) { return (this.opts.categories || []).find((c) => String(c.id) === String(id)); },
+        filterSummary(which) {
+          const list = this.listOf(which), n = list.length;
+          const all = { acc: "All accounts", cat: "All categories", tag: "All tags" }[which];
+          if (!n) return all;
+          if (n === 1) return this.chipName(which, list[0]);
+          return n + { acc: " accounts", cat: " categories", tag: " tags" }[which];
+        },
+        chipName(which, v) {
+          if (which === "acc") return (this.opts.accounts.find((a) => String(a.id) === String(v)) || {}).name || "Account";
+          if (which === "cat") {
+            if (String(v) === "0") return "No category";
+            const c = this.catById(v), p = c && c.parent_id ? this.catById(c.parent_id) : null;
+            return c ? (p ? p.name + " › " : "") + c.name : "Category";
+          }
+          return v;
+        },
+        get chips() {
+          return [...this.accounts.map((v) => ({ which: "acc", v })), ...this.cats.map((v) => ({ which: "cat", v })),
+                  ...this.tags.map((v) => ({ which: "tag", v }))];
+        },
         get filterLine() {
-          const bits = [], a = this.opts.accounts.find((x) => String(x.id) === this.account);
-          if (a) bits.push(a.name);
-          if (this.tag) bits.push("tagged " + this.tag);
+          const bits = [];
+          if (this.accounts.length) bits.push(this.filterSummary("acc"));
+          if (this.cats.length) bits.push(this.filterSummary("cat"));
+          if (this.tags.length) bits.push("tagged " + this.tags.join(" or "));
           if (this.view === "mine") bits.push("your share");
           else if (this.view === "entity") bits.push(this.entLabel());
           return bits.length ? "Showing " + bits.join(" · ") : "";

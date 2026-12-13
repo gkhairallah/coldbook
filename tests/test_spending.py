@@ -362,12 +362,40 @@ def test_a_transaction_with_several_tags_counts_under_each(client):  # noqa: F81
         assert sum(t["spending"] for t in r["tags"]) == 265.0 > r["headline"]["spending"]["value"] == 174.0
         # Filtered to one tag, the whole report is about those transactions (same rows as the Transactions list).
         only = _report(s, tag="#vacation")
-        assert only["filters"]["tag"] == "vacation" and only["headline"]["spending"]["value"] == 165.0
+        assert only["filters"]["tags"] == ["vacation"] and only["headline"]["spending"]["value"] == 165.0
         assert only["headline"]["income"]["value"] == 0.0 and only["reconciliation"]["transfers"] == -500.0
         listed = book.list_tx(s, tag="Vacation", start=date(2026, 6, 1), end=TODAY)
         assert listed["totals"]["net"] == -165.0 and listed["count"] == only["reconciliation"]["count"] == 4
         assert _report(s, tag="Nope")["count"] == 0
 
+
+
+def test_several_accounts_categories_and_tags_at_once(client):  # noqa: F811
+    with _session() as s:
+        c = _cats(s)
+        chk, card, sav = _acct(s, "Checking"), _acct(s, "Card", "credit_card"), _acct(s, "Savings")
+        d = date(2026, 6, 10)
+        _tx(s, chk, d, -50.0, c["Food/Groceries"], tags=("Trip",))
+        _tx(s, chk, d, -30.0, c["Food/Restaurants"])
+        _tx(s, card, d, -20.0, c["Shopping"], tags=("Gift",))
+        _tx(s, card, d, -10.0)  # no category
+        _tx(s, sav, d, -99.0, c["Food/Groceries"])
+        both = _report(s, account=[chk, card])
+        assert both["headline"]["spending"]["value"] == 110.0
+        assert both["filters"] == {"accounts": sorted([chk, card]), "categories": [], "tags": []}
+        # A top-level category takes in its subcategories; a subcategory only itself; 0 = no category.
+        assert _report(s, category=[c["Food"]])["headline"]["spending"]["value"] == 179.0
+        assert _report(s, category=[c["Food/Groceries"]])["headline"]["spending"]["value"] == 149.0
+        mix = _report(s, account=[chk, card], category=[c["Food/Groceries"], c["Shopping"], 0])
+        assert mix["headline"]["spending"]["value"] == 80.0 and mix["count"] == 3
+        assert _report(s, tag=["trip", "#Gift"])["headline"]["spending"]["value"] == 70.0  # any of the tags
+        assert _report(s, account=[sav], category=[c["Shopping"]])["count"] == 0
+        assert _report(s, account=chk)["headline"]["spending"]["value"] == 80.0  # one value still works
+    q = f"/api/spending?period=custom&start=2026-06-01&end=2026-06-30&compare=none&account={chk}&account={card}&category={c['Food']}&category=0"
+    out = client.get(q).json()
+    assert out["headline"]["spending"]["value"] == 90.0 and out["filters"]["categories"] == sorted([c["Food"], 0])
+    csv_text = client.get(q.replace("/api/spending?", "/api/spending/export.csv?what=transactions&")).text
+    assert len(list(csv.reader(io.StringIO(csv_text.lstrip("\ufeff"))))) == 1 + 3
 
 def test_top_payees_ignore_spelling_and_largest_are_listed(client):  # noqa: F811
     with _session() as s:
@@ -560,8 +588,9 @@ def test_api_report_and_errors(client):  # noqa: F811
     assert out["headline"]["income"]["value"] == 1200.0 and out["headline"]["spending"]["value"] == 100.0
     assert set(out) >= {"headline", "spending", "income", "tags", "payees", "largest", "monthly", "accounts", "pending_usd",
                         "uncategorized", "reconciliation", "excluded", "compare_available", "periods", "options", "entities"}
-    assert out["options"] == {"accounts": [{"id": seed["account"], "name": "Checking", "currency": "USD", "closed": False}],
-                              "tags": ["Household"]}
+    assert {k: out["options"][k] for k in ("accounts", "tags")} == {
+        "accounts": [{"id": seed["account"], "name": "Checking", "currency": "USD", "closed": False}], "tags": ["Household"]}
+    assert out["options"]["categories"] and {"id", "name", "parent_id", "emoji", "color"} <= set(out["options"]["categories"][0])
     assert out["entities"][0] == {"id": "me", "name": "Personal"} and len(out["periods"]) == 11
     for pid in sp.PERIODS:
         q = "&start=2026-01-01&end=2026-01-31" if pid == "custom" else ""
@@ -569,7 +598,7 @@ def test_api_report_and_errors(client):  # noqa: F811
             assert client.get(f"/api/spending?period={pid}&compare={mode}{q}").status_code == 200, (pid, mode)
     assert client.get("/api/spending?period=THIS_YEAR&compare=Year_Ago&view=mine").json()["compare"]["mode"] == "year_ago"
     one = client.get(f"/api/spending?account={seed['account']}&tag=Household&compare=none").json()
-    assert one["headline"]["spending"]["value"] == 80.0 and one["filters"] == {"account": seed["account"], "tag": "Household"}
+    assert one["headline"]["spending"]["value"] == 80.0 and one["filters"] == {"accounts": [seed["account"]], "categories": [], "tags": ["Household"]}
     for bad in ("period=decade", "compare=never", "period=custom", "period=custom&start=2026-02-02&end=2026-02-01",
                 "period=custom&start=2999-01-01&end=2999-01-02"):
         r = client.get("/api/spending?" + bad)

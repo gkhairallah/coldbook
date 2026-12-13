@@ -1771,3 +1771,28 @@ html.light .ac-pk-create .ac-form-foot { background: #fff; }
 .pf-leave:hover, .pf-leave:focus-visible { color: var(--color-fg); border-color: var(--color-fg-3); background: color-mix(in oklab, var(--color-fg) 6%, transparent); }
 .pf-left-row { display: flex; align-items: center; gap: 12px; padding: 8px 0; }
 .pf-left-row + .pf-left-row { border-top: 1px dashed var(--color-line); }
+
+/* Spending: multi-select filters */
+.sp-fwrap { position: relative; }
+.sp-fbtn { display: inline-flex; align-items: center; gap: 6px; min-width: 150px; justify-content: space-between; text-align: left; cursor: pointer; }
+.sp-fbtn.is-on { border-color: color-mix(in oklab, var(--color-accent, #f59e0b) 60%, var(--color-line)); color: var(--color-fg); }
+.sp-fbtn-t { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 180px; }
+.sp-fmenu { width: 300px; padding: 8px; display: flex; flex-direction: column; gap: 6px; }
+.sp-fsearch { width: 100%; font-size: 13px; }
+.sp-flist { max-height: 300px; overflow-y: auto; }
+.sp-fopt { display: flex; align-items: center; gap: 8px; padding: 6px 8px; border-radius: 8px; font-size: 13px; cursor: pointer; }
+.sp-fopt:hover { background: color-mix(in oklab, var(--color-fg) 6%, transparent); }
+.sp-fopt.is-sub { padding-left: 26px; }
+.sp-fopt input { accent-color: var(--color-accent, #f59e0b); width: 15px; height: 15px; flex: none; }
+.sp-fhint { margin-left: auto; font-size: 11px; color: var(--color-fg-3); }
+.sp-fnone { padding: 10px 8px; font-size: 13px; color: var(--color-fg-3); }
+.sp-ffoot { display: flex; justify-content: flex-end; gap: 6px; padding-top: 6px; border-top: 1px solid var(--color-line); }
+.sp-chips { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 10px; }
+.sp-chip { display: inline-flex; align-items: center; gap: 4px; padding: 3px 4px 3px 10px; border-radius: 999px; font-size: 12px; font-weight: 600;
+  background: color-mix(in oklab, var(--color-fg) 8%, transparent); color: var(--color-fg-2); }
+.sp-chip-x { width: 18px; height: 18px; border-radius: 999px; line-height: 1; color: var(--color-fg-3); }
+.sp-chip-x:hover, .sp-chip-x:focus-visible { color: var(--color-fg); background: color-mix(in oklab, var(--color-fg) 12%, transparent); }
+.sp-chip-clear { font-size: 12px; font-weight: 600; color: var(--color-fg-3); padding: 3px 6px; }
+.sp-chip-clear:hover { color: var(--color-fg); }
+@media (max-width: 640px) { .sp-fmenu { position: fixed; left: 8px; right: 8px; width: auto; top: auto; bottom: 8px; } .sp-fbtn { min-width: 0; } }
+@media print { .sp-chips button { display: none; } }
