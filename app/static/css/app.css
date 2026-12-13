@@ -1801,3 +1801,20 @@ html.light .ac-pk-create .ac-form-foot { background: #fff; }
 .pf-tile-pct, .pf-tile-usd { max-width: 100%; overflow-wrap: anywhere; }
 .pf-tile-pct { font-size: clamp(16px, 1.45vw, 21px); }
 .pf-c-chg, .pf-c-pct, .pf-c-now, .pf-c-then { min-width: 0; overflow-wrap: anywhere; }
+
+/* Accounts > Transactions: Accounts / Categories / Tags menus (several of each, as on Spending) and pills that stay
+   inside their field: one line, the name cut with an ellipsis instead of wrapping out of the box. */
+.ac-fwrap { flex: 0 1 auto; min-width: 0; }
+.ac-fwrap .sp-fbtn { min-width: 124px; max-width: 200px; width: 100%; height: 36px; }
+.ac-fchev { flex: none; color: var(--color-fg-3); }
+.ac-fmenu { left: 0; right: auto; transform-origin: top left; }
+.ac-fopt-t { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sp-fopt .ac-pill, .sp-fopt .ac-tag { min-width: 0; max-width: 100%; }
+.ac-chip-t { max-width: 240px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ac-chips { margin-top: 8px; }
+.ac-pk-btn { overflow: hidden; }
+.ac-pk-btn .ac-pill, .ac-pk-btn .ac-tag { flex: 0 1 auto; min-width: 0; max-width: 100%; white-space: nowrap; overflow: hidden; }
+.ac-pk-btn .ac-pill > span:last-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.ac-pk-btn .ac-pill-p, .ac-pk-btn .ac-pill-e, .ac-pk-btn .ac-pill-dot { flex: none; }
+.ac-pk-tags { overflow: visible; }
+@media (max-width: 640px) { .ac-fwrap { flex: 1 1 calc(50% - 4px); } .ac-fwrap .sp-fbtn { max-width: none; } .ac-fmenu { left: 8px; right: 8px; } }

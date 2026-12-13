@@ -1,7 +1,7 @@
 /* Accounts page: the searchable category and tag pickers, and the pill helpers (window.ColdbookPickers, spread into
    the page's Alpine component like the import wizard). One popover serves every picker on the page: the category of
-   the add / edit form, "Set category" for the selected rows, the category filter, and the tags of the form, of a
-   locked row, of the selected rows and of the filter. Keyboard: type to search, Up / Down to move, Enter to pick,
+   the add / edit form, "Set category" for the selected rows, and the tags of the form, of a
+   locked row and of the selected rows. Keyboard: type to search, Up / Down to move, Enter to pick,
    Esc to close (focus goes back to the field), Tab to leave. On a phone it opens as a sheet from the bottom.
    Colors come from pills.js (one color gives the tint and a readable text shade for both themes). */
 (() => {
@@ -51,13 +51,9 @@
           case "cat:form": return { create: true, specials: [["", "No category"]], get: () => self.form.category_id,
                                     set: (v) => { self.form.category_id = v; self.suggest = null; } };
           case "cat:bulk": return { create: true, specials: [["none", "No category"]], get: () => self.bulkCat, set: (v) => { self.bulkCat = v; self.bulkMsg = ""; } };
-          case "cat:filter": return { all: true, specials: [["", "All categories"], ["none", "No category"]],
-                                      get: () => (self.filter.uncategorized ? "none" : self.filter.category_id),
-                                      set: (v) => { self.filter.uncategorized = v === "none"; self.filter.category_id = v === "none" ? "" : v; self.applyFilter(); } };
           case "tag:form": return { create: true, multi: true, list: () => self.form.tags };
           case "tag:locked": return { create: true, multi: true, list: () => self.locked.tagList };
           case "tag:bulk": return { create: true, specials: [], get: () => self.bulkTag, set: (v) => { self.bulkTag = v; self.bulkMsg = ""; } };
-          case "tag:filter": return { specials: [["", "All tags"]], get: () => self.filter.tag, set: (v) => { self.filter.tag = v; self.applyFilter(); } };
           default: return { specials: [], get: () => "", set: () => {} };
         }
       },

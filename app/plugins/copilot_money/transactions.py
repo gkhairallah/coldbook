@@ -203,6 +203,17 @@ def _key(name: str) -> str:
     return re.sub(r"\s+", " ", name or "").strip().casefold()
 
 
+GENMOJI_STANDIN = "\u2753"  # what Copilot stores as `emoji` for a category drawn with an Apple Genmoji
+
+
+def _emoji(f: dict) -> str | None:
+    """Copilot's emoji for a category. A Genmoji is a picture only Apple's apps can draw; Copilot keeps its id under
+    `genmoji` and a red question mark as the emoji, so that question mark means "no emoji" (the pill shows a dot in
+    the category's color instead)."""
+    e = looks.emoji_or_none(f.get("emoji"))
+    return None if e == GENMOJI_STANDIN and f.get("genmoji") else e
+
+
 def categories(docs: list[FsDoc], txs: list[dict]) -> dict[str, CatInfo]:
     """Copilot's categories, flattened to two levels, each with its kind: excluded ones are transfers; a top-level
     category is income when Copilot's `income` transactions use it (or its subcategories) at least as often as all others,
@@ -233,7 +244,7 @@ def categories(docs: list[FsDoc], txs: list[dict]) -> dict[str, CatInfo]:
         top = top_of(cid)
         out[cid] = CatInfo(id=cid, name=_text(f.get("name"), 60) or "Copilot category",
                            parent=None if top == cid else top, excluded=excluded(cid),
-                           emoji=looks.emoji_or_none(f.get("emoji")),
+                           emoji=_emoji(f),
                            color=looks.color_or_none(f.get("color")) or looks.color_or_none(f.get("bg_color")))
     use: dict[str, Counter] = {}
     for t in txs:

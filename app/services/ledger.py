@@ -1014,23 +1014,39 @@ def tx_view(s: Session, tx: LedgerTx) -> dict:
     return _views(s, [tx])[0]
 
 
-def list_tx(s: Session, *, account_id: int | None = None, start: date | None = None, end: date | None = None,
-            category_id: int | None = None, tag: str | None = None, type: str | None = None, q: str | None = None,
-            uncategorized: bool = False, source: str | None = None, limit: int = 50, offset: int = 0) -> dict:
+def _many(v) -> list:
+    """One value, a list of them, or none: as a list without blanks."""
+    if v is None:
+        return []
+    return [x for x in (v if isinstance(v, (list, tuple, set)) else [v]) if x is not None and x != ""]
+
+
+def list_tx(s: Session, *, account_id: int | list[int] | None = None, start: date | None = None,
+            end: date | None = None, category_id: int | list[int] | None = None, tag: str | list[str] | None = None,
+            type: str | None = None, q: str | None = None, uncategorized: bool = False, source: str | None = None,
+            limit: int = 50, offset: int = 0) -> dict:
     """Transactions newest first (date, then id), filtered on the server, a page at a time, with the totals of
-    everything the filter matches. Money in and out leave transfers and trades out, and count USD accounts only."""
+    everything the filter matches. Money in and out leave transfers and trades out, and count USD accounts only.
+    `account_id`, `category_id` and `tag` each take several values, matched as any of them (like Spending):
+    category 0 is "no category" (`uncategorized` is the same), a parent category includes its subcategories."""
     cond = []
-    if account_id is not None:
-        cond.append(LedgerTx.account_id == account_id)
+    accounts = [int(x) for x in _many(account_id)]
+    if accounts:
+        cond.append(LedgerTx.account_id.in_(accounts))
     if start:
         cond.append(LedgerTx.date >= start)
     if end:
         cond.append(LedgerTx.date <= end)
+    cats = {int(x) for x in _many(category_id)}
     if uncategorized:
-        cond += [LedgerTx.category_id.is_(None), LedgerTx.type != "transfer"]
-    elif category_id is not None:
-        kids = list(s.exec(select(Category.id).where(Category.parent_id == category_id)).all())
-        cond.append(LedgerTx.category_id.in_([category_id, *kids]))
+        cats.add(0)
+    if cats:
+        real = cats - {0}
+        kids = list(s.exec(select(Category.id).where(Category.parent_id.in_(real))).all()) if real else []
+        any_of = [LedgerTx.category_id.in_([*real, *kids])] if real else []
+        if 0 in cats:
+            any_of.append(and_(LedgerTx.category_id.is_(None), LedgerTx.type != "transfer"))
+        cond.append(or_(*any_of))
     if type:
         cond.append(LedgerTx.type == type)
     if source:
@@ -1038,12 +1054,13 @@ def list_tx(s: Session, *, account_id: int | None = None, start: date | None = N
     if q and q.strip():
         like = "%" + q.strip().replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
         cond.append(or_(LedgerTx.payee.ilike(like, escape="\\"), LedgerTx.memo.ilike(like, escape="\\")))
-    if tag and tag.strip():
-        name = tag.strip().lstrip("#")
-        t = _tag(s, name, create=False)
-        linked = select(LedgerTxTag.tx_id).where(LedgerTxTag.tag_id == (t.id if t else -1))
+    tag_names = [str(x).strip().lstrip("#") for x in _many(tag) if str(x).strip().lstrip("#")]
+    if tag_names:
+        ids = [t.id for t in (_tag(s, n, create=False) for n in tag_names) if t]
+        linked = select(LedgerTxTag.tx_id).where(LedgerTxTag.tag_id.in_(ids or [-1]))
+        folded = {n.casefold() for n in tag_names}
         noted = [(o.source, o.source_ref) for o, names in _overlays(s)
-                 if any(n.casefold() == name.casefold() for n in names)]
+                 if any(n.casefold() in folded for n in names)]
         by_tag = LedgerTx.id.in_(linked)
         if noted:  # your tags on locked transactions
             by_tag = or_(by_tag, and_(LedgerTx.source.in_(LOCKED_SOURCES),

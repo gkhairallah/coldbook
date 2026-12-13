@@ -37,7 +37,8 @@
     const n = parseFloat(String(v == null ? "" : v).replace(/[,$\s]/g, ""));
     return Number.isFinite(n) ? n : null;
   };
-  const blankFilter = () => ({ account_id: "", period: "all", start: "", end: "", category_id: "", tag: "", q: "", uncategorized: false });
+  // accounts / cats / tags are lists of picked values (strings); cats "0" = no category.
+  const blankFilter = () => ({ accounts: [], cats: [], tags: [], period: "all", start: "", end: "", q: "" });
 
   document.addEventListener("alpine:init", () => {
     Alpine.data("book", () => {
@@ -60,7 +61,7 @@
 
         // transactions
         cats: [], tags: [],
-        filter: blankFilter(), periods: PERIODS,
+        filter: blankFilter(), periods: PERIODS, fMenu: "", fq: "",
         tx: [], txCount: 0, txTotals: null, txMore: false, txLoading: false, txLoaded: false, txSeq: 0,
         sel: [],              // selected transaction ids
         bulkCat: "", bulkTag: "", bulkMsg: "",
@@ -102,13 +103,15 @@
           else if (tab === "transactions" && !this.txLoaded) this.loadTx();
           if (tab === "accounts" && id && (!this.det || this.det.id !== +id)) this.openAccount(+id);
         },
-        // #transactions?start=2026-11-01&end=2026-11-30&category_id=3 (also account_id, tag, q, uncategorized, period):
-        // how the Spending page opens the list on exactly the rows behind one of its numbers.
+        // #transactions?start=2026-11-01&end=2026-11-30&category_id=3 (also account_id, tag, q, uncategorized, period;
+        // account_id, category_id and tag may repeat, category_id=0 = no category): how the Spending page opens the
+        // list on exactly the rows behind one of its numbers.
         filterFromLink(q) {
-          const f = blankFilter(), day = (v) => (/^\d{4}-\d{2}-\d{2}$/.test(v || "") ? v : ""), id = (v) => (/^\d+$/.test(v || "") ? v : "");
-          f.account_id = id(q.get("account_id")); f.category_id = id(q.get("category_id"));
-          f.tag = q.get("tag") || ""; f.q = q.get("q") || "";
-          f.uncategorized = ["1", "true"].includes(q.get("uncategorized") || "");
+          const f = blankFilter(), day = (v) => (/^\d{4}-\d{2}-\d{2}$/.test(v || "") ? v : "");
+          const ids = (k) => [...new Set(q.getAll(k).filter((v) => /^\d+$/.test(v)).map((v) => String(+v)))];
+          f.accounts = ids("account_id").filter((v) => v !== "0"); f.cats = ids("category_id");
+          f.tags = [...new Set(q.getAll("tag").map((v) => v.trim()).filter(Boolean))]; f.q = q.get("q") || "";
+          if (["1", "true"].includes(q.get("uncategorized") || "") && !f.cats.includes("0")) f.cats.push("0");
           f.start = day(q.get("start")); f.end = day(q.get("end"));
           if (f.start || f.end) f.period = "custom";
           else if (this.periods.some((p) => p[0] === q.get("period"))) f.period = q.get("period");
@@ -236,7 +239,7 @@
           const ids = this.writable.map((x) => String(x.id));
           if (!ids.includes(String(f.account_id))) {
             if (f.id) return;  // editing: keep the row's own account (the server says if it can't be changed)
-            f.account_id = ids.length ? (ids.includes(String(this.filter.account_id)) ? String(this.filter.account_id) : ids[0]) : "";
+            f.account_id = ids.length ? (ids.includes(this.oneAccount) ? this.oneAccount : ids[0]) : "";
           }
           if (f.to_account_id && !ids.includes(String(f.to_account_id))) f.to_account_id = "";
         },
@@ -358,7 +361,7 @@
         },
         seeTransactions(acct) {
           this.closeAccount();
-          this.filter = { ...blankFilter(), account_id: String(acct.id) };
+          this.filter = { ...blankFilter(), accounts: [String(acct.id)] };
           this.txLoaded = false;
           this.showTab("transactions");
         },
@@ -445,7 +448,8 @@
             const r = await api(`/api/book/categories/${d.cat.id}` + (d.to ? "?reassign_to=" + d.to : ""), "DELETE");
             this.cats = r.categories; this.catDel = null;
             this.say(r.moved ? `Category deleted, ${r.moved} transaction${r.moved === 1 ? "" : "s"} moved` : "Category deleted");
-            if (String(this.filter.category_id) === String(d.cat.id)) this.filter.category_id = "";
+            const gone = [d.cat.id, ...(d.cat.children || []).map((k) => k.id)].map(String);
+            this.filter.cats = this.filter.cats.filter((v) => !gone.includes(v));
             this.txLoaded = false;
             if (this.tab === "transactions") this.loadTx();
           } catch (e) { this.catErr = e.message; }
@@ -457,7 +461,7 @@
             const r = await api("/api/book/tags/" + t.id, "PUT", { name: t.name, color: t.color || null });
             const old = this.tags.find((x) => x.id === t.id);
             this.tags = r.tags; this.tagEdit = null; this.catErr = "";
-            if (old && this.filter.tag === old.name) this.filter.tag = r.name;
+            if (old) this.filter.tags = this.filter.tags.map((v) => (v === old.name ? r.name : v));
             this.say("Tag saved");
             if (this.tab === "transactions") this.loadTx();
           } catch (e) { this.catErr = e.message; }
@@ -467,7 +471,7 @@
           if (!confirm(n ? `Remove the tag ${t.name}? It comes off ${n} transaction${n === 1 ? "" : "s"}.` : `Remove the tag ${t.name}?`)) return;
           try {
             this.tags = (await api("/api/book/tags/" + t.id, "DELETE")).tags; this.catErr = ""; this.tagEdit = null;
-            if (this.filter.tag === t.name) this.filter.tag = "";
+            this.filter.tags = this.filter.tags.filter((v) => v !== t.name);
             this.say("Tag removed");
             if (this.tab === "transactions") this.loadTx();
           } catch (e) { this.catErr = e.message; }
@@ -476,12 +480,11 @@
         // ---- the transactions list ----------------------------------------------------
         query(offset) {
           const f = this.filter, p = new URLSearchParams({ limit: PAGE, offset });
-          if (f.account_id) p.set("account_id", f.account_id);
+          for (const v of f.accounts) p.append("account_id", v);
           if (f.period === "custom") { if (f.start) p.set("start", f.start); if (f.end) p.set("end", f.end); }
           else if (f.period && f.period !== "all") p.set("period", f.period);
-          if (f.uncategorized) p.set("uncategorized", "true");
-          else if (f.category_id) p.set("category_id", f.category_id);
-          if (f.tag) p.set("tag", f.tag);
+          for (const v of f.cats) p.append("category_id", v);
+          for (const v of f.tags) p.append("tag", v);
           if (f.q.trim()) p.set("q", f.q.trim());
           return "/api/book/transactions?" + p;
         },
@@ -501,10 +504,56 @@
         applyFilter() { this.loadTx(); },
         get filtered() {
           const f = this.filter;
-          return !!(f.account_id || f.period !== "all" || f.category_id || f.tag || f.q.trim() || f.uncategorized);
+          return !!(f.accounts.length || f.period !== "all" || f.cats.length || f.tags.length || f.q.trim());
         },
-        clearFilter() { this.filter = blankFilter(); this.loadTx(); },
-        filterTag(name) { this.filter.tag = name; this.loadTx(); },
+        clearFilter() { this.filter = blankFilter(); this.fMenu = ""; this.loadTx(); },
+        filterTag(name) { if (!this.filter.tags.includes(name)) this.filter.tags = [...this.filter.tags, name]; this.loadTx(); },
+        // ---- the Accounts / Categories / Tags menus (several of each, as on the Spending page) --------
+        get oneAccount() { return this.filter.accounts.length === 1 ? this.filter.accounts[0] : ""; },
+        openFilter(which) {
+          this.fMenu = this.fMenu === which ? "" : which; this.fq = "";
+          if (this.fMenu) this.$nextTick(() => document.querySelector(`[data-fq="${which}"]`)?.focus());
+        },
+        listOf(which) { return which === "acc" ? this.filter.accounts : which === "cat" ? this.filter.cats : this.filter.tags; },
+        picked(which, v) { return this.listOf(which).includes(String(v)); },
+        togglePick(which, v) {
+          v = String(v);
+          const key = which === "acc" ? "accounts" : which === "cat" ? "cats" : "tags", list = this.filter[key];
+          this.filter[key] = list.includes(v) ? list.filter((x) => x !== v) : [...list, v];
+          this.loadTx();
+        },
+        clearPick(which) { this.filter[which === "acc" ? "accounts" : which === "cat" ? "cats" : "tags"] = []; this.loadTx(); },
+        fMatches(name) { const q = this.fq.trim().toLowerCase(); return !q || String(name).toLowerCase().includes(q); },
+        get accOptions() {
+          return (this.a ? this.a.accounts : []).filter((x) => this.fMatches(x.name));
+        },
+        get tagOptions() { return this.tags.map((t) => t.name).filter((n) => this.fMatches(n)); },
+        get catOptions() {
+          const q = this.fq.trim().toLowerCase(), has = (n) => !q || n.toLowerCase().includes(q), out = [];
+          for (const c of this.cats) {
+            const kids = (c.children || []).filter((k) => !k.archived || this.picked("cat", k.id));
+            const showTop = (!c.archived || this.picked("cat", c.id)) && (has(c.name) || kids.some((k) => has(k.name)));
+            if (showTop) out.push({ id: c.id, sub: false, kids: kids.length > 0 });
+            for (const k of kids) if (has(k.name) || has(c.name)) out.push({ id: k.id, sub: true });
+          }
+          return (this.fMatches("No category") ? [{ id: 0, none: true }] : []).concat(out);
+        },
+        filterSummary(which) {
+          const list = this.listOf(which), n = list.length;
+          if (!n) return { acc: "All accounts", cat: "All categories", tag: "All tags" }[which];
+          if (n === 1) return this.chipName(which, list[0]);
+          return n + { acc: " accounts", cat: " categories", tag: " tags" }[which];
+        },
+        chipName(which, v) {
+          if (which === "acc") return ((this.a ? this.a.accounts : []).find((x) => String(x.id) === String(v)) || {}).name || "Account";
+          if (which === "cat") return String(v) === "0" ? "No category" : this.catTitle(+v);
+          return "#" + v;
+        },
+        get chips() {
+          const f = this.filter;
+          return [...f.accounts.map((v) => ({ which: "acc", v })), ...f.cats.map((v) => ({ which: "cat", v })),
+                  ...f.tags.map((v) => ({ which: "tag", v }))];
+        },
         txAmountClass(t) { return t.type === "transfer" || t.type === "trade" ? "text-fg-2" : t.amount > 0 ? "text-in" : "text-fg"; },
         txSub(t) {
           const bits = [];
@@ -555,7 +604,7 @@
         // ---- adding and editing a transaction ------------------------------------------------
         blankTx(keep = null) {  // keep: the form just saved, when adding several in a row (same account and day)
           const first = (this.a ? this.a.accounts : []).find((x) => !x.closed && !x.locked);
-          return { id: null, mode: "out", date: keep ? keep.date : this.today, account_id: keep ? keep.account_id : (this.filter.account_id || (first ? String(first.id) : "")),
+          return { id: null, mode: "out", date: keep ? keep.date : this.today, account_id: keep ? keep.account_id : (this.oneAccount || (first ? String(first.id) : "")),
                    to_account_id: "", payee: "", amount: "", to_amount: "", category_id: "", tags: [], memo: "", pending: false, keepType: false, paired: false };
         },
         startAdd() {

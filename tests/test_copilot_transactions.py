@@ -266,6 +266,16 @@ def test_categories_parents_kinds_and_excluded():
     assert flat["c"].parent == "a"  # Coldbook has two levels: a third one sits under the top
 
 
+def test_a_genmoji_category_shows_no_question_mark():
+    """Copilot stores a red question mark as the emoji of a category drawn with an Apple Genmoji."""
+    raw = {"g": {"name": "Gym", "emoji": "\u2753", "genmoji": "ABC-123"}, "q": {"name": "Quiz", "emoji": "\u2753"},
+           "s": {"name": "Shop", "emoji": "\U0001f6cd\ufe0f", "genmoji": "DEF-456"}}
+    cats = cptx.categories([cl.FsDoc(f"users/u/categories/{k}", f, None) for k, f in raw.items()], [])
+    assert cats["g"].emoji is None  # the pill falls back to a dot in the category's color
+    assert cats["q"].emoji == "\u2753"  # a question mark someone chose on purpose stays
+    assert cats["s"].emoji == "\U0001f6cd\ufe0f"
+
+
 def test_categories_and_tags_bring_their_emoji_and_color(client, cache):  # noqa: F811
     rows = cptx.tx_rows([cl.FsDoc(f"items/i/accounts/{a}/transactions/{t}", f, None) for a, t, f in TXS])
     cats = cptx.categories([cl.FsDoc(f"users/u/categories/{k}", f, None) for k, f in CATS.items()], rows)

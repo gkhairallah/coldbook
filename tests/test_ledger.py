@@ -349,6 +349,21 @@ def test_list_filters_paging_order_and_totals(client):  # noqa: F811
     assert month == (date(2026, 2, 1), date(2026, 2, 28)) and book.period("ytd", date(2026, 3, 15))[0] == date(2026, 1, 1)
 
 
+def test_list_takes_several_accounts_categories_and_tags(client):  # noqa: F811
+    chk, card, c = _many(client)
+
+    def count(**params):
+        return client.get(f"{B}/transactions", params=params).json()["count"]
+
+    assert count(account_id=[chk["id"], card["id"]]) == 12
+    assert count(category_id=[c["groc"], c["rest"]]) == 4
+    assert count(category_id=[c["salary"], 0]) == 4  # 0 = no category (two rows), transfers aside
+    assert count(category_id=[c["food"], c["groc"]]) == 5  # a parent already covers its subcategory
+    assert count(tag=["weekly", "Date night"]) == 4 and count(tag=["weekly", "nope"]) == 3
+    assert count(account_id=[card["id"]], category_id=[c["rest"], 0]) == 3
+    assert count(category_id=[0], uncategorized=True) == 2
+
+
 def test_tags_are_unique_whatever_the_capitals(client):  # noqa: F811
     _many(client)
     tags = client.get(f"{B}/tags").json()["tags"]

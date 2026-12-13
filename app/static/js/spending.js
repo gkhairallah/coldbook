@@ -151,10 +151,10 @@
           const d = this.d, p = new URLSearchParams();
           if (!d) return "/accounts#transactions";
           p.set("start", d.period.start); p.set("end", d.period.end);
-          // The Transactions list takes one of each: pass a filter on when exactly one is picked.
-          if (this.accounts.length === 1) p.set("account_id", this.accounts[0]);
-          if (this.cats.length === 1 && this.cats[0] !== "0") p.set("category_id", this.cats[0]);
-          if (this.tags.length === 1) p.set("tag", this.tags[0]);
+          // The Transactions list takes several of each, like this page (category 0 = no category).
+          for (const v of this.accounts) p.append("account_id", v);
+          for (const v of this.cats) p.append("category_id", v);
+          for (const v of this.tags) p.append("tag", v);
           for (const [k, v] of Object.entries(extra || {})) if (v != null && v !== "") p.set(k, v);
           return "/accounts#transactions?" + p;
         },
