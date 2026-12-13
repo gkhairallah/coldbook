@@ -171,12 +171,22 @@ limits how fast it can be queried. After that, **Settings → Sync and data** se
 
 ### Updating to a new version
 
-1. Unzip the new version (on Windows, **Extract All**), anywhere, for example in Downloads.
-2. Double-click **Install Coldbook** in the new folder. It finds your existing copy and asks
-   **"Update that copy with this version?"**. Say yes: it waits for a running sync to finish, stops the
+You don't copy any files by hand. The new download unzips into its own folder (its name changes with each
+release), and its installer copies the new version into the folder you already use.
+
+1. Unzip the new version (on Windows, **Extract All**) anywhere, for example in Downloads. Don't unzip it
+   into your current Coldbook folder.
+2. Double-click **Install Coldbook** in the **new** folder. It finds your current copy through the app icon
+   it made (Mac: **Coldbook** in Applications; Windows: the Start menu shortcut), or in `~/Coldbook`, and
+   asks **"Update that copy with this version?"**. Say yes: it waits for a running sync to finish, stops the
    server, copies the new files over your copy (never `data/`, `.env` or your keys), updates the libraries
-   and opens the app again.
-3. Delete the downloaded folder afterwards. **Help → What's New** lists what changed.
+   and opens the app again from your current folder.
+3. Delete the folder you just unzipped. **Help → What's New** lists what changed.
+
+When it finds your current copy, the installer doesn't offer to move the new folder out of Downloads or the
+Desktop; that question is only for a first install. If you answer **no** to the update question, the new
+folder is installed as a second, separate copy with its own empty data, and the app icon then points to it.
+To go back, run the installer in your original folder.
 
 This also works when updating from a version that was still called **Crypto Portfolio**: the installer
 finds it through its old icon or shortcut, or in `~/Crypto Portfolio`.

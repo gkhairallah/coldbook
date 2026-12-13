@@ -387,6 +387,7 @@ section > h2 { font-size: clamp(2rem, 3.4vw, 2.9rem); font-weight: 760; max-widt
 
 /* ---------- install ---------- */
 
+.update-head { margin: 3.4rem 0 0; font-size: 1.3rem; font-weight: 740; font-stretch: 108%; }
 .steps { list-style: none; counter-reset: step; margin: 2.6rem 0 0; padding: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0; border-top: 3px double var(--rule-strong); }
 .steps li { counter-increment: step; padding: 1.4rem 1.6rem 1.6rem 0; }
 .steps li + li { padding-left: 1.6rem; border-left: 1px solid var(--rule); }

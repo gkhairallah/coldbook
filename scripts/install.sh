@@ -164,6 +164,8 @@ if [ "$FROM_UPDATE" = 0 ]; then
   if [ -n "$OLD" ] && [ "$OLD" != "$PROJECT" ]; then
     step "Updating your existing copy"
     note "$APP_NAME is already installed in: $OLD"
+    note "Yes copies this version into that folder. No sets this folder up as a second, separate copy"
+    note "with an empty database, and the app icon then opens this new copy instead."
     if ask "Update that copy with this version? Its data, keys and login are kept." Y; then
       # Copy everything except data/, the Python environment and settings. Nothing in the old copy is deleted.
       rsync -a --exclude '/data/' --exclude '/.venv/' --exclude '/.env' --exclude '.DS_Store' "$PROJECT/" "$OLD/"
@@ -172,7 +174,8 @@ if [ "$FROM_UPDATE" = 0 ]; then
       note "You can delete this downloaded folder afterwards: $PROJECT"
       exec /bin/bash "$OLD/scripts/install.sh" --from-update "$@"
     fi
-    note "Installing this copy separately. Each copy has its own data."
+    warn "Installing this folder as a second copy with an empty database. Your data stays in $OLD."
+    note "To go back, run the installer in $OLD."
   else
     case "$PROJECT/" in
       "$HOME/Downloads/"*|"$HOME/Desktop/"*|"$HOME/Documents/"*|"$HOME/Library/Mobile Documents/"*|/Volumes/*|/private/var/folders/*)

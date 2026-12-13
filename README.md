@@ -42,8 +42,9 @@ Turn plugins on in Settings → Plugins. Turning one off deletes everything it r
 ## Install
 
 Download the latest release zip (or clone this repository), then double-click **`Install Coldbook.command`** (Mac) or **`Install Coldbook.cmd`** (Windows). One
-installer per OS does everything, needs no admin rights, and is safe to re-run (that's also how updates are
-applied; `data/` is never touched): it clears the downloaded-file flag, installs `uv` if missing (which
+installer per OS does everything, needs no admin rights, and is safe to re-run. To update, unzip the new
+release anywhere and run its installer: it finds your existing install and copies the new version into it,
+never touching `data/`, then you can delete the unzipped folder. Along the way it clears the downloaded-file flag, installs `uv` if missing (which
 installs Python), runs `uv sync`, removes leftovers from the old "Crypto Portfolio" name, builds the app icon
 (Mac: `/Applications/Coldbook.app` + optional Dock; Windows: Start menu + desktop shortcut), optionally sets
 up start-at-login (launchd agent / Task Scheduler), and opens the app. The only prompts are macOS
