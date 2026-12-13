@@ -15,7 +15,8 @@ Like for like
   Except a crypto item whose history was rebuilt from its own transactions (its first row is backfilled): the
   backfill writes a row from the first day it held coins, so no row then really means it held nothing. It is
   compared from zero ("held", `from_zero`), so coins moved from one of your wallets to a new one net out instead
-  of showing as a loss on the old wallet with the new one left out.
+  of showing as a loss on the old wallet with the new one left out. Such wallets, and crypto wallets emptied in the
+  period, are flagged `moved` and kept out of the gainers and losers: their change is coins moving, not value.
   `coverage_pct` says how much of today's holdings (by absolute value) the comparison covers. `partial` is set
   when the period starts before the first day recorded as it happened (`rebuilt`) or before history starts at
   all (`clipped`: the comparison then runs from the first snapshot instead).
@@ -114,7 +115,10 @@ def _compare(now: dict, then: dict, first: dict, from_zero: frozenset = frozense
               "change_usd": None, "change_pct": None,
               "quantity_now": n[0].quantity if n else None, "quantity_then": t[0].quantity if t else None,
               "price_now": n[0].price if n else None, "price_then": t[0].price if t else None,
-              "price_effect_usd": None, "quantity_effect_usd": None, "from_zero": zero}
+              "price_effect_usd": None, "quantity_effect_usd": None, "from_zero": zero,
+              # A crypto wallet that was emptied or got its first coins in the period: its change is coins moving
+              # between accounts (or sold/bought), not a gain or loss, so it stays out of the gainers and losers.
+              "moved": r.kind == "crypto" and (zero or status == "closed")}
         tot["now"] += v_now
         tot["gross"] += abs(v_now)
         if status == "new":
@@ -223,7 +227,7 @@ def performance(session: Session, view: str = "all", period: str = "1M") -> dict
         if pid != period:
             continue
         cats = _categories(items)
-        moved = [i for i in items if i["status"] != "new" and abs(i["change_usd"]) >= 0.005]
+        moved = [i for i in items if i["status"] != "new" and not i["moved"] and abs(i["change_usd"]) >= 0.005]
         span = [d for d in days if then_day <= d <= end]
         nw, like, flags = [], [], []
         per_cat: dict[str, list] = {c["id"]: [] for c in cats}

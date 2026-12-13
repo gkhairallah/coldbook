@@ -225,7 +225,7 @@
                   <span class="pf-c-name" role="cell">
                     <span class="pf-name">
                       <span class="pf-label"><span x-text="i.label"></span><span class="own-tag" x-show="view === 'mine' && i.share_pct < 100" x-text="i.share_pct + '%'"></span></span>
-                      <span class="pf-tag" :class="'is-' + i.status" x-show="i.status !== 'held'" x-text="itemTag(i)"></span>
+                      <span class="pf-tag" :class="'is-' + (i.from_zero ? 'new' : i.status)" x-show="i.status !== 'held' || i.from_zero" x-text="itemTag(i)"></span>
                       <span class="pf-m num" x-show="i.status === 'held'"><span x-text="usd0(i.then_usd)"></span> → <span x-text="usd0(i.now_usd)"></span></span>
                     </span>
                   </span>
@@ -275,7 +275,7 @@
       <template x-for="side in [{ id: 'gainers', title: 'Biggest gains', none: 'Nothing gained over this period.' }, { id: 'losers', title: 'Biggest drops', none: 'Nothing lost value over this period.' }]" :key="side.id">
         <div class="card p-5 sm:p-6 enter" style="--i:7">
           <div class="text-[15px] font-semibold tracking-tight mb-1" x-text="side.title"></div>
-          <div class="text-[12.5px] text-fg-3 mb-4" x-text="'Accounts compared like for like, ' + sinceText"></div>
+          <div class="text-[12.5px] text-fg-3 mb-4" x-text="'Accounts compared like for like, ' + sinceText + '. Coins moved between your wallets aren\'t counted as gains or drops.'"></div>
           <div class="text-[13px] text-fg-3" x-show="!(d?.[side.id] || []).length" x-text="side.none"></div>
           <template x-for="i in (d?.[side.id] || [])" :key="i.kind + '/' + i.ref">
             <div class="pf-mover" :data-tone="tone(i.change_usd)">

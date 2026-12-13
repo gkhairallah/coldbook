@@ -13,6 +13,17 @@ ROOT = Path(__file__).resolve().parent.parent
 
 RELEASES: list[dict] = [
     {
+        "version": "0.8.3",
+        "build": 13,
+        "date": "2026-12-12",
+        "title": "Wallet moves out of gains and drops",
+        "highlights": [
+            ("Moves aren't gains or losses", "A crypto wallet emptied or opened during the period is tagged on the "
+                                             "Performance page and no longer listed under Biggest gains or Biggest "
+                                             "drops: its change is coins moving between your accounts."),
+        ],
+    },
+    {
         "version": "0.8.2",
         "build": 12,
         "date": "2026-12-12",
