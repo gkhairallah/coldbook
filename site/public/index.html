@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Coldbook: your crypto and net worth, kept on your own computer</title>
-<meta name="description" content="Coldbook is a free, open-source app that tracks your hardware wallets, Coinbase, net worth and crypto taxes on your own computer. No account, no cloud, keys stay in your system keychain.">
+<meta name="description" content="Coldbook is a free, open-source app that tracks your hardware wallets, Coinbase, net worth, spending and crypto taxes on your own computer. No account, no cloud, keys stay in your system keychain.">
 <meta name="theme-color" content="#1d4630">
 <link rel="icon" href="/icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
@@ -42,12 +42,12 @@
 <section class="hero sheet">
   <div class="hero-copy">
     <h1>Your crypto and net worth, in a book only you hold.</h1>
-    <p class="lede">Coldbook is a free, open-source app that runs on your own computer. It reads your hardware wallets and Coinbase, adds your bank accounts, home and metals, and keeps the cost basis your CPA will ask for. Nothing goes to a cloud, and there is no account to sign up for.</p>
+    <p class="lede">Coldbook is a free, open-source app that runs on your own computer. It reads your hardware wallets and Coinbase, adds your bank accounts, home and metals, tracks where your money goes, and keeps the cost basis your CPA will ask for. Nothing goes to a cloud, and there is no account to sign up for.</p>
     <div class="actions">
       <a class="btn btn-ink" href="/download">Download Coldbook</a>
       <a class="btn btn-line" href="https://github.com/gkhairallah/coldbook">Read the source</a>
     </div>
-    <p class="terms">Version 0.5.0 for macOS and Windows 10/11. MIT license, free forever.</p>
+    <p class="terms">Version 0.8.5 for macOS and Windows 10/11. MIT license, free forever.</p>
   </div>
 
   <figure class="book" aria-labelledby="book-cap">
@@ -57,9 +57,9 @@
         <tr><th scope="col">Account</th><th scope="col" class="src">Source</th><th scope="col" class="num">Balance</th></tr>
       </thead>
       <tbody>
-        <tr><td>Crypto</td><td class="src">Ledger, Coinbase</td><td class="num">218,776</td></tr>
-        <tr><td>Cash</td><td class="src">4 accounts</td><td class="num">97,402</td></tr>
-        <tr><td>Investments</td><td class="src">1 account</td><td class="num">84,221</td></tr>
+        <tr><td>Crypto</td><td class="src">Ledger, Coinbase</td><td class="num">217,100</td></tr>
+        <tr><td>Cash</td><td class="src">6 accounts</td><td class="num">132,675</td></tr>
+        <tr><td>Investments</td><td class="src">2 accounts</td><td class="num">124,302</td></tr>
         <tr><td>Retirement &amp; pension</td><td class="src">3 accounts</td><td class="num">405,785</td></tr>
         <tr><td>Precious metals</td><td class="src">Gold, silver</td><td class="num">52,570</td></tr>
         <tr><td>Real estate</td><td class="src">2 properties</td><td class="num">1,050,000</td></tr>
@@ -67,7 +67,7 @@
         <tr class="neg"><td>Loans</td><td class="src">2 accounts</td><td class="num">(332,955)</td></tr>
       </tbody>
       <tfoot>
-        <tr><th scope="row">Net worth</th><td class="src"></td><td class="num"><span class="foot">$1,573,481</span></td></tr>
+        <tr><th scope="row">Net worth</th><td class="src"></td><td class="num"><span class="foot">$1,647,159</span></td></tr>
       </tfoot>
     </table>
     <figcaption>Sample figures for a made-up household. Coldbook ships with this demo book so you can look around before adding your own.</figcaption>
@@ -84,7 +84,7 @@
       </div>
     </div>
     <picture>
-      <img src="/img/dashboard-light.webp" data-light="/img/dashboard-light.webp" data-dark="/img/dashboard-dark.webp" width="1800" height="1421" alt="Coldbook dashboard showing a total crypto value of $218,776 split across Bitcoin, XRP, Ethereum, Solana and Litecoin, and a net worth of $1,573,481 broken down by cash, investments, retirement, metals, real estate, credit cards and loans.">
+      <img src="/img/dashboard-light.webp" data-light="/img/dashboard-light.webp" data-dark="/img/dashboard-dark.webp" width="1800" height="1421" alt="Coldbook dashboard showing a total crypto value of $217,100 split across Bitcoin, XRP, Ethereum, Solana and Litecoin, and a net worth of $1,647,159 broken down by cash, investments, retirement, metals, real estate, credit cards and loans.">
     </picture>
   </figure>
 </section>
@@ -109,6 +109,26 @@
         <h3>Net worth</h3>
         <p>Bank, card and loan balances, entered by hand or read from Copilot Money with an optional Mac plugin. Homes valued from your own estimate or a house-price index, a pension, and a gold and silver inventory priced at spot.</p>
         <figure class="plate inline"><img src="/img/networth.webp" width="1800" height="1421" loading="lazy" alt="Net worth settings listing bank, brokerage, retirement, card and loan accounts with a switch to count each one."><figcaption>Choose which accounts count toward net worth.</figcaption></figure>
+      </li>
+      <li class="entry" data-shot="/img/transactions-light.webp" data-alt="The Transactions tab: a form to add a transaction with a searchable category list open, above a list of recent transactions with colored category and tag labels." data-cap="Add a transaction and pick a category by typing.">
+        <h3>Accounts and transactions you keep</h3>
+        <p>Add any account by hand, from a checking account to a brokerage, and record its transactions with categories and tags. Transactions can also come from Copilot Money, where they stay locked so the two never disagree.</p>
+        <figure class="plate inline"><img src="/img/transactions-light.webp" width="1800" height="1421" loading="lazy" alt="The Transactions tab: a form to add a transaction with a searchable category list open, above a list of recent transactions with colored category and tag labels."><figcaption>Add a transaction and pick a category by typing.</figcaption></figure>
+      </li>
+      <li class="entry" data-shot="/img/excel-light.webp" data-alt="The Excel window on the Accounts page with three choices: download the template, import a file once, or link a workbook, plus Export to Excel." data-cap="Template, one-time import, or a linked workbook.">
+        <h3>Excel, both ways</h3>
+        <p>Start from the Coldbook template, bring in the spreadsheet you already have with a guided import, or link a workbook that stays the source of truth. An optional helper can use your own Anthropic key to map unusual sheets, and shows you exactly what it would send first.</p>
+        <figure class="plate inline"><img src="/img/excel-light.webp" width="1800" height="1421" loading="lazy" alt="The Excel window on the Accounts page with three choices: download the template, import a file once, or link a workbook, plus Export to Excel."><figcaption>Template, one-time import, or a linked workbook.</figcaption></figure>
+      </li>
+      <li class="entry" data-shot="/img/spending-filters-light.webp" data-alt="The Spending page for this year filtered to Food and Drink, Shopping and Entertainment, with a month-by-month chart and spending by category compared with last year." data-cap="Several categories at once, compared with last year.">
+        <h3>Where the money went</h3>
+        <p>Income and spending by month, by category and by payee, compared with the period before or a year ago. Filter by several accounts, categories and tags at once, then save or print the report.</p>
+        <figure class="plate inline"><img src="/img/spending-filters-light.webp" width="1800" height="1421" loading="lazy" alt="The Spending page for this year filtered to Food and Drink, Shopping and Entertainment, with a month-by-month chart and spending by category compared with last year."><figcaption>Several categories at once, compared with last year.</figcaption></figure>
+      </li>
+      <li class="entry" data-shot="/img/performance-light.webp" data-alt="The Performance page over three months: net worth of $1,647,159, up 2.11 percent, with a daily chart and cards for one week, one month, three months, year to date, one year and all time." data-cap="Net worth over time, compared like for like.">
+        <h3>Performance</h3>
+        <p>A daily record of your net worth and what moved it, over a week, a month, a year or all time. Changes are compared like for like, so a new account or coins moved between your own wallets never show up as a gain or a loss.</p>
+        <figure class="plate inline"><img src="/img/performance-light.webp" width="1800" height="1421" loading="lazy" alt="The Performance page over three months: net worth of $1,647,159, up 2.11 percent, with a daily chart and cards for one week, one month, three months, year to date, one year and all time."><figcaption>Net worth over time, compared like for like.</figcaption></figure>
       </li>
       <li class="entry" data-shot="/img/mine.webp" data-alt="The dashboard in Mine view: $153,635 in crypto and a net worth of $1,314,100, with Acme LLC counted at 50 percent." data-cap="Mine view counts a half-owned company at half.">
         <h3>Ownership</h3>
@@ -145,7 +165,8 @@
       <ul>
         <li>Your book: one database file in the app's folder</li>
         <li>API keys, in the macOS Keychain or Windows Credential Manager, never shown again after you save them</li>
-        <li>Balances, history, cost basis and tax records</li>
+        <li>Balances, transactions, history, cost basis and tax records</li>
+        <li>Spreadsheets you import or link, which are read where they sit</li>
         <li>Your password and passkeys</li>
       </ul>
     </div>
@@ -156,6 +177,7 @@
         <li>Price requests, which carry no account details</li>
         <li>Calls to your own Coinbase account, signed with your key</li>
         <li>An address lookup for a home value, only if you add a RentCast key</li>
+        <li>Sample rows of a spreadsheet to Anthropic, only if you turn on the import helper and add your own key, with amounts and names masked by default</li>
       </ul>
     </div>
   </div>

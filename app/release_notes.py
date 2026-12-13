@@ -13,6 +13,14 @@ ROOT = Path(__file__).resolve().parent.parent
 
 RELEASES: list[dict] = [
     {
+        "version": "0.8.5",
+        "build": 15,
+        "date": "2026-12-12",
+        "title": "What's New fix",
+        "highlights": [],
+        "fixes": ["What's New in Help opens again (the 0.8 notes broke it)."],
+    },
+    {
         "version": "0.8.4",
         "build": 14,
         "date": "2026-12-12",
@@ -24,6 +32,7 @@ RELEASES: list[dict] = [
                                           "subcategories, and No category finds the uncategorized ones. Active "
                                           "filters show as chips you can remove one by one."),
         ],
+        "fixes": [],
     },
     {
         "version": "0.8.3",
@@ -35,6 +44,7 @@ RELEASES: list[dict] = [
                                              "Performance page and no longer listed under Biggest gains or Biggest "
                                              "drops: its change is coins moving between your accounts."),
         ],
+        "fixes": [],
     },
     {
         "version": "0.8.2",
@@ -49,16 +59,16 @@ RELEASES: list[dict] = [
                                      "account from every comparison there. Net worth still counts it, and Put back "
                                      "brings it back."),
         ],
+        "fixes": [],
     },
     {
         "version": "0.8.1",
         "build": 11,
         "date": "2026-12-12",
         "title": "History fix",
-        "highlights": [
-            ("Fixes", "Net worth history could stop updating with a database error when older daily prices were "
-                      "already saved. It now skips prices it already has."),
-        ],
+        "highlights": [],
+        "fixes": ["Net worth history could stop updating with a database error when older daily prices were "
+                  "already saved. It now skips prices it already has."],
     },
     {
         "version": "0.8.0",
@@ -78,9 +88,9 @@ RELEASES: list[dict] = [
                                              "category, or create a new one on the spot with an emoji and a color. "
                                              "The Categories window has Categories and Tags tabs to edit, archive, "
                                              "delete, rename and recolor."),
-            ("Fixes", "Add a transaction no longer asks you to choose an account when one is already shown. The "
-                      "passkey button in Settings works again on every system."),
         ],
+        "fixes": ["Add a transaction no longer asks you to choose an account when one is already shown.",
+                  "The passkey button in Settings works again on every system."],
     },
     {
         "version": "0.7.0",
@@ -299,5 +309,6 @@ def about() -> dict:
     return {
         "version": v,
         "build": cur["build"],
-        "releases": [{**r, "highlights": [{"title": t, "text": x} for t, x in r["highlights"]]} for r in RELEASES],
+        "releases": [{**r, "highlights": [{"title": t, "text": x} for t, x in r.get("highlights", [])],
+                      "fixes": list(r.get("fixes", []))} for r in RELEASES],
     }
