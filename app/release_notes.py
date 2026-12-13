@@ -13,6 +13,16 @@ ROOT = Path(__file__).resolve().parent.parent
 
 RELEASES: list[dict] = [
     {
+        "version": "0.8.1",
+        "build": 11,
+        "date": "2026-12-12",
+        "title": "History fix",
+        "highlights": [
+            ("Fixes", "Net worth history could stop updating with a database error when older daily prices were "
+                      "already saved. It now skips prices it already has."),
+        ],
+    },
+    {
         "version": "0.8.0",
         "build": 10,
         "date": "2026-12-12",
