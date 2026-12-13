@@ -227,6 +227,8 @@ export UV_PYTHON_PREFERENCE=only-managed
 uv sync --project "$PROJECT" --quiet || die "Setting up the libraries failed (the messages above say why)." \
   "Check the internet connection and run the installer again."
 ok "Python $(uv run --project "$PROJECT" python -c 'import platform; print(platform.python_version())' 2>/dev/null) and libraries ready"
+# Build Python's compiled cache now, so the first start after an install or update is quick (never fatal).
+"$PROJECT/.venv/bin/python" -m compileall -q -j 0 "$PROJECT/app" >/dev/null 2>&1 || true
 
 # ---- 5. earlier names ----------------------------------------------------------------------------
 OLD_ICON_REMOVED=""

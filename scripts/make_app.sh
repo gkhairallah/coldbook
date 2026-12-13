@@ -56,6 +56,12 @@ up() { curl -fsS -o /dev/null --max-time 1 "${API}api/auth/status"; }
 TLOG="$PROJECT/data/launcher.log"; T0=$(perl -MTime::HiRes=time -e 'printf "%.2f", time')
 mark() { printf '%s +%ss %s\n' "$(date '+%F %T')" "$(perl -MTime::HiRes=time -e "printf '%.1f', time-$T0")" "$1" >>"$TLOG"; }
 mark "clicked"
+PY="$PROJECT/.venv/bin/python"
+STARTING="$PROJECT/data/.starting"   # when this launcher last started the server (epoch seconds)
+WAIT_S=120                            # the first start after an update can take a minute or two (see below)
+# Python's compiled cache for the app code, so the first start after an update doesn't build it. Quiet, never fatal.
+precompile() { [ -x "$PY" ] && "$PY" -m compileall -q -j 0 "$PROJECT/app" >/dev/null 2>&1 || true; }
+notify() { osascript -e "display notification \"$1\" with title \"$APP_NAME\"" >/dev/null 2>&1 || true; }
 
 # Code updates apply on the next click: if any app file is newer than the running server, restart it.
 # Skipped while a sync is running (it restarts on a later click instead).
@@ -71,6 +77,9 @@ if up; then
         mark "code changed, but a sync is running: not restarting now"
       else
         mark "code changed since server start: restarting"
+        notify "Updating to the new version: this first start can take a minute."
+        precompile   # while the old server still answers, so the restart itself is quicker
+        mark "precompiled"
         curl -fsS -o /dev/null --max-time 2 -H 'Content-Type: application/json' \
              -H 'X-Requested-With: coldbook' -H "$TOKEN_HDR" \
              -d '{"force":true}' "${API}api/server/stop" || true
@@ -83,14 +92,34 @@ fi
 
 if ! up; then
   STARTED=1
-  if launchctl print "$AGENT" >/dev/null 2>&1; then
-    launchctl kickstart -k "$AGENT" >/dev/null 2>&1       # login agent installed: (re)start it through launchd
+  NOW=$(date +%s); LAST=$(cat "$STARTING" 2>/dev/null || echo 0)
+  case "$LAST" in ''|*[!0-9]*) LAST=0 ;; esac
+  if [ $(( NOW - LAST )) -lt "$WAIT_S" ]; then
+    # Another click already started it moments ago: starting it again would kill that start and begin over.
+    mark "already starting (since $(( NOW - LAST ))s): waiting"
   else
-    cd "$PROJECT" || exit 1
-    ( nohup "$PROJECT/scripts/run.sh" >>"$LOG" 2>&1 & )      # detached, keeps running after this exits
+    echo "$NOW" > "$STARTING"
+    if launchctl print "$AGENT" >/dev/null 2>&1; then
+      launchctl kickstart "$AGENT" >/dev/null 2>&1          # login agent installed: start it (no -k: never kill a start)
+    else
+      cd "$PROJECT" || exit 1
+      ( nohup "$PROJECT/scripts/run.sh" >>"$LOG" 2>&1 & )    # detached, keeps running after this exits
+    fi
   fi
-  for _ in $(seq 1 80); do up && break; sleep 0.25; done
-  mark "server answering"
+  # The first start after an update can take a minute or two (macOS checks the new files), so wait up to WAIT_S.
+  for i in $(seq 1 $(( WAIT_S * 4 ))); do
+    up && break
+    [ "$i" = 24 ] && notify "Starting… the first start after an update can take a minute."
+    # Every 5 s: if launchd has no server process at all (say the old one was still exiting when it was asked to
+    # start), start it now. A process that is running but not answering yet is left alone.
+    if [ $(( i % 20 )) = 0 ] && launchctl print "$AGENT" >/dev/null 2>&1 \
+       && ! launchctl print "$AGENT" 2>/dev/null | grep -q "state = running"; then
+      launchctl kickstart "$AGENT" >/dev/null 2>&1; mark "not running yet: started again"
+    fi
+    sleep 0.25
+  done
+  mark "done waiting"
+  rm -f "$STARTING"
   if ! up; then
     mark "server did not start"
     osascript - "$APP_NAME" "$LOG" >/dev/null <<'OSA'

@@ -13,6 +13,18 @@ ROOT = Path(__file__).resolve().parent.parent
 
 RELEASES: list[dict] = [
     {
+        "version": "0.8.12",
+        "build": 22,
+        "date": "2026-12-13",
+        "title": "Steadier start after an update",
+        "highlights": [],
+        "fixes": [
+            "The first start after an update can take a minute while your computer checks the new files. Coldbook now waits up to two minutes and shows a \"Starting\" note instead of an error.",
+            "Clicking Coldbook again while it's still starting no longer stops and restarts it.",
+            "Updates now prepare Coldbook's code right away, so the first start after an update is quicker. On a Mac, re-run Install Coldbook once to get this.",
+        ],
+    },
+    {
         "version": "0.8.11",
         "build": 21,
         "date": "2026-12-13",
