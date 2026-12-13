@@ -593,7 +593,8 @@ class _Apply:
         return self.p.tables[key].rows
 
     def problem(self, sheet: str, row: int | None, column: str | None, msg: str, level: str = "error") -> None:
-        self.problems.append(Problem(SHEET[sheet].title, row, column, msg, level))
+        # A row read by the import wizard knows the sheet of the file it came from (app/services/import_wizard.py).
+        self.problems.append(Problem(getattr(row, "sheet", None) or SHEET[sheet].title, row, column, msg, level))
 
     def skip(self, sheet: str) -> None:
         self.counts[sheet]["skipped"] += 1
@@ -1110,7 +1111,11 @@ def drop_account(s: Session, a: LedgerAccount) -> None:
 
 def preview(s: Session, data: bytes, file_name: str) -> dict:
     """What importing this file would do. Nothing is written: the work is done and rolled back."""
-    parsed = parse(data, file_name)
+    return preview_parsed(s, parse(data, file_name))
+
+
+def preview_parsed(s: Session, parsed: Parsed) -> dict:
+    """The preview of rows already read (from the Coldbook workbook, or by the import wizard). Writes nothing."""
     try:
         book.seed(s)  # the starter categories count as there, as they will be when the import runs
         return _Apply(s, parsed, "import").run()
@@ -1120,7 +1125,11 @@ def preview(s: Session, data: bytes, file_name: str) -> dict:
 
 def import_file(s: Session, data: bytes, file_name: str) -> dict:
     """Write the file's rows as `import` rows (yours to change afterwards) under a new ImportBatch."""
-    parsed = parse(data, file_name)
+    return import_parsed(s, parse(data, file_name))
+
+
+def import_parsed(s: Session, parsed: Parsed) -> dict:
+    """Write rows already read as `import` rows under a new ImportBatch (its kind is the Parsed's kind)."""
     book.ensure_seeded(s)
     try:
         batch = ImportBatch(kind=parsed.kind, file_name=parsed.file_name[:200], file_hash=parsed.file_hash)

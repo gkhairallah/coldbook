@@ -130,11 +130,16 @@ def test_blocked_requests(monkeypatch):
                          ("PUT", "/api/auth/settings"), ("POST", "/api/properties/3/rentcast"),
                          ("POST", "/api/book/accounts"), ("PUT", "/api/book/transactions/4"),
                          ("PUT", "/api/book/transactions/4/note"), ("DELETE", "/api/book/categories/2"),
-                         ("POST", "/api/book/transactions/bulk")]:
+                         ("POST", "/api/book/transactions/bulk"), ("POST", "/api/book/import/run"),
+                         ("POST", "/api/book/import/suggest"), ("PUT", "/api/book/import/recipes/1"),
+                         ("DELETE", "/api/book/import/recipes/1"), ("PUT", "/api/plugins/ai_import"),
+                         ("PUT", "/api/settings/ai-import"), ("DELETE", "/api/settings/ai-import")]:
         assert demo.blocked_reason(method, path), (method, path)
     for method, path in [("GET", "/api/portfolio"), ("GET", "/api/trading"), ("POST", "/api/auth/login"),
                          ("GET", "/api/book/accounts"), ("GET", "/api/book/transactions"), ("GET", "/accounts"),
-                         ("POST", "/api/demo/switch"), ("PUT", "/api/ownership/accounts/coinbase")]:
+                         ("POST", "/api/demo/switch"), ("PUT", "/api/ownership/accounts/coinbase"),
+                         ("POST", "/api/book/import/inspect"), ("POST", "/api/book/import/preview"),
+                         ("DELETE", "/api/book/import/" + "t" * 32), ("GET", "/api/book/import/recipes")]:
         assert demo.blocked_reason(method, path) is None, (method, path)
     monkeypatch.setattr(demo, "ACTIVE", False)
     assert demo.blocked_reason("POST", "/api/trading/confirm") is None

@@ -1537,7 +1537,7 @@
                 <section class="rounded-2xl border border-line bg-white/[0.02] p-4 space-y-3">
                   <div class="flex items-center gap-3">
                     <div class="flex-1 min-w-0">
-                      <div class="text-[14px] font-semibold flex items-center gap-2"><span x-text="pl.name"></span><span class="pill bg-white/5 text-fg-3">Experimental</span></div>
+                      <div class="text-[14px] font-semibold flex items-center gap-2"><span x-text="pl.name"></span><span class="pill bg-white/5 text-fg-3" x-text="pl.id === 'ai_import' ? 'Sends data out' : 'Experimental'">Experimental</span></div>
                       <div class="text-[12px] text-fg-3 leading-relaxed mt-0.5" x-text="pl.summary"></div>
                     </div>
                     <span class="pill shrink-0" :class="pl.enabled ? 'bg-white/5 text-in' : 'bg-white/5 text-fg-3'" x-text="pl.enabled ? 'On' : 'Off'"></span>
@@ -1549,7 +1549,39 @@
                       <div class="flex justify-end"><button class="btn btn-primary" :disabled="!pluginAck[pl.id] || busy" @click="setPlugin(pl, true)">Turn on</button></div>
                     </div>
                   </template>
-                  <template x-if="pl.enabled">
+                  <template x-if="pl.enabled && pl.id === 'ai_import'">
+                    <div class="space-y-3">
+                      <template x-if="aiImp.key_saved">
+                        <div class="flex items-center gap-3">
+                          <div class="flex-1 min-w-0"><div class="text-[13.5px] font-semibold">Anthropic API key saved</div><div class="text-[12px] text-fg-3">Kept in {{ P.your_keystore }}. It is never shown again, here or anywhere else.</div></div>
+                          <button class="btn btn-ghost !h-8 shrink-0" :class="confirmRemove === 'ai' && '!text-danger'" @click="confirmRemove === 'ai' ? removeAiKey() : (confirmRemove = 'ai', setTimeout(() => confirmRemove === 'ai' && (confirmRemove = null), 4000))" x-text="confirmRemove === 'ai' ? 'Confirm' : 'Remove key'"></button>
+                        </div>
+                      </template>
+                      <template x-if="!aiImp.key_saved">
+                        <form class="space-y-2.5" @submit.prevent="saveAiKey()" autocomplete="off">
+                          <p class="text-[12px] text-fg-3 leading-relaxed">Paste an API key from your own Anthropic account (console.anthropic.com → API keys). It is saved to {{ P.your_keystore }} and used only when you press “Ask AI to map this” while importing a spreadsheet.</p>
+                          <div class="flex gap-2">
+                            <input x-ref="aiKey" type="password" class="input !pl-3 font-mono !text-[12px]" placeholder="sk-ant-…" autocomplete="off" aria-label="Anthropic API key">
+                            <button type="submit" class="btn btn-primary !h-[34px] shrink-0" :disabled="busy">Save</button>
+                          </div>
+                        </form>
+                      </template>
+                      <details class="ai-adv">
+                        <summary class="text-[12px] text-fg-3 cursor-pointer">Advanced: which model</summary>
+                        <form class="flex gap-2 mt-2" @submit.prevent="saveAiModel()">
+                          <input x-model="aiImp.model" class="input !pl-3 font-mono !text-[12px]" :placeholder="aiImp.default_model" autocomplete="off" spellcheck="false" aria-label="Model name">
+                          <button type="submit" class="btn btn-ghost !h-[34px] shrink-0" :disabled="busy">Save</button>
+                        </form>
+                        <p class="text-[12px] text-fg-3 leading-relaxed mt-2">Leave it as it is unless you know you want another Claude model. Empty goes back to <span class="font-mono" x-text="aiImp.default_model"></span>.</p>
+                      </details>
+                      <div class="text-[12.5px] text-danger" x-show="aiErr" x-text="aiErr"></div>
+                      <div class="flex items-center justify-between gap-3">
+                        <span class="text-[12px] text-fg-3">Use it from Accounts → Excel → Import a file once. Turning it off keeps the key until you remove it.</span>
+                        <button class="btn btn-ghost !h-8 shrink-0" @click="setPlugin(pl, false)">Turn off</button>
+                      </div>
+                    </div>
+                  </template>
+                  <template x-if="pl.enabled && pl.id !== 'ai_import'">
                     <div class="flex items-center justify-between gap-3">
                       <span class="text-[12px] text-fg-3">Set it up in Settings → Net worth. Turning it off removes everything it read.</span>
                       <button class="btn btn-ghost !h-8 shrink-0" @click="setPlugin(pl, false)">Turn off</button>

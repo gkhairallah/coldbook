@@ -1,13 +1,14 @@
 /* Minimal service worker: caches static files (CSS, JS, icons) so the window opens quickly.
    Pages and API calls are never cached: since the login lock, nothing with your figures is kept
    in the browser's cache, and a locked app shows only the lock screen. */
-const CACHE = "shell-v17";
+const CACHE = "shell-v18";
 const SHELL = [
   "/static/css/app.css",
   "/static/js/app.js",
   "/static/js/tax.js",
   "/static/js/performance.js",
   "/static/js/accounts.js",
+  "/static/js/import-wizard.js",
   "/static/vendor/alpine.min.js",
   "/static/vendor/htmx.min.js",
   "/static/icons/icon.svg",

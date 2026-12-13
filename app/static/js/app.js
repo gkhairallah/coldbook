@@ -64,6 +64,7 @@
       anim: { total: 0, nw: 0 },
       nw: null, nwOpen: null, nwDismissed: localStorage.getItem("nwDismissed") === "1",
       cp: { plugin: false, connected: false, accounts: [] }, cpDetails: "", plugins: [], pluginAck: {},
+      aiImp: { plugin_on: false, key_saved: false, model: "", default_model: "" }, aiErr: "",   // the AI import helper plugin (never the key itself)
       discreet: localStorage.getItem("discreet") === "1",
       hideZero: localStorage.getItem("hideZero") === "1",  // Settings → Appearance: hide empty accounts/coins
       propData: { properties: [], rentcast: {}, copilot_candidates: [] }, propOpen: null, propAdding: false,
@@ -397,6 +398,29 @@
       },
       async loadPlugins() {
         try { this.plugins = (await this.getJSON("/api/plugins")).plugins; } catch (_) {}
+        try { this.aiImp = await this.getJSON("/api/book/import/ai"); } catch (_) {}
+      },
+      async saveAiKey() {
+        const key = (this.$refs.aiKey?.value || "").trim();
+        if (!key) { this.aiErr = "Paste your Anthropic API key"; return; }
+        this.busy = true; this.aiErr = "";
+        try {
+          this.aiImp = await this.send("PUT", "/api/settings/ai-import", { api_key: key });
+          if (this.$refs.aiKey) this.$refs.aiKey.value = "";
+          this.notify("API key saved");
+        } catch (e) { this.aiErr = e.message; }
+        finally { this.busy = false; }
+      },
+      async removeAiKey() {
+        this.confirmRemove = null;
+        try { this.aiImp = await this.send("DELETE", "/api/settings/ai-import"); this.notify("API key removed"); }
+        catch (e) { this.notify(e.message); }
+      },
+      async saveAiModel() {
+        this.busy = true; this.aiErr = "";
+        try { this.aiImp = await this.send("PUT", "/api/settings/ai-import", { model: this.aiImp.model || "" }); this.notify("Model saved"); }
+        catch (e) { this.aiErr = e.message; }
+        finally { this.busy = false; }
       },
       async setPlugin(pl, on) {
         this.busy = true;
@@ -404,7 +428,8 @@
           this.plugins = (await this.send("PUT", `/api/plugins/${pl.id}`, { enabled: on, acknowledged: !!this.pluginAck[pl.id] })).plugins;
           this.pluginAck[pl.id] = false;
           this.notify(on ? `${pl.name} plugin is on` : `${pl.name} plugin is off`);
-          await Promise.all([this.loadCopilot(), this.loadNetworth()]);
+          if (pl.id === "ai_import") this.aiImp = await this.getJSON("/api/book/import/ai");
+          else await Promise.all([this.loadCopilot(), this.loadNetworth()]);
         } catch (e) { this.notify(e.message); }
         finally { this.busy = false; }
       },

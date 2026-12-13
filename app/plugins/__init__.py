@@ -25,6 +25,20 @@ PLUGINS: dict[str, dict] = {
                    "turn this on. This project isn't affiliated with or endorsed by Copilot Money.",
         "platforms": ["mac"],
     },
+    "ai_import": {
+        "name": "AI import helper",
+        "summary": "When you import a spreadsheet Coldbook can't work out by itself, asks Anthropic's Claude to "
+                   "suggest which column is which. You check the suggestion before anything is imported.",
+        "warning": "This is the one part of Coldbook that sends some of your data to another company, and only "
+                   "when you press \"Ask AI to map this\". It sends the sheet names, the column headings and up to "
+                   "20 sample rows from each sheet (5 sheets at most, each cell cut to 60 characters) to "
+                   "Anthropic's API, using your own API key. Amounts and names in the sample are masked unless you "
+                   "switch that off, and you can see exactly what will be sent before sending it. Nothing else is "
+                   "sent: not the rest of the file, not its name, not your accounts. Anthropic's terms and prices "
+                   "apply to what you send (each request costs a little on your key). The rest of Coldbook stays "
+                   "on this computer.",
+        "platforms": ["mac", "windows", "linux"],
+    },
 }
 
 

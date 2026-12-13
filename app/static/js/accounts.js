@@ -1,5 +1,5 @@
 /* Accounts page (Alpine.js): the accounts and transactions you keep yourself, and the Excel panel (template,
-   one-time import, linked workbook, export). Talks only to this local server (/api/book/...). Shares the All / Mine / Entity view, Discreet view and theme with the dashboard through
+   one-time import, linked workbook, export; the import wizard for other layouts is in import-wizard.js). Talks only to this local server (/api/book/...). Shares the All / Mine / Entity view, Discreet view and theme with the dashboard through
    localStorage. Rows that come from somewhere else (a linked workbook, a plugin) are read-only here: the server
    refuses to change them, and the page shows a lock and where they come from. */
 (() => {
@@ -577,11 +577,13 @@
         },
         // ---- Excel: template, one-time import, linked workbook, export -----------------
         async openExcel(mode = "") {
-          this.xl = { mode, busy: false, err: "", drag: false, file: null, report: null, imports: [], link: null, path: "", test: null, unlinking: false };
+          this.xl = { mode, busy: false, err: "", drag: false, file: null, report: null, imports: [], link: null, path: "", test: null, unlinking: false,
+                      wiz: null, saved: [] };   // wiz: the import wizard for a file in another layout (import-wizard.js); saved: saved mappings
           await this.xlLoad();
           if (this.xl && !mode && this.xl.link && this.xl.link.linked) this.xl.mode = "link";
         },
         closeExcel() {
+          if (this.xl && this.xl.wiz) this.wzCancel();   // the uploaded file is forgotten
           this.xl = null;
           if (location.hash.startsWith("#excel")) history.replaceState(null, "", "#" + this.tab);
         },
@@ -591,6 +593,7 @@
             this.xlLinked = !!link.linked;
             if (this.xl) { this.xl.imports = imports.imports; this.xl.link = link; }
           } catch (e) { if (this.xl) this.xl.err = e.message; }
+          this.wzLoadSaved();
         },
         xlPick(mode) { this.xl.mode = this.xl.mode === mode ? "" : mode; this.xl.err = ""; },
         async xlSend(path, file) {
@@ -598,13 +601,6 @@
           const d = await r.json().catch(() => ({}));
           if (!r.ok) throw new Error(typeof d.detail === "string" ? d.detail : r.status === 413 ? "This file is too big to read." : `Request failed (${r.status})`);
           return d;
-        },
-        async xlFile(file) {
-          if (!file || this.xl.busy) return;
-          this.xl.busy = true; this.xl.err = ""; this.xl.report = null; this.xl.file = file;
-          try { this.xl.report = await this.xlSend("/api/book/workbook/preview", file); }
-          catch (e) { this.xl.err = e.message; this.xl.file = null; }
-          this.xl.busy = false;
         },
         async xlImport() {
           if (!this.xl.file || this.xl.busy) return;
@@ -710,6 +706,8 @@
           } catch (e) { this.lockedErr = e.message; }
           this.busy = false;
         },
+        // The import wizard (any spreadsheet, through a mapping): xlFile and the wz... methods.
+        ...window.ColdbookImportWizard(api, H),
       };
     });
   });
