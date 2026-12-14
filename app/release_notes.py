@@ -13,6 +13,16 @@ ROOT = Path(__file__).resolve().parent.parent
 
 RELEASES: list[dict] = [
     {
+        "version": "0.8.20",
+        "build": 30,
+        "date": "2026-12-14",
+        "title": "Send button fix",
+        "highlights": [],
+        "fixes": [
+            "When Send says \"Ready to send\" for coins you already moved into Primary, the Send button now works after you tick the address check. In 0.8.19 it stayed gray.",
+        ],
+    },
+    {
         "version": "0.8.19",
         "build": 29,
         "date": "2026-12-14",

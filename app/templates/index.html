@@ -2006,7 +2006,7 @@
                         </label>
                         <div class="flex gap-2 pt-1">
                           <button class="btn btn-ghost flex-1" @click="sndQuote = null; sndChecked = false; sndMoved = false">Cancel</button>
-                          <button class="btn btn-primary flex-1" :disabled="trBusy || !sndChecked || (sndQuote.needs_move_ack && !sndMoved)" @click="confirmSend()" x-text="trBusy ? 'Sending…' : 'Send'"></button>
+                          <button class="btn btn-primary flex-1" :disabled="trBusy || !sndChecked || (sndQuote.needs_move_ack && !sndQuote.move_covered && !sndMoved)" @click="confirmSend()" x-text="trBusy ? 'Sending…' : 'Send'"></button>
                         </div>
                       </div>
                     </template>
