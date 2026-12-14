@@ -17,7 +17,7 @@ from sqlmodel import Session, select
 from app.models import CoinbaseAccount, CoinbaseTx, PortfolioMove, utcnow
 from app.services import accounts as acc
 from app.services import trading
-from app.services.coinbase import CoinbaseApiError, CoinbaseAuthError, CoinbaseClient
+from app.services.coinbase import CoinbaseApiError, CoinbaseAuthError, CoinbaseClient, CoinbaseUnreachable
 from app.services.trading import BROKERAGE, TradingError
 
 log = logging.getLogger(__name__)
@@ -94,7 +94,7 @@ def move(s: Session, source: str, target: str, currency: str, amount: str, note:
     m = PortfolioMove(idem=idem, source=source, target=target, currency=currency, amount=f"{qty.normalize():f}",
                       usd_value=round(float(qty) * price_usd, 2) if price_usd else None, note=note[:300])
     try:
-        c.post(f"{BROKERAGE}/portfolios/move_funds", body)
+        c.post(f"{BROKERAGE}/portfolios/move_funds", body, idempotent=False)  # no idempotency key
         m.status = "completed"
         # Reflect it right away; the next sync brings Coinbase's own numbers.
         _adjust(s, source, currency, -qty)
@@ -104,6 +104,11 @@ def move(s: Session, source: str, target: str, currency: str, amount: str, note:
         if roles[0] != acc.PORTFOLIOS[source]["transfer"]:
             m.error += f" (tried the {acc.ROLE_LABEL[roles[0]]} key; adding a " \
                        f"{acc.ROLE_LABEL[acc.PORTFOLIOS[source]['transfer']]} key may fix this)"
+    except CoinbaseUnreachable:
+        # Coinbase may have moved the money. Kept as "unconfirmed"; match_legs marks it completed if the
+        # next sync finds both legs. Balances are not adjusted here, the sync brings Coinbase's own.
+        m.status = "unconfirmed"
+        m.error = "Couldn't reach Coinbase to confirm this move. Check Coinbase before trying again."
     s.add(m)
     s.commit()
     s.refresh(m)
@@ -123,7 +128,7 @@ def match_legs(s: Session) -> int:
     """After a sync: link each move to the CoinbaseTx rows of its two legs (same currency and amount, opposite
     signs, in the source and target portfolios, within two hours). Returns how many moves were completed."""
     n = 0
-    open_moves = s.exec(select(PortfolioMove).where(PortfolioMove.status == "completed")).all()
+    open_moves = s.exec(select(PortfolioMove).where(PortfolioMove.status.in_(("completed", "unconfirmed")))).all()
     for m in open_moves:
         if m.source_tx_id and m.target_tx_id:
             continue
@@ -149,6 +154,8 @@ def match_legs(s: Session) -> int:
                     break
         if m.source_tx_id and m.target_tx_id:
             n += 1
+            if m.status == "unconfirmed":
+                m.status, m.error = "completed", None
         m.updated_at = utcnow()
         s.add(m)
     s.commit()

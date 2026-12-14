@@ -15,7 +15,7 @@ import re
 import secrets
 import time
 import uuid
-from datetime import timedelta
+from datetime import datetime, timedelta, timezone
 from decimal import Decimal, InvalidOperation
 
 from sqlmodel import Session, select
@@ -24,7 +24,7 @@ from app.assets import ASSETS
 from app.models import CoinbaseAccount, SendRequest, WalletAddress, utcnow
 from app.services import accounts as acc
 from app.services import ownership as own
-from app.services.coinbase import CoinbaseApiError
+from app.services.coinbase import CoinbaseApiError, CoinbaseAuthError, CoinbaseUnreachable
 from app.services.trading import TradingError, _iso, _lock, client, ensure_enabled, limits
 
 log = logging.getLogger(__name__)
@@ -347,6 +347,12 @@ def confirm_send(s: Session, token: str, address_checked: bool, moved_checked: b
             req.status, req.error = "failed", str(exc)
             if fee := fee_from_error(req.error, req.asset, req.amount):
                 remember_fee(s, req.asset, fee, "coinbase_error")
+        except CoinbaseAuthError as exc:
+            req.status, req.error = "failed", str(exc)
+        except CoinbaseUnreachable:
+            # Coinbase may or may not have made the send. It stays pending (and counts toward the 24-hour
+            # limit) until tick_sends finds it on Coinbase or is sure it never arrived. Never sent again.
+            req.error = UNCONFIRMED_MSG
         req.updated_at = utcnow()
         s.add(req)
         s.commit()
@@ -365,6 +371,46 @@ def _status(st: str | None) -> str:
     return "pending"
 
 
+UNCONFIRMED_MSG = "Couldn't reach Coinbase to confirm this send. Checking again shortly."
+CONFIRM_GIVE_UP = timedelta(minutes=15)  # after this long with no trace on Coinbase, the send never arrived
+
+
+def _aware(t: datetime) -> datetime:
+    return t.replace(tzinfo=timezone.utc) if t.tzinfo is None else t
+
+
+def _confirm(s: Session, c, r: SendRequest) -> None:
+    """Find a send whose answer was lost, among the account's recent transactions. Read only: a send is
+    never repeated. Matches the idempotency key when Coinbase returns it, else the same address and amount."""
+    d = c.get(f"/v2/accounts/{r.coinbase_account_id}/transactions?limit=100") or {}
+    since = _aware(r.created_at) - timedelta(minutes=2)
+    want = Decimal(r.amount)
+
+    def same(t: dict) -> bool:
+        if t.get("idem"):
+            return t["idem"] == r.idem
+        if (t.get("type") or "") != "send" or ((t.get("to") or {}).get("address") or "") != r.address:
+            return False
+        try:
+            amt = abs(Decimal(str((t.get("amount") or {}).get("amount"))))
+            when = _aware(datetime.fromisoformat(str(t.get("created_at")).replace("Z", "+00:00")))
+        except (InvalidOperation, ValueError):
+            return False
+        return amt == want and when >= since
+
+    hit = next((t for t in d.get("data") or [] if same(t)), None)
+    if hit:
+        r.coinbase_tx_id = hit.get("id")
+        r.status = _status(hit.get("status"))
+        r.network_hash = (hit.get("network") or {}).get("hash")
+        r.error = None
+        log.info("Send %s: found it on Coinbase after a lost answer", r.id)
+    elif utcnow().replace(tzinfo=timezone.utc) - _aware(r.created_at) >= CONFIRM_GIVE_UP:
+        r.status = "failed"
+        r.error = "Coinbase never received this send, so nothing left your account."
+        log.warning("Send %s: Coinbase has no record of it; marked failed", r.id)
+
+
 def tick_sends(s: Session) -> int:
     pending = s.exec(select(SendRequest).where(SendRequest.status == "pending")).all()
     if not pending:
@@ -375,6 +421,12 @@ def tick_sends(s: Session) -> int:
         return len(pending)
     for r in pending:
         if not r.coinbase_tx_id:
+            try:
+                _confirm(s, c, r)
+            except (CoinbaseApiError, CoinbaseUnreachable) as exc:
+                r.error = f"{UNCONFIRMED_MSG} ({exc})"
+            r.updated_at = utcnow()
+            s.add(r)
             continue
         try:
             d = (c.get(f"/v2/accounts/{r.coinbase_account_id}/transactions/{r.coinbase_tx_id}") or {}).get("data") or {}
@@ -382,7 +434,7 @@ def tick_sends(s: Session) -> int:
             r.network_hash = (d.get("network") or {}).get("hash") or r.network_hash
             if fee := _fee_from_tx(d):
                 remember_fee(s, r.asset, fee, "send")
-        except CoinbaseApiError as exc:
+        except (CoinbaseApiError, CoinbaseUnreachable) as exc:
             r.error = str(exc)
         r.updated_at = utcnow()
         s.add(r)

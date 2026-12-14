@@ -34,6 +34,7 @@ class PortfolioFake(FakeCoinbase):
         self.personal_posted = []
         self.moves = []
         self.refuse_moves_from_other_portfolio = False
+        self.lose_move_answers = 0
 
     def __call__(self, req):
         kid, path = _kid(req), req.url.path
@@ -44,6 +45,9 @@ class PortfolioFake(FakeCoinbase):
                 return httpx.Response(403, json={"message": "permission denied"})
             assert kid in (XFER[0], PXFER[0]), "moves must use a Transfer key"
             self.moves.append((kid, body))
+            if self.lose_move_answers:
+                self.lose_move_answers -= 1
+                raise httpx.ReadTimeout("answer lost")
             return httpx.Response(200, json={"source_portfolio_uuid": body["source_portfolio_uuid"],
                                              "target_portfolio_uuid": body["target_portfolio_uuid"]})
         if path.endswith("/portfolios") and req.method == "GET":
@@ -82,6 +86,7 @@ def _swap_kid(req):
 @pytest.fixture()
 def cb(monkeypatch):
     fake = PortfolioFake()
+    monkeypatch.setattr("app.services.coinbase.time.sleep", lambda s: None)
     monkeypatch.setattr(trading, "_transport", httpx.MockTransport(fake))
     trading._products.clear()
     trading._fee_rate = None
@@ -263,3 +268,30 @@ def test_move_funds_between_portfolios(client, cb):
         moves.match_legs(s)
         mv = s.get(PortfolioMove, m["id"])
         assert (mv.source_tx_id, mv.target_tx_id) == ("l-out", "l-in")
+
+
+def test_move_whose_answer_was_lost_is_kept_as_unconfirmed(client, cb):
+    from app.models import PortfolioMove
+    from app.services import moves
+
+    with Session(client.engine) as s:
+        s.add(CoinbaseAccount(id="pacc-usd", currency="USD", balance="10", portfolio="personal"))
+        s.commit()
+    _save(client, "personal_view", PVIEW)
+    _save(client, "transfer", XFER)
+    cb.lose_move_answers = 1
+    body = {"source": "primary", "target": "personal", "currency": "USD", "amount": "100",
+            "note": "the owner's share", "idem": "move-lost-1"}
+    r = client.post("/api/moves", json=body, headers=H)
+    assert r.status_code == 200 and r.json()["status"] == "unconfirmed" and "Check Coinbase" in r.json()["error"]
+    assert len(cb.moves) == 1  # move_funds has no idempotency key, so a lost answer is never retried
+    with Session(client.engine) as s:
+        assert moves.available(s, "primary", "USD") == 2500  # not guessed: the sync brings Coinbase's numbers
+        mv = s.exec(select(PortfolioMove).where(PortfolioMove.idem == "move-lost-1")).one()
+        for tid, amt, port in (("u-out", "-100", "primary"), ("u-in", "100", "personal")):
+            s.add(CoinbaseTx(id=tid, account_id="a", currency="USD", portfolio=port, type="transfer", amount=amt,
+                             created_at=mv.created_at))
+        s.commit()
+        moves.match_legs(s)  # the next sync finds both legs: it happened
+        mv = s.get(PortfolioMove, mv.id)
+        assert mv.status == "completed" and mv.error is None

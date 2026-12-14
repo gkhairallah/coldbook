@@ -2081,7 +2081,7 @@
                   <div class="text-[12px] text-fg-3 truncate" :title="m.error || m.note" x-text="m.error || m.note"></div>
                 </div>
                 <div class="text-right shrink-0">
-                  <div class="text-[12px] font-semibold" :class="m.status === 'completed' ? 'text-in' : 'text-danger'" x-text="m.status === 'completed' ? 'Moved' : 'Failed'"></div>
+                  <div class="text-[12px] font-semibold" :class="m.status === 'completed' ? 'text-in' : (m.status === 'unconfirmed' ? 'text-amber-300' : 'text-danger')" x-text="m.status === 'completed' ? 'Moved' : (m.status === 'unconfirmed' ? 'Check Coinbase' : 'Failed')"></div>
                   <div class="text-[11px] text-fg-3" x-text="whenText(m.created_at)"></div>
                 </div>
               </div>
