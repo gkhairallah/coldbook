@@ -2073,43 +2073,48 @@
         <template x-if="tr && trTab === 'activity'">
           <div class="space-y-2">
             <div class="rounded-2xl border border-dashed border-line-strong p-5 text-center text-[13px] text-fg-3" x-show="!tr.orders.length && !tr.sends.length && !(tr.moves || []).length">Nothing yet.</div>
-            <template x-for="m in (tr.moves || [])" :key="'m' + m.id">
-              <div class="rounded-2xl border border-line bg-white/[0.02] px-4 py-3 flex items-center gap-3 enter-row">
-                <span class="coin-mark shrink-0" :style="`--coin:${trAsset(m.currency).color || '#8b8f98'}`" x-text="m.currency"></span>
-                <div class="flex-1 min-w-0">
-                  <div class="text-[13px] font-semibold" x-text="'Move · ' + (m.currency === 'USD' ? usd(m.amount) : m.amount + ' ' + m.currency) + ' · ' + m.source_name + ' → ' + m.target_name"></div>
-                  <div class="text-[12px] text-fg-3 truncate" :title="m.error || m.note" x-text="m.error || m.note"></div>
+            <!-- Moves, buys and sends in one list, newest first -->
+            <template x-for="e in trFeed()" :key="e.key">
+              <div>
+              <template x-for="m in (e.kind === 'm' ? [e.item] : [])" :key="e.key">
+                <div class="rounded-2xl border border-line bg-white/[0.02] px-4 py-3 flex items-center gap-3 enter-row">
+                  <span class="coin-mark shrink-0" :style="`--coin:${trAsset(m.currency).color || '#8b8f98'}`" x-text="m.currency"></span>
+                  <div class="flex-1 min-w-0">
+                    <div class="text-[13px] font-semibold" x-text="'Move · ' + (m.currency === 'USD' ? usd(m.amount) : m.amount + ' ' + m.currency) + ' · ' + m.source_name + ' → ' + m.target_name"></div>
+                    <div class="text-[12px] text-fg-3 truncate" :title="m.error || m.note" x-text="m.error || m.note"></div>
+                  </div>
+                  <div class="text-right shrink-0">
+                    <div class="text-[12px] font-semibold" :class="m.status === 'completed' ? 'text-in' : (m.status === 'unconfirmed' ? 'text-amber-300' : 'text-danger')" x-text="m.status === 'completed' ? 'Moved' : (m.status === 'unconfirmed' ? 'Check Coinbase' : 'Failed')"></div>
+                    <div class="text-[11px] text-fg-3" x-text="whenText(m.created_at)"></div>
+                  </div>
                 </div>
-                <div class="text-right shrink-0">
-                  <div class="text-[12px] font-semibold" :class="m.status === 'completed' ? 'text-in' : (m.status === 'unconfirmed' ? 'text-amber-300' : 'text-danger')" x-text="m.status === 'completed' ? 'Moved' : (m.status === 'unconfirmed' ? 'Check Coinbase' : 'Failed')"></div>
-                  <div class="text-[11px] text-fg-3" x-text="whenText(m.created_at)"></div>
+              </template>
+              <template x-for="o in (e.kind === 'o' ? [e.item] : [])" :key="e.key">
+                <div class="rounded-2xl border border-line bg-white/[0.02] px-4 py-3 flex items-center gap-3 enter-row">
+                  <span class="coin-mark shrink-0" :style="`--coin:${trAsset(o.asset).color}`" x-text="o.asset"></span>
+                  <div class="flex-1 min-w-0">
+                    <div class="text-[13px] font-semibold"><span x-text="(o.plan_id ? 'Recurring buy · ' : 'Buy · ') + usd(o.amount_usd) + ' ' + o.funding"></span></div>
+                    <div class="text-[12px] text-fg-3 truncate" :title="orderLine(o)" x-text="orderLine(o)"></div>
+                  </div>
+                  <div class="text-right shrink-0">
+                    <div class="text-[12px] font-semibold" :class="stClass(o.status)" x-text="stText(o.status)"></div>
+                    <div class="text-[11px] text-fg-3" x-text="whenText(o.created_at)"></div>
+                  </div>
                 </div>
-              </div>
-            </template>
-            <template x-for="o in tr.orders" :key="'o' + o.id">
-              <div class="rounded-2xl border border-line bg-white/[0.02] px-4 py-3 flex items-center gap-3 enter-row">
-                <span class="coin-mark shrink-0" :style="`--coin:${trAsset(o.asset).color}`" x-text="o.asset"></span>
-                <div class="flex-1 min-w-0">
-                  <div class="text-[13px] font-semibold"><span x-text="(o.plan_id ? 'Recurring buy · ' : 'Buy · ') + usd(o.amount_usd) + ' ' + o.funding"></span></div>
-                  <div class="text-[12px] text-fg-3 truncate" :title="orderLine(o)" x-text="orderLine(o)"></div>
+              </template>
+              <template x-for="x in (e.kind === 's' ? [e.item] : [])" :key="e.key">
+                <div class="rounded-2xl border border-line bg-white/[0.02] px-4 py-3 flex items-center gap-3 enter-row">
+                  <span class="coin-mark shrink-0" :style="`--coin:${trAsset(x.asset).color}`" x-text="x.asset"></span>
+                  <div class="flex-1 min-w-0">
+                    <div class="text-[13px] font-semibold" x-text="'Send · ' + coinAmt(x.amount, x.asset) + ' ' + x.asset + ' to ' + x.label"></div>
+                    <div class="text-[12px] text-fg-3 truncate"><a x-show="x.explorer" :href="x.explorer" target="_blank" rel="noopener" class="hover:text-fg-2">View on explorer ↗</a><span x-show="!x.explorer" x-text="x.error || x.address"></span></div>
+                  </div>
+                  <div class="text-right shrink-0">
+                    <div class="text-[12px] font-semibold" :class="stClass(x.status)" x-text="stText(x.status)"></div>
+                    <div class="text-[11px] text-fg-3" x-text="whenText(x.created_at)"></div>
+                  </div>
                 </div>
-                <div class="text-right shrink-0">
-                  <div class="text-[12px] font-semibold" :class="stClass(o.status)" x-text="stText(o.status)"></div>
-                  <div class="text-[11px] text-fg-3" x-text="whenText(o.created_at)"></div>
-                </div>
-              </div>
-            </template>
-            <template x-for="x in tr.sends" :key="'s' + x.id">
-              <div class="rounded-2xl border border-line bg-white/[0.02] px-4 py-3 flex items-center gap-3 enter-row">
-                <span class="coin-mark shrink-0" :style="`--coin:${trAsset(x.asset).color}`" x-text="x.asset"></span>
-                <div class="flex-1 min-w-0">
-                  <div class="text-[13px] font-semibold" x-text="'Send · ' + coinAmt(x.amount, x.asset) + ' ' + x.asset + ' to ' + x.label"></div>
-                  <div class="text-[12px] text-fg-3 truncate"><a x-show="x.explorer" :href="x.explorer" target="_blank" rel="noopener" class="hover:text-fg-2">View on explorer ↗</a><span x-show="!x.explorer" x-text="x.error || x.address"></span></div>
-                </div>
-                <div class="text-right shrink-0">
-                  <div class="text-[12px] font-semibold" :class="stClass(x.status)" x-text="stText(x.status)"></div>
-                  <div class="text-[11px] text-fg-3" x-text="whenText(x.created_at)"></div>
-                </div>
+              </template>
               </div>
             </template>
             <p class="text-[11.5px] text-fg-3 pt-2">Bought coins show up in your balances and cost basis after the next Coinbase sync.</p>

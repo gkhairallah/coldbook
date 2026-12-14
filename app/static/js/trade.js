@@ -226,6 +226,15 @@
     },
 
     // ---- activity ---------------------------------------------------------
+    trFeed() {
+      // One list, newest first: before, moves came first, then buys, then sends, so a new buy could sit
+      // under older moves.
+      const t = this.tr || {}, at = (v) => Date.parse(v) || 0;
+      return [...(t.moves || []).map((item) => ({ kind: "m", key: "m" + item.id, item })),
+              ...(t.orders || []).map((item) => ({ kind: "o", key: "o" + item.id, item })),
+              ...(t.sends || []).map((item) => ({ kind: "s", key: "s" + item.id, item }))]
+        .sort((a, b) => at(b.item.created_at) - at(a.item.created_at));
+    },
     stText(st) { return STATUS[st] || st; },
     stClass(st) {
       return { filled: "text-in", completed: "text-in", working: "text-btc", pending: "text-btc", partial: "text-amber-300",
