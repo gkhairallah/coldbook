@@ -13,6 +13,16 @@ ROOT = Path(__file__).resolve().parent.parent
 
 RELEASES: list[dict] = [
     {
+        "version": "0.8.17",
+        "build": 27,
+        "date": "2026-12-14",
+        "title": "Trade activity in date order",
+        "highlights": [],
+        "fixes": [
+            "Trade → Activity now lists moves, buys and sends together, newest first. Before, moves always came first, so a new buy could sit below older moves and look missing.",
+        ],
+    },
+    {
         "version": "0.8.16",
         "build": 26,
         "date": "2026-12-14",
