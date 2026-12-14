@@ -29,7 +29,9 @@ There is no linter or formatter configured. Shell scripts are checked with `bash
 - **Taxes** (`services/tax.py`, `tax_report.py`, `tax_import.py`): US federal only, per-wallet FIFO lots with optional HIFO, Form 8949; missing basis is flagged, never guessed.
 - **Plugins** (`app/plugins/`): optional features registered in `PLUGINS` in `app/plugins/__init__.py`, state in `setting` as `plugin:<id>`. Core code must not import a plugin unless it is on. Current: `copilot_money` (Mac only), `ai_import`, `phone_access` (Tailscale serve, Funnel always refused).
 - **Demo mode** (`app/demo.py`, generator `app/demo_data.py`): `data/mode.json` or `COLDBOOK_DEMO=1` swaps the DB to `data/demo.db` (copied from the shipped `app/sample/demo.db`), installs a socket-level loopback-only network guard, a read-only fake keychain, frozen prices, and blocks writes listed in `demo.BLOCKED` (403 `X-Demo: blocked`). When `SCHEMA_VERSION` changes, regenerate the shipped sample with `scripts/make_demo_db.py --ship --as-of <date>` (a test fails otherwise). All screenshots (README, website) come from demo data only.
-- **Amounts** are integer base units (sats etc.) or exact decimals, never floats.
+- **Amounts:** crypto amounts are integer base units (sats, gwei, lamports, drops; `app/assets.py`) or `Decimal` strings from Coinbase, never floats. USD values and the Accounts-page money columns (`ledgertx.amount`, balances, holdings) are floats, rounded for display (`docs/DECISIONS.md` ADR-004, ADR-012).
+
+More depth: `docs/ARCHITECTURE.md` (components, data flow, security), `docs/DECISIONS.md` (why), `docs/DEVELOPMENT_PROTOCOL.md` (what to update when).
 
 ## UI conventions
 

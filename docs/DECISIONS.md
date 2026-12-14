@@ -1,0 +1,216 @@
+# Coldbook Architecture Decision Log
+
+This document records significant architectural, technical, and design decisions. It is a permanent, append-only log.
+
+**Purpose:** Provide a historical record of why Coldbook was built the way it is. Decisions capture context, alternatives considered, and consequences of choices.
+
+**Format:** Entries are numbered and never deleted. When a decision is superseded, mark it and link to the new one. The entries below were written down on 2026-12-14 from decisions taken while the app was built (December 2026); the date given is when each was taken.
+
+**Contributing:** Propose a new decision in a pull request that adds an entry; the maintainer accepts or declines it in review.
+
+---
+
+## ADR-001: Local-only app bound to loopback
+
+**Date:** 2026-12-05 · **Status:** Accepted · **Owner:** Maintainer
+
+### Context
+The app holds a complete picture of someone's wealth. A hosted service would mean storing that, plus exchange keys, on someone else's server.
+
+### Alternatives Considered
+- **Hosted web app:** easy access anywhere; but a central store of balances and keys, accounts, and running costs.
+- **Native desktop app (Swift/.NET):** OS integration; but two codebases.
+- **Local web server + browser (chosen):** one Python codebase on macOS and Windows, the browser as UI, installable as a PWA.
+
+### Decision
+A FastAPI server on the user's computer that refuses to bind anywhere but loopback (`app/config.py`), rejects foreign Host headers and cross-site requests, and sends a strict CSP with no remote scripts.
+
+### Consequences
+- No sync between devices; phone access needed a separate, opt-in design (ADR-011).
+- The browser cache is told not to keep figures (`no-store`).
+
+---
+
+## ADR-002: Hardware wallets by public key only
+
+**Date:** 2026-12-05 · **Status:** Accepted · **Owner:** Maintainer
+
+### Context
+Balances and history of hardware-wallet accounts can be read from public data.
+
+### Decision
+Accept extended public keys (BTC, LTC; Legacy, SegWit, Native SegWit, Taproot, auto-detected) and addresses (ETH, SOL, XRP). Private keys (`xprv`, `zprv`, ...) are rejected outright (`app/services/utxo.py`).
+
+### Consequences
+- The app can never move coins off a hardware wallet. Sends go *to* the user's own wallet only (ADR-007).
+- Public indexers see which addresses are looked up; the indexer URL is configurable for users with their own node.
+
+---
+
+## ADR-003: Secrets in the OS keychain, write-only from the UI
+
+**Date:** 2026-12-06 · **Status:** Accepted · **Owner:** Maintainer
+
+### Decision
+Keys (xpubs, Coinbase keys, RentCast, Anthropic) live in the macOS Keychain or Windows Credential Manager via `keyring` (service `coldbook`), or in `.env`. No endpoint returns a key; the UI sees a fingerprint and label. Secrets are `SecretStr` in settings, never logged, and validation errors never echo submitted values.
+
+### Consequences
+- Back-ups of `data/` never contain keys. Demo mode uses a read-only stand-in keychain.
+
+---
+
+## ADR-004: Crypto amounts as integer base units
+
+**Date:** 2026-12-05 · **Status:** Accepted · **Owner:** Maintainer
+
+### Decision
+On-chain and Coinbase amounts are integers in each asset's base unit (sats, gwei, lamports, drops; `app/assets.py`), and Coinbase decimal strings stay strings until converted with `Decimal`. `amount_base` is a positive magnitude; direction comes from `tx_type`.
+
+### Consequences
+- Balances and lot math never drift. USD values and the Accounts-page amounts (bank-style money in two decimals) are floats; see ADR-012.
+
+---
+
+## ADR-005: Rebuild derived data instead of migrating it
+
+**Date:** 2026-12-06 · **Status:** Accepted · **Owner:** Maintainer
+
+### Decision
+Tables filled by sync (blockchain and Coinbase history, lots) are dropped and rebuilt on the next sync when `SCHEMA_VERSION` rises. Tables holding the user's own data (Accounts page, properties, manual assets, metals, `snapshot` history, `setting`) are never dropped; new columns are added in place with `ALTER TABLE` (`app/db.py`).
+
+### Consequences
+- No migration framework. A schema change to a user-data table must be additive.
+- The shipped demo database must be regenerated when `SCHEMA_VERSION` changes (a test enforces it).
+
+---
+
+## ADR-006: Server-rendered UI with Alpine.js and htmx, no build step
+
+**Date:** 2026-12-05 · **Status:** Accepted · **Owner:** Maintainer
+
+### Alternatives Considered
+- **React/Vite SPA:** rich tooling; needs Node and a build for every change.
+- **Jinja + HTMX + Alpine (chosen):** no Node in the install, no CDN, works under a strict CSP (with `'unsafe-eval'` for Alpine).
+
+### Consequences
+- Tailwind is prebuilt and committed; utilities not already compiled need a rebuild or hand-written rules added to both `input.css` and `app.css`.
+
+---
+
+## ADR-007: Money-moving features off by default, one key per permission
+
+**Date:** 2026-12-07 · **Status:** Accepted · **Owner:** Maintainer
+
+### Decision
+Buys, recurring buys, sends and portfolio moves exist but are off on a new install. Turning them on needs the warning accepted and a step-up. Each permission uses its own Coinbase key (View for sync, Trade for buys, Transfer for sends and moves), each scoped to one portfolio. Per-order, per-day and per-send caps, a stop switch and a fresh confirmation before every buy or send stay in place. Sends go only to addresses derived from the user's own hardware-wallet keys and stay with one owner. Orders and sends carry idempotency keys so a retry can never act twice.
+
+### Consequences
+- More keys to set up for users who want trading; the read-only path stays the simple default.
+
+---
+
+## ADR-008: Optional features as plugins
+
+**Date:** 2026-12-08 · **Status:** Accepted · **Owner:** Maintainer
+
+### Decision
+Features most users won't need, or that depend on another product in a fragile or unapproved way, are plugins under `app/plugins/`, off by default, switched in Settings → Plugins (`setting` `plugin:<id>`). Core code never imports a plugin unless it is on. Turning one off deletes what it read. Current plugins: Copilot Money (reads that app's private Mac cache; unofficial), AI import helper (sends a masked sample to Anthropic with the user's own key, only on button press), Phone access (ADR-011).
+
+---
+
+## ADR-009: Open source under MIT, with a first-run disclaimer
+
+**Date:** 2026-12-08 · **Status:** Accepted · **Owner:** Maintainer
+
+### Decision
+Publish the code under the MIT License. The app shows a disclaimer that must be accepted on first run (`app/legal.py`, `DISCLAIMER.md`, `TERMS_VERSION`): not financial, tax or legal advice; tax features follow US federal rules only. No real data anywhere in the repository; examples use "Jane Doe" and "Acme LLC".
+
+---
+
+## ADR-010: Demo mode on a shipped sample database
+
+**Date:** 2026-12-08 · **Status:** Accepted · **Owner:** Maintainer
+
+### Decision
+A made-up sample database (`app/sample/demo.db`, built by `app/demo_data.py` through the real sync code with fake clients) powers a Demo/Live switch and every screenshot. In demo mode the server blocks keychain writes, network access (socket guard), trading, sending, syncing and settings writes in the server, not just in the page. Going back to live data needs a step-up.
+
+---
+
+## ADR-011: Phone access through Tailscale serve, never Funnel
+
+**Date:** 2026-12-14 · **Status:** Accepted · **Owner:** Maintainer
+
+### Alternatives Considered
+- **Bind to the LAN:** breaks the loopback guarantee.
+- **Public tunnel (Tailscale Funnel, Cloudflare Tunnel):** puts the sign-in page on the internet.
+- **Tailscale serve (chosen):** HTTPS from the user's own tailnet forwarded to 127.0.0.1; the server still listens on loopback only.
+
+### Decision
+An opt-in plugin adds this computer's own Tailscale name (read from the Tailscale CLI, never hard-coded) and names the user allows to the host allow-list. Funnel is always refused. Turning sharing on or off needs a step-up from the computer itself. Passkeys are registered per address.
+
+---
+
+## ADR-012: Accounts page amounts as floats
+
+**Date:** 2026-12-12 · **Status:** Accepted · **Owner:** Maintainer
+
+### Context
+The Accounts page (bank, card, loan, investment accounts kept by hand, imported or linked) stores money in USD-like currencies with two decimals and quantities of holdings.
+
+### Decision
+`ledgertx.amount`, `balancepoint.balance`, `ledgeraccount.opening_balance`, `holding.quantity` and similar columns are SQLite REAL (Python `float`), rounded for display and totals. Crypto stays in integer base units (ADR-004).
+
+### Consequences
+- Sums of many rows can show sub-cent float error; code rounds to cents where totals are compared or shown.
+
+---
+
+## ADR-013: Product website in the same repository
+
+**Date:** 2026-12-08 · **Status:** Accepted · **Owner:** Maintainer
+
+### Decision
+The coldbook.app site lives in `site/` (static HTML/CSS/JS, no build step) and is deployed by GitHub Actions to a Cloudflare Worker on every push to `main` that touches `site/`. Screenshots come from demo mode only.
+
+---
+
+## ADR-014: Releases from a version tag
+
+**Date:** 2026-12-08 · **Status:** Accepted · **Owner:** Maintainer
+
+### Decision
+A release is the version in `pyproject.toml`, the matching top entry in `app/release_notes.py` (shown in Help → What's New) and a `v<version>` tag pushed by the maintainer. `.github/workflows/release.yml` checks the three match, runs the tests, builds the zip with `scripts/package.sh` (allow-list plus privacy scan) and publishes the GitHub release. Updating an install means running the new release's installer, which copies the code into the existing folder and never touches `data/`.
+
+---
+
+## Template for New Decisions
+
+```
+## ADR-XXX: Title
+
+**Date:** YYYY-MM-DD · **Status:** Proposed / Accepted / Superseded by ADR-YYY · **Owner:** ...
+
+### Context
+### Alternatives Considered
+### Decision
+### Consequences
+```
+
+## Index
+
+| ADR | Title | Status |
+|---|---|---|
+| 001 | Local-only app bound to loopback | Accepted |
+| 002 | Hardware wallets by public key only | Accepted |
+| 003 | Secrets in the OS keychain, write-only from the UI | Accepted |
+| 004 | Crypto amounts as integer base units | Accepted |
+| 005 | Rebuild derived data instead of migrating it | Accepted |
+| 006 | Server-rendered UI with Alpine.js and htmx, no build step | Accepted |
+| 007 | Money-moving features off by default, one key per permission | Accepted |
+| 008 | Optional features as plugins | Accepted |
+| 009 | Open source under MIT, with a first-run disclaimer | Accepted |
+| 010 | Demo mode on a shipped sample database | Accepted |
+| 011 | Phone access through Tailscale serve, never Funnel | Accepted |
+| 012 | Accounts page amounts as floats | Accepted |
+| 013 | Product website in the same repository | Accepted |
+| 014 | Releases from a version tag | Accepted |
