@@ -1943,3 +1943,9 @@ html.light .ac-pk-create .ac-form-foot { background: #fff; }
   .ph-qr-main { width: 100%; }
   .ph-qr-main > span { width: 70%; }
 }
+
+/* Send: the other owner's coins are already in Primary (no move needed) */
+.snd-ready { border: 1px solid rgba(52,211,153,.35); background: rgba(52,211,153,.07); border-radius: 14px; padding: 10px 12px; font-size: 12.5px; line-height: 1.5; color: var(--color-fg-2); }
+.snd-ready b { display: block; color: #6ee7b7; font-weight: 600; margin-bottom: 2px; }
+html.light .snd-ready { background: #ecfdf5; border-color: #6ee7b7; color: #44403c; }
+html.light .snd-ready b { color: #047857; }

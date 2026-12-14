@@ -21,7 +21,7 @@ from decimal import Decimal, InvalidOperation
 from sqlmodel import Session, select
 
 from app.assets import ASSETS
-from app.models import CoinbaseAccount, SendRequest, WalletAddress, utcnow
+from app.models import CoinbaseAccount, PortfolioMove, SendRequest, WalletAddress, utcnow
 from app.services import accounts as acc
 from app.services import ownership as own
 from app.services.coinbase import CoinbaseApiError, CoinbaseAuthError, CoinbaseUnreachable
@@ -189,6 +189,50 @@ def owners(s: Session) -> dict:
     return {"primary_entity": primary, "primary_name": entity_name(sh, primary), "entities": ents}
 
 
+def _slot_entity(sh: own.Shares, slot: str) -> str:
+    return (sh.entity("coinbase" if slot == "primary" else f"coinbase:{slot}")) or OTHER
+
+
+def moved_in(s: Session, asset: str, primary_balance: Decimal | None) -> dict[str, dict]:
+    """Coins of another owner already moved into Primary and not sent yet, per owner: {entity: {amount, at}}.
+
+    Counts moves from that owner's portfolio into Primary (minus moves back) since that owner's last send of
+    the coin, capped at Primary's balance. It tells the Send tab the move step is done, so it can say "ready
+    to send" instead of asking for a move again."""
+    sh = own.Shares(s)
+    primary = _slot_entity(sh, "primary")
+    last_send: dict[str, datetime] = {}
+    for r in s.exec(select(SendRequest).where(SendRequest.asset == asset)).all():
+        if r.status in ("failed", "cancelled") or not r.entity:
+            continue
+        if r.entity not in last_send or r.created_at > last_send[r.entity]:
+            last_send[r.entity] = r.created_at
+    out: dict[str, dict] = {}
+    moves = s.exec(select(PortfolioMove).where(PortfolioMove.currency == asset)
+                   .order_by(PortfolioMove.created_at)).all()
+    for m in moves:
+        if m.status == "failed" or "primary" not in (m.source, m.target) or m.source == m.target:
+            continue
+        other = m.target if m.source == "primary" else m.source
+        e = _slot_entity(sh, other)
+        if e == primary or (e in last_send and m.created_at <= last_send[e]):
+            continue
+        try:
+            amt = Decimal(m.amount)
+        except (InvalidOperation, ValueError):
+            continue
+        cur = out.setdefault(e, {"amount": Decimal(0), "at": None})
+        cur["amount"] = max(Decimal(0), cur["amount"] + (amt if m.target == "primary" else -amt))
+        if m.target == "primary":
+            cur["at"] = m.created_at
+    res = {}
+    for e, v in out.items():
+        amt = min(v["amount"], primary_balance) if primary_balance is not None else v["amount"]
+        if amt > 0:
+            res[e] = {"amount": float(amt), "at": _iso(v["at"]) if v["at"] else None}
+    return res
+
+
 def _pending_destinations(s: Session) -> set[str]:
     since = utcnow() - timedelta(days=3)
     return {r.address for r in s.exec(select(SendRequest).where(SendRequest.created_at >= since)).all()
@@ -291,7 +335,9 @@ def preview_send(s: Session, asset: str, amount: str, account: str, price_usd: f
     token = secrets.token_urlsafe(16)
     fi = fee_info(s, asset, have, price_usd)
     fee = Decimal(str(fi["network_fee"])) if fi["network_fee"] is not None else None
+    parked = moved_in(s, asset, have).get(who["entity"], {}).get("amount", 0.0) if who["needs_move_ack"] else 0.0
     q = {"token": token, "asset": asset, "amount": format(amt.normalize(), "f"), "usd_value": round(usd, 2),
+         "moved_in": parked, "move_covered": bool(who["needs_move_ack"] and parked > 0 and Decimal(str(parked)) >= amt),
          "account": account, "label": dest["label"], "address": dest["address"], "path_hint": dest["path_hint"],
          "coinbase_balance": float(have) if have is not None else None,
          "over_balance": bool(have is not None and amt > have),
@@ -309,7 +355,7 @@ def confirm_send(s: Session, token: str, address_checked: bool, moved_checked: b
     if not address_checked:
         raise TradingError("Tick the box to confirm you checked the address.")
     hit = _quotes.get(token)
-    if hit and hit[1].get("needs_move_ack") and not moved_checked:
+    if hit and hit[1].get("needs_move_ack") and not hit[1].get("move_covered") and not moved_checked:
         raise TradingError(f"Tick the box to confirm you moved these {hit[1]['entity_name']} coins into the "
                            f"Primary portfolio first.")
     hit = _quotes.pop(token, None)

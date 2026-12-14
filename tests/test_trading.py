@@ -382,6 +382,44 @@ def test_stop_server_warns_then_stops(client, monkeypatch):
     assert r.status_code == 200 and killed
 
 
+def test_personal_coins_already_moved_into_primary_are_ready_to_send(client, cb):
+    """After a Personal -> Primary move, Send says the coins are ready instead of asking for the move again,
+    and no 'I moved them' box is needed for up to that amount. A send uses them up."""
+    from datetime import timedelta
+
+    from app.models import CoinbaseAccount, PortfolioMove, utcnow
+
+    _save(client, "transfer", XFER)
+    biz = client.post("/api/ownership/businesses", json={"name": "Acme LLC", "pct": 50}, headers=H).json()["id"]
+    assert client.put("/api/ownership/accounts/coinbase", json={"include": True, "business": biz}, headers=H).status_code == 200
+    with Session(client.engine) as s:
+        bal = s.exec(select(CoinbaseAccount).where(CoinbaseAccount.currency == "BTC",
+                                                    CoinbaseAccount.portfolio == "primary")).first()
+        assert bal is not None and float(bal.balance) >= 0.02
+        t = utcnow() - timedelta(minutes=5)
+        s.add(PortfolioMove(idem="m1", source="personal", target="primary", currency="BTC", amount="0.02",
+                            note="to send to my Ledger", created_at=t))
+        s.add(PortfolioMove(idem="m2", source="personal", target="primary", currency="USD", amount="100",
+                            note="cash", created_at=t))
+        s.commit()
+    d = client.get("/api/transfers/destinations?asset=BTC").json()
+    assert d["moved_in"]["me"]["amount"] == pytest.approx(0.02) and biz not in d["moved_in"]
+
+    def preview(amount):
+        return client.post("/api/transfers/preview", json={"asset": "BTC", "amount": amount, "account": "acct1",
+                                                           "entity": "me"}, headers=H).json()
+
+    q = preview("0.05")  # more than was moved: the move step still applies
+    assert q["needs_move_ack"] is True and q["move_covered"] is False
+    q = preview("0.015")
+    assert q["move_covered"] is True and q["moved_in"] == pytest.approx(0.02)
+    r = client.post("/api/transfers/confirm", json={"token": q["token"], "address_checked": True}, headers=H)
+    assert r.status_code == 200 and r.json()["entity"] == "me"
+    # that send used them: the next Personal send asks for a move again
+    assert client.get("/api/transfers/destinations?asset=BTC").json()["moved_in"] == {}
+    assert preview("0.001")["move_covered"] is False
+
+
 def test_send_stays_with_one_owner(client, cb):
     _save(client, "transfer", XFER)
     with Session(client.engine) as s:
