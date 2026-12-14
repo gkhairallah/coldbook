@@ -1957,10 +1957,14 @@
                       <b>Coins you hold for someone else</b>
                       They go only to a Ledger account marked Not mine, and the app keeps them out of your and <span x-text="sndOwners?.primary_name"></span>'s totals. Sends leave from the Primary portfolio, so only send the part of Primary that isn't <span x-text="sndOwners?.primary_name"></span>'s.
                     </div>
-                    <div class="snd-move" x-show="sndNeedsMove() && snd.entity !== 'other'">
-                      <b x-text="'Move the ' + sndOwnerName() + ' coins into Primary first.'"></b>
-                      Coinbase only sends from the Primary portfolio. Move exactly this amount from <span x-text="sndOwnerName()"></span> to Primary first. It's instant, free and not a sale.
-                      <button type="button" class="block text-btc font-semibold mt-1" x-show="trAllPorts().length > 1" @click="startMove('personal', snd.asset, snd.amount)">Move it now →</button>
+                    <div class="snd-ready" x-show="sndNeedsMove() && snd.entity !== 'other' && sndCovered()">
+                      <b x-text="'Ready to send: ' + coinAmt(sndParked(), snd.asset) + ' ' + snd.asset + ' of ' + sndOwnerName() + ' coins are in Primary.'"></b>
+                      <span x-text="'You moved them from ' + sndOwnerName() + (sndParkedAt() ? ' on ' + whenText(sndParkedAt()) : '') + '. Coinbase sends only from the Primary portfolio, so that was the one extra step. Now pick the Ledger account below.'"></span>
+                    </div>
+                    <div class="snd-move" x-show="sndNeedsMove() && snd.entity !== 'other' && !sndCovered()">
+                      <b x-text="sndOwnerName() + ' coins can be sent. They just need to be in Primary first.'"></b>
+                      <span x-text="'Coinbase sends only from the Primary portfolio. Move ' + (sndShortfall() > 0 ? coinAmt(sndShortfall(), snd.asset) + ' ' + snd.asset : 'the amount you want to send') + ' from ' + sndOwnerName() + ' to Primary (instant, free and not a sale), then come back and send it here.' + (sndParked() > 0 ? ' ' + coinAmt(sndParked(), snd.asset) + ' ' + snd.asset + ' is already there from an earlier move.' : '')"></span>
+                      <button type="button" class="block text-btc font-semibold mt-1" x-show="trAllPorts().length > 1" @click="startMove('personal', snd.asset, sndShortfall() > 0 ? amtText(sndShortfall()) : snd.amount)">Move it now →</button>
                     </div>
                     <label class="block"><span class="text-[12px] font-semibold text-fg-2">To</span>
                       <select class="input !pl-3 mt-1.5" x-model="snd.account" @change="sndQuote = null" :disabled="!sndMatches().length">
@@ -1996,7 +2000,7 @@
                           <input type="checkbox" class="mt-0.5" x-model="sndChecked">
                           <span>I checked this address belongs to my Ledger</span>
                         </label>
-                        <label class="flex items-start gap-2.5 text-[12.5px] cursor-pointer" x-show="sndQuote.needs_move_ack">
+                        <label class="flex items-start gap-2.5 text-[12.5px] cursor-pointer" x-show="sndQuote.needs_move_ack && !sndQuote.move_covered">
                           <input type="checkbox" class="mt-0.5" x-model="sndMoved">
                           <span x-text="sndQuote.entity === 'other' ? 'These coins in Primary belong to someone else, not ' + sndQuote.primary_name : 'I moved these ' + sndQuote.entity_name + ' coins into the Primary portfolio first, so no ' + sndQuote.primary_name + ' coins leave'"></span>
                         </label>

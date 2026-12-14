@@ -14,7 +14,7 @@
     dcaAdding: false,
     dcaForm: { asset: "BTC", funding: "USD", portfolio: "primary", amount_usd: "25", frequency: "weekly", weekday: 0, day_of_month: 1, time: "09:00", mode: "maker", fallback: "market" },
     recvAsset: "BTC", recvAddr: null,
-    snd: { asset: "BTC", amount: "", account: "", entity: "" }, sndDest: [], sndBal: null, sndQuote: null, sndChecked: false,
+    snd: { asset: "BTC", amount: "", account: "", entity: "" }, sndDest: [], sndMovedIn: {}, sndBal: null, sndQuote: null, sndChecked: false,
     sndOwners: null, sndMoved: false, sndFee: null, sndShort: false,
     keyEdit: { trade: false, transfer: false, personal_view: false, personal_trade: false, personal_transfer: false },
     keyErr: { trade: "", transfer: "", personal_view: "", personal_trade: "", personal_transfer: "" },
@@ -144,6 +144,7 @@
         this.sndDest = d.destinations; this.sndBal = d.coinbase_balance;
         this.sndFee = d.network_fee != null ? { fee: d.network_fee, usd: d.network_fee_usd, max: d.max_send } : null;
         this.sndOwners = { primary_entity: d.primary_entity, primary_name: d.primary_name, entities: d.entities || [] };
+        this.sndMovedIn = d.moved_in || {};
         if (!this.sndOwners.entities.some((e) => e.id === this.snd.entity)) this.snd.entity = d.primary_entity || this.sndOwners.entities[0]?.id || "";
         this.pickSendDest();
       } catch (_) { this.sndDest = []; }
@@ -153,6 +154,15 @@
     sndMatches() { return this.sndDest.filter((d) => this.sndDestOk(d)); },
     sndOwnerName() { return (this.sndOwners?.entities || []).find((e) => e.id === this.snd.entity)?.name || "these"; },
     sndNeedsMove() { return !!this.sndOwners && this.snd.entity !== this.sndOwners.primary_entity; },
+    // This owner's coins already moved into Primary and not sent yet (from the server's move history).
+    sndParked() { return (this.sndMovedIn || {})[this.snd.entity]?.amount || 0; },
+    sndParkedAt() { return (this.sndMovedIn || {})[this.snd.entity]?.at; },
+    sndCovered() {
+      const a = parseFloat(this.snd.amount), p = this.sndParked();
+      return this.sndNeedsMove() && p > 0 && (!(a > 0) || a <= p + 1e-12);
+    },
+    // How much still has to move into Primary for the amount typed (all of it when nothing is typed).
+    sndShortfall() { const a = parseFloat(this.snd.amount); return a > 0 ? Math.max(0, a - this.sndParked()) : 0; },
     pickSendDest() {
       this.sndQuote = null; this.sndChecked = false; this.sndMoved = false;
       if (!this.sndDestOk(this.sndDest.find((x) => x.account === this.snd.account))) this.snd.account = this.sndMatches()[0]?.account || "";

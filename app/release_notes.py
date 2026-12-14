@@ -13,6 +13,16 @@ ROOT = Path(__file__).resolve().parent.parent
 
 RELEASES: list[dict] = [
     {
+        "version": "0.8.19",
+        "build": 29,
+        "date": "2026-12-14",
+        "title": "Clearer sends of Personal coins",
+        "highlights": [],
+        "fixes": [
+            "Send now says plainly that Personal coins can be sent: Coinbase only sends from the Primary portfolio, so they just need to be moved there first. Once you have moved them, Send says \"Ready to send\" with the amount and when you moved it, instead of asking for the move again, and you no longer tick \"I moved these coins\" for that amount.",
+        ],
+    },
+    {
         "version": "0.8.18",
         "build": 28,
         "date": "2026-12-14",

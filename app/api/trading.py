@@ -413,7 +413,8 @@ def destinations(asset: str, s: Session = Depends(get_session)):
     bal = Decimal(row.balance) if row else None
     return {"asset": asset, "destinations": transfers.destinations(s, asset),
             "coinbase_balance": float(bal) if bal is not None else None,
-            **transfers.fee_info(s, asset, bal, _prices.usd_of(asset)), **transfers.owners(s)}
+            **transfers.fee_info(s, asset, bal, _prices.usd_of(asset)), **transfers.owners(s),
+            "moved_in": transfers.moved_in(s, asset, bal)}
 
 
 @router.post("/api/transfers/preview")
