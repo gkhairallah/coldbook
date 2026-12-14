@@ -16,7 +16,7 @@ from app.db import get_session
 from app.models import CoinbaseAccount, DcaPlan, PortfolioMove, SendRequest, TradeOrder
 from app.services import accounts as acc
 from app.services import moves, trading, transfers
-from app.services.coinbase import CoinbaseApiError, CoinbaseAuthError
+from app.services.coinbase import CoinbaseApiError, CoinbaseAuthError, CoinbaseUnreachable
 
 log = logging.getLogger(__name__)
 STEP_UP = Depends(require_recent_auth)  # confirm with password or passkey within 5 minutes
@@ -42,7 +42,8 @@ def guarded(fn):
         except acc.KeychainUnavailable as exc:
             raise HTTPException(503, str(exc)) from exc
         except (httpx.TransportError, RuntimeError) as exc:
-            if isinstance(exc, RuntimeError) and not str(exc).startswith("Coinbase"):
+            if isinstance(exc, RuntimeError) and not isinstance(exc, CoinbaseUnreachable) \
+                    and not str(exc).startswith("Coinbase"):
                 raise
             raise HTTPException(503, "Couldn't reach Coinbase. Check the connection and try again.") from exc
 

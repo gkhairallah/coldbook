@@ -40,6 +40,13 @@ class FakeCoinbase:
         self.reject_post_only = 0
         self.send_error = None
         self.send_fee = None
+        self.lose_answers = 0  # requests Coinbase acts on, but whose answer never arrives
+        self.unreachable = 0  # requests that never reach Coinbase
+
+    def _lost(self):
+        if self.lose_answers:
+            self.lose_answers -= 1
+            raise httpx.ReadTimeout("answer lost")
 
     def __call__(self, req: httpx.Request):
         import base64
@@ -48,6 +55,9 @@ class FakeCoinbase:
         kid = json.loads(base64.urlsafe_b64decode(tok.split(".")[0] + "=="))["kid"]
         path = req.url.path
         body = json.loads(req.content) if req.content else {}
+        if self.unreachable and req.method == "POST":
+            self.unreachable -= 1
+            raise httpx.ConnectError("no route to Coinbase")
         if path.endswith("/key_permissions"):
             t, x = PERMS[kid]
             return httpx.Response(200, json={"can_view": True, "can_trade": t, "can_transfer": x,
@@ -70,6 +80,10 @@ class FakeCoinbase:
                                              "best_ask": self.ask, "is_max": False, "preview_id": "pv1"})
         if path.endswith("/orders") and req.method == "POST":
             assert kid == TRADE[0], "orders must use the Trade key"
+            dup = next((o for o in self.orders.values() if o.get("client_order_id") == body["client_order_id"]), None)
+            if dup:  # Coinbase: a repeated client_order_id returns the existing order, never a second one
+                self._lost()
+                return httpx.Response(200, json={"success": True, "success_response": {"order_id": dup["order_id"]}})
             self.posted.append(body)
             cfg = body["order_configuration"]
             if "limit_limit_gtd" in cfg and self.reject_post_only:
@@ -77,14 +91,20 @@ class FakeCoinbase:
                 return httpx.Response(200, json={"success": False, "error_response": {
                     "new_order_failure_reason": "INVALID_LIMIT_PRICE_POST_ONLY", "message": "would cross"}})
             oid = f"o{len(self.posted)}"
-            o = {"order_id": oid, "status": "OPEN", "filled_size": "0", "filled_value": "0", "total_fees": "0", "cfg": cfg}
+            o = {"order_id": oid, "client_order_id": body["client_order_id"], "status": "OPEN", "filled_size": "0",
+                 "filled_value": "0", "total_fees": "0", "cfg": cfg}
             if "market_market_ioc" in cfg or self.fill_on_create:
                 q = float(cfg.get("market_market_ioc", {}).get("quote_size") or 0) or \
                     float(cfg["limit_limit_gtd"]["base_size"]) * float(cfg["limit_limit_gtd"]["limit_price"])
                 o.update(status="FILLED", filled_value=f"{q * 0.994:.2f}", total_fees=f"{q * 0.006:.2f}",
                          filled_size=f"{q * 0.994 / 50010:.8f}")
             self.orders[oid] = o
+            self._lost()
             return httpx.Response(200, json={"success": True, "success_response": {"order_id": oid}})
+        if path.endswith("/orders/historical/batch"):
+            pid = req.url.params["product_ids"]
+            return httpx.Response(200, json={"orders": [
+                {k: v for k, v in o.items() if k != "cfg"} | {"product_id": pid} for o in self.orders.values()]})
         if "/orders/historical/" in path:
             return httpx.Response(200, json={"order": self.orders[path.rsplit("/", 1)[1]]})
         if path.endswith("/orders/batch_cancel"):
@@ -97,11 +117,18 @@ class FakeCoinbase:
             return httpx.Response(200, json={"data": {"id": "a1", "address": "bc1qcoinbasedeposit", "network": "bitcoin"}})
         if path.endswith("/transactions") and req.method == "POST":
             assert kid == XFER[0], "sends must use the Transfer key"
-            self.sends.append(body)
             if self.send_error:
                 return httpx.Response(400, json={"errors": [{"id": "validation_error", "message": self.send_error}]})
+            if not any(x["idem"] == body["idem"] for x in self.sends):  # Coinbase: same idem = same send
+                self.sends.append(body)
+            self._lost()
             net = {"transaction_fee": {"amount": self.send_fee, "currency": "BTC"}} if self.send_fee else {}
             return httpx.Response(201, json={"data": {"id": "t1", "status": "pending", "network": net}})
+        if path.endswith("/transactions") and req.method == "GET":
+            return httpx.Response(200, json={"data": [
+                {"id": f"t{i + 1}", "type": "send", "status": "pending", "created_at": trading.utcnow().isoformat(),
+                 "amount": {"amount": "-" + x["amount"], "currency": x["currency"]}, "to": {"address": x["to"]},
+                 "network": {"hash": "cd" * 32}} for i, x in enumerate(self.sends)]})
         if "/transactions/" in path:
             return httpx.Response(200, json={"data": {"id": "t1", "status": "completed", "network": {"hash": "ab" * 32}}})
         return httpx.Response(404, json={"message": f"no route {path}"})
@@ -109,6 +136,7 @@ class FakeCoinbase:
 
 @pytest.fixture()
 def cb(monkeypatch):
+    monkeypatch.setattr("app.services.coinbase.time.sleep", lambda s: None)  # retries without waiting
     fake = FakeCoinbase()
     monkeypatch.setattr(trading, "_transport", httpx.MockTransport(fake))
     trading._products.clear()
@@ -420,3 +448,75 @@ def test_master_switch_blocks_buys_sends_and_moves(client, fake_keychain):
     r = client.post("/api/transfers/preview", json={"asset": "BTC", "amount": "0.001", "account": "acct1"}, headers=H)
     assert r.status_code == 422 and "off" in r.json()["detail"]
     assert client.post("/api/trading/enable", json={"acknowledged": True}, headers=H).json()["enabled"] is True
+
+
+def test_buy_whose_answer_was_lost_is_found_not_stuck(client, cb):
+    _save(client, "trade", TRADE)
+    cb.lose_answers = 5  # Coinbase places the order, but no answer ever arrives (every retry too)
+    with Session(client.engine) as s:
+        o = trading.place(s, "BTC", "USD", 20, "market")
+        assert o.status == "working" and "Checking again" in o.error
+        assert len(cb.orders) == 1  # the retries reused the client_order_id: one order on Coinbase
+        trading.tick(s)  # looks it up by client_order_id and follows it from there
+        row = s.get(TradeOrder, o.id)
+        assert row.status == "filled" and row.error is None and float(row.filled_base) > 0
+        assert len(cb.orders) == 1  # never placed again
+
+
+def test_buy_that_never_reached_coinbase_fails_after_a_while(client, cb):
+    _save(client, "trade", TRADE)
+    cb.unreachable = 5
+    with Session(client.engine) as s:
+        o = trading.place(s, "BTC", "USD", 20, "maker")
+        assert o.status == "working" and not cb.orders
+        assert trading.spent_today(s) == 20  # still counts toward the daily cap while unknown
+        trading.tick(s)
+        assert s.get(TradeOrder, o.id).status == "working"  # too early to be sure
+        trading.tick(s, now=trading.utcnow() + timedelta(minutes=16))
+        row = s.get(TradeOrder, o.id)
+        assert row.status == "failed" and "never received" in row.error and not cb.orders
+        assert trading.spent_today(s) == 0  # the cap is free again
+
+
+def test_stop_finds_and_cancels_an_unconfirmed_buy(client, cb):
+    _save(client, "trade", TRADE)
+    cb.lose_answers = 5
+    with Session(client.engine) as s:
+        o = trading.place(s, "BTC", "USD", 20, "maker")
+        assert trading.stop_all(s) == 1  # found by client_order_id, then cancelled
+        row = s.get(TradeOrder, o.id)
+        assert row.status == "cancelled" and cb.orders["o1"]["status"] == "CANCELLED"
+
+
+def test_send_whose_answer_was_lost_is_found_not_stuck(client, cb):
+    _save(client, "transfer", XFER)
+    q = client.post("/api/transfers/preview", json={"asset": "BTC", "amount": "0.01", "account": "acct1"}, headers=H).json()
+    cb.lose_answers = 5
+    r = client.post("/api/transfers/confirm", json={"token": q["token"], "address_checked": True}, headers=H).json()
+    assert r["status"] == "pending" and len(cb.sends) == 1  # the retries reused the idem: one send
+    with Session(client.engine) as s:
+        transfers.tick_sends(s)
+        row = s.exec(select(SendRequest)).one()
+        assert row.coinbase_tx_id == "t1" and row.error is None
+        transfers.tick_sends(s)  # then followed like any other send
+        assert s.exec(select(SendRequest)).one().status == "completed"
+    assert len(cb.sends) == 1
+
+
+def test_send_that_never_reached_coinbase_fails_after_a_while(client, cb):
+    _save(client, "transfer", XFER)
+    q = client.post("/api/transfers/preview", json={"asset": "BTC", "amount": "0.01", "account": "acct1"}, headers=H).json()
+    cb.unreachable = 5
+    r = client.post("/api/transfers/confirm", json={"token": q["token"], "address_checked": True}, headers=H).json()
+    assert r["status"] == "pending" and not cb.sends
+    with Session(client.engine) as s:
+        transfers.tick_sends(s)
+        assert s.exec(select(SendRequest)).one().status == "pending"  # too early to be sure
+        row = s.exec(select(SendRequest)).one()
+        row.created_at = trading.utcnow() - timedelta(minutes=16)
+        s.add(row)
+        s.commit()
+        transfers.tick_sends(s)
+        row = s.exec(select(SendRequest)).one()
+        assert row.status == "failed" and "never received" in row.error
+    assert not cb.sends

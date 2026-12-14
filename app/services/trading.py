@@ -33,7 +33,7 @@ from sqlmodel import Session, select
 from app.assets import ASSETS
 from app.models import DcaPlan, TradeOrder, utcnow
 from app.services import accounts as acc
-from app.services.coinbase import CoinbaseApiError, CoinbaseClient
+from app.services.coinbase import CoinbaseApiError, CoinbaseAuthError, CoinbaseClient, CoinbaseUnreachable
 
 log = logging.getLogger(__name__)
 
@@ -336,10 +336,10 @@ def place(s: Session, asset: str, funding: str, amount: float, mode: str, fallba
         s.refresh(o)
         try:
             _submit(s, c, o, mode, max_price=max_price)
-        except TradingError as exc:
+        except (TradingError, CoinbaseApiError, CoinbaseAuthError) as exc:
             o.status, o.error = "failed", str(exc)
-        except CoinbaseApiError as exc:
-            o.status, o.error = "failed", str(exc)
+        except CoinbaseUnreachable as exc:  # before the order was sent (quotes, product info): nothing placed
+            o.status, o.error = "failed", f"{exc}. Nothing was bought."
         o.updated_at = utcnow()
         s.add(o)
         s.commit()
@@ -365,8 +365,20 @@ def _submit(s: Session, c: CoinbaseClient, o: TradeOrder, kind: str, max_price: 
         if max_price is not None and info["price"] > max_price:
             raise TradingError("The price moved more than 1% since your quote. Review the buy again.")
         coid = f"{o.client_order_id}-{len(atts) + 1}"
-        r = c.post(f"{BROKERAGE}/orders", {"client_order_id": coid, "product_id": o.product_id, "side": "BUY",
-                                           "order_configuration": cfg})
+        try:
+            r = c.post(f"{BROKERAGE}/orders", {"client_order_id": coid, "product_id": o.product_id, "side": "BUY",
+                                               "order_configuration": cfg})
+        except CoinbaseUnreachable:
+            # The order may or may not exist on Coinbase. Keep following it: the tick looks it up by its
+            # client_order_id (see _confirm), so it is never left stuck and never placed twice.
+            atts.append({"order_id": None, "client_order_id": coid, "kind": kind, "price": float(info["price"]),
+                         "status": UNCONFIRMED, "filled_size": "0", "filled_value": "0", "fees": "0",
+                         "at": utcnow().isoformat()})
+            o.attempts = json.dumps(atts)
+            o.status = "working"
+            o.error = "Couldn't reach Coinbase to confirm this order. Checking again shortly."
+            o.deadline = utcnow() + timedelta(minutes=window) if kind == "maker" else None
+            return
         if r.get("success"):
             oid = (r.get("success_response") or {}).get("order_id")
             atts.append({"order_id": oid, "client_order_id": coid, "kind": kind, "price": float(info["price"]),
@@ -401,6 +413,26 @@ def _friendly(reason: str, msg: str) -> str:
 # ---------------------------------------------------------------------------
 
 DONE = {"FILLED", "CANCELLED", "EXPIRED", "FAILED"}
+UNCONFIRMED = "UNCONFIRMED"  # sent, but Coinbase's answer never arrived
+NOT_PLACED = "NOT_PLACED"  # looked up afterwards: Coinbase has no such order
+CONFIRM_GIVE_UP = timedelta(minutes=15)  # after this long with no trace on Coinbase, the order never arrived
+
+
+def _confirm(c: CoinbaseClient, o: TradeOrder, a: dict, now: datetime) -> None:
+    """Find an attempt whose answer was lost, by its client_order_id. Read only: never places anything."""
+    at = datetime.fromisoformat(a["at"])
+    at = at.replace(tzinfo=timezone.utc) if at.tzinfo is None else at
+    since = (at - timedelta(minutes=2)).strftime("%Y-%m-%dT%H:%M:%SZ")
+    d = c.get(f"{BROKERAGE}/orders/historical/batch?product_ids={o.product_id}&order_side=BUY"
+              f"&start_date={since}&limit=100") or {}
+    hit = next((x for x in d.get("orders") or [] if x.get("client_order_id") == a["client_order_id"]), None)
+    if hit:
+        a["order_id"], a["status"] = hit.get("order_id"), hit.get("status") or "OPEN"
+        o.error = None
+        log.info("Buy %s: found order %s on Coinbase after a lost answer", o.id, a["order_id"])
+    elif now - at >= CONFIRM_GIVE_UP:
+        a["status"] = NOT_PLACED
+        log.warning("Buy %s: Coinbase has no order %s; it was never placed", o.id, a["client_order_id"])
 
 
 def _refresh_attempt(c: CoinbaseClient, a: dict) -> dict:
@@ -433,13 +465,23 @@ def _finish(o: TradeOrder, c: CoinbaseClient) -> bool:
 def follow(s: Session, o: TradeOrder, c: CoinbaseClient, now: datetime | None = None) -> None:
     now = now or utcnow()
     atts = _attempts(o)
+    if atts and atts[-1].get("status") == UNCONFIRMED:
+        _confirm(c, o, atts[-1], now)
+        o.attempts = json.dumps(atts)
+        if atts[-1]["status"] == UNCONFIRMED:
+            return  # not found yet; look again on the next tick
+        if atts[-1]["status"] == NOT_PLACED:
+            o.status = "failed" if Decimal(o.filled_value) == 0 else "partial"
+            o.error = "Coinbase never received this order, so nothing was bought with it."
+            return
     cur = atts[-1] if atts and atts[-1].get("order_id") else None
     if cur is None:
         o.status = "failed" if Decimal(o.filled_value) == 0 else "partial"
         return
     _refresh_attempt(c, cur)
     deadline = o.deadline.replace(tzinfo=timezone.utc) if o.deadline and o.deadline.tzinfo is None else o.deadline
-    if cur["status"] not in DONE and cur["kind"] == "maker" and deadline and now >= deadline:
+    paused = limits(s)["paused"]
+    if cur["status"] not in DONE and (paused or (cur["kind"] == "maker" and deadline and now >= deadline)):
         try:
             c.post(f"{BROKERAGE}/orders/batch_cancel", {"order_ids": [cur["order_id"]]})
         except CoinbaseApiError as exc:
@@ -458,7 +500,7 @@ def follow(s: Session, o: TradeOrder, c: CoinbaseClient, now: datetime | None = 
     if cur["status"] == "FAILED":
         o.status, o.error = ("partial" if Decimal(o.filled_value) else "failed"), "Coinbase marked the order failed"
         return
-    if limits(s)["paused"]:
+    if paused:
         o.status = "partial" if Decimal(o.filled_value) else "cancelled"
         o.error = "Stopped: trading was turned off"
         return
@@ -500,7 +542,7 @@ def tick(s: Session, now: datetime | None = None) -> int:
                 continue
             try:
                 follow(s, o, c, now)
-            except CoinbaseApiError as exc:
+            except (CoinbaseApiError, CoinbaseUnreachable) as exc:
                 o.error = str(exc)
             except Exception:
                 log.exception("Following buy %s failed", o.id)
@@ -531,12 +573,18 @@ def stop_all(s: Session) -> int:
             if c is None:
                 continue
             atts = _attempts(o)
+            for a in atts:
+                if a.get("status") == UNCONFIRMED:  # find it first, so it can be cancelled too
+                    try:
+                        _confirm(c, o, a, utcnow())
+                    except Exception as exc:
+                        log.warning("Couldn't look up buy %s on Coinbase: %s", o.id, exc)
             ids = [a["order_id"] for a in atts if a.get("order_id") and a.get("status") not in DONE]
             if ids:
                 try:
                     c.post(f"{BROKERAGE}/orders/batch_cancel", {"order_ids": ids})
                     n += len(ids)
-                except CoinbaseApiError as exc:
+                except (CoinbaseApiError, CoinbaseUnreachable) as exc:
                     log.warning("Cancel failed: %s", exc)
             for a in atts:
                 if a.get("order_id") and a.get("status") not in DONE:
@@ -546,6 +594,12 @@ def stop_all(s: Session) -> int:
                         pass
             _totals(o, atts)
             o.attempts = json.dumps(atts)
+            if any(a.get("status") == UNCONFIRMED for a in atts):
+                # Still unknown whether Coinbase has it: keep following it (the tick cancels it once found).
+                o.error = "Stopped. Still checking Coinbase for an order whose answer was lost."
+                o.updated_at = utcnow()
+                s.add(o)
+                continue
             o.status = "partial" if Decimal(o.filled_value) else "cancelled"
             o.error = "Stopped: trading was turned off"
             o.updated_at = utcnow()

@@ -235,7 +235,7 @@ class PortfolioMove(SQLModel, table=True):
     amount: str  # decimal string, in `currency`
     usd_value: float | None = None
     note: str
-    status: str = Field(default="completed", index=True)  # completed | failed
+    status: str = Field(default="completed", index=True)  # completed | failed | unconfirmed (answer lost; see moves.match_legs)
     error: str | None = None
     source_tx_id: str | None = None  # CoinbaseTx id of the outgoing leg (source portfolio)
     target_tx_id: str | None = None  # CoinbaseTx id of the incoming leg (target portfolio)

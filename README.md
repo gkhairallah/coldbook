@@ -95,7 +95,7 @@ uv run pytest     # runs offline with fakes; no keys or network needed
 | Plugins | `app/plugins/` |
 | UI (Jinja2 + Alpine.js + htmx, prebuilt Tailwind CSS) | `app/templates/`, `app/static/` |
 
-Amounts are stored as integer base units or exact decimals, never floats. See [CONTRIBUTING.md](CONTRIBUTING.md) before opening a pull request.
+Crypto amounts are stored as integer base units or exact decimals, never floats; USD values and the Accounts page money columns are floats rounded for display (see [docs/DECISIONS.md](docs/DECISIONS.md)). See [CONTRIBUTING.md](CONTRIBUTING.md) before opening a pull request.
 
 ## License
 

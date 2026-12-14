@@ -25,3 +25,33 @@ bin/tailwindcss
 
 # Packages built by scripts/package.sh
 dist/
+
+# Maintainer-only working files (Launchpad governance and notes). They live in the maintainer's local copy
+# and must never be committed to this public repository.
+CLAUDE.local.md
+AGENTS.md
+MEMORY.md
+.launchpad-version
+.launchpad-project.json
+.claude/
+.claude-active-session
+docs/SECURITY.md
+docs/OPERATIONS_RUNBOOK.md
+docs/OPERATIONS.md
+docs/CONTRIBUTOR_GUIDE.md
+docs/FEATURES.md
+docs/RISK_REGISTER.md
+docs/INFRASTRUCTURE_MAP.md
+docs/SESSION_HANDOFF.md
+docs/PRD.md
+docs/HLD.md
+docs/LLD.md
+docs/CONTRACTS.md
+docs/TEST_STRATEGY.md
+docs/DATA_MODEL.md
+docs/API_REFERENCE.md
+docs/RETRODOC_CHANGELOG.md
+docs/RETRODOC_REVIEW.md
+docs/AUDIT_CHANGELOG.md
+docs/archive/
+docs/plans/

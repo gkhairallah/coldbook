@@ -44,6 +44,11 @@ class CoinbaseAuthError(RuntimeError):
     pass
 
 
+class CoinbaseUnreachable(RuntimeError):
+    """Coinbase couldn't be reached, or kept answering 429/5xx after retries. For a write (an order, a send,
+    a move) it is unknown whether Coinbase acted on it, so callers look it up before calling it failed."""
+
+
 class CoinbaseApiError(RuntimeError):
     """Coinbase answered 4xx with a reason (e.g. insufficient funds). The message is Coinbase's own."""
 
@@ -115,12 +120,15 @@ class CoinbaseClient:
     def get(self, path_and_query: str) -> dict:
         return self.request("GET", path_and_query)
 
-    def post(self, path: str, body: dict | None = None) -> dict:
+    def post(self, path: str, body: dict | None = None, idempotent: bool = True) -> dict:
         """Write calls (orders, sends, addresses). Callers pass an idempotency key in the body
-        (client_order_id / idem), so retrying after a dropped connection can't double-spend."""
-        return self.request("POST", path, body or {})
+        (client_order_id / idem), so retrying after a dropped connection can't double-spend. A call without
+        one (portfolio moves) passes idempotent=False: it is retried only when it surely never reached
+        Coinbase (no connection, or 429), and otherwise raises CoinbaseUnreachable at once."""
+        return self.request("POST", path, body or {}, idempotent=idempotent)
 
-    def request(self, method: str, path_and_query: str, body: dict | None = None) -> dict:
+    def request(self, method: str, path_and_query: str, body: dict | None = None,
+                idempotent: bool = True) -> dict:
         path = urlsplit(path_and_query).path
         for attempt in range(5):
             wait = self.min_interval - (time.monotonic() - self._last)
@@ -132,13 +140,16 @@ class CoinbaseClient:
                 r = self.http.request(method, path_and_query, json=body,
                                       headers={"Authorization": f"Bearer {token}"})
             except httpx.TransportError as exc:
-                if attempt == 4:
-                    raise
+                never_sent = isinstance(exc, (httpx.ConnectError, httpx.ConnectTimeout))
+                if attempt == 4 or not (idempotent or never_sent):
+                    raise CoinbaseUnreachable(f"Couldn't reach Coinbase ({type(exc).__name__})") from exc
                 log.warning("Coinbase request failed (%s); retrying", type(exc).__name__)
                 time.sleep(1 + attempt)
                 continue
             if r.status_code in (401, 403):
                 raise CoinbaseAuthError(self.auth_help % r.status_code)
+            if r.status_code >= 500 and not idempotent:
+                raise CoinbaseUnreachable(f"Coinbase answered HTTP {r.status_code}")
             if r.status_code == 429 or r.status_code >= 500:
                 log.warning("Coinbase HTTP %d; retrying", r.status_code)
                 time.sleep(min(2 ** attempt, 20))
@@ -146,7 +157,7 @@ class CoinbaseClient:
             if r.status_code >= 400:
                 raise CoinbaseApiError(_error_text(r), r.status_code)
             return r.json() if r.content else {}
-        raise RuntimeError("Coinbase kept failing; try again later")
+        raise CoinbaseUnreachable("Coinbase kept failing; try again later")
 
     def pages(self, path: str):
         nxt: str | None = f"{path}{'&' if '?' in path else '?'}limit=100"

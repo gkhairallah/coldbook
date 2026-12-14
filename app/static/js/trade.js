@@ -217,7 +217,8 @@
       if (!this.mvIdem) this.mvIdem = "mv-" + (crypto.randomUUID ? crypto.randomUUID() : Date.now() + "-" + Math.random());
       try {
         const m = await this.send("POST", "/api/moves", { ...this.mv, amount: String(this.mv.amount), idem: this.mvIdem });
-        this.notify(`Moved ${m.currency === "USD" ? this.usd(m.amount) : m.amount + " " + m.currency} to ${m.target_name}`);
+        if (m.status === "unconfirmed") this.notify(m.error);
+        else this.notify(`Moved ${m.currency === "USD" ? this.usd(m.amount) : m.amount + " " + m.currency} to ${m.target_name}`);
         this.mv.amount = ""; this.mv.note = ""; this.mvConfirm = false; this.mvIdem = "";
         await this.loadTrading(); this.refreshPortfolio();
       } catch (e) { this.trErr = e.message; this.mvIdem = ""; }
