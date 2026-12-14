@@ -11,7 +11,7 @@ site/
     404.html         not-found page
     site.css         all styles
     site.js          screenshot Light/Dark switch, feature viewer
-    _headers         security headers (strict CSP, no third-party anything)
+    _headers         security headers (strict CSP; the only third party is Google Analytics)
     _redirects       /download -> latest GitHub release, /github -> repo
     fonts/           Archivo (self-hosted, SIL Open Font License)
     img/             screenshots from the demo database, og.png
