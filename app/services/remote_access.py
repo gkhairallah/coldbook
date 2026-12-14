@@ -99,9 +99,13 @@ def _read_tailscale() -> tuple[list[str], bool, str]:
     try:
         out = subprocess.run([exe, "status", "--json"], capture_output=True, text=True, timeout=4,
                              stdin=subprocess.DEVNULL, check=False)
+    except (OSError, subprocess.SubprocessError) as e:
+        return [], True, f"Couldn't run Tailscale at {exe} ({type(e).__name__}: {e})"[:300]
+    try:
         data = json.loads(out.stdout or "{}")
-    except (OSError, subprocess.SubprocessError, ValueError) as e:
-        return [], True, f"Couldn't ask Tailscale for this computer's name ({type(e).__name__})"
+    except ValueError:
+        said = " ".join((out.stderr or out.stdout or "").split())[:200]
+        return [], True, f"Tailscale at {exe} didn't answer (exit {out.returncode}: {said or 'no output'})"
     me = data.get("Self") or {}
     names = []
     dns = str(me.get("DNSName") or "").strip().lower().rstrip(".")
@@ -121,8 +125,8 @@ def detect(force: bool = False) -> dict:
             return dict(_detected)
     names, found, err = _read_tailscale()
     with _lock:
-        if names != _detected["names"]:
-            log.info("Tailscale name for phone access: %s", ", ".join(names) or "none")
+        if names != _detected["names"] or err != _detected["error"]:
+            log.info("Tailscale name for phone access: %s%s", ", ".join(names) or "none", f" ({err})" if err else "")
         _detected.update(names=names, at=time.time(), found_cli=found, error=err)
         return dict(_detected)
 

@@ -18,7 +18,7 @@ RELEASES: list[dict] = [
         "date": "2026-12-14",
         "title": "Open Coldbook from your phone with Tailscale",
         "highlights": [
-            ("Phone access", "With Tailscale on your computer and phone and "tailscale serve --bg 8787" run once, Coldbook opens at your computer's Tailscale address from your phone. Coldbook finds that address itself and lets in only that name (plus any you allow), never Tailscale Funnel. Turn it off or allow more addresses in Settings → Security → Phone access."),
+            ("Phone access", "With Tailscale on your computer and phone and \"tailscale serve --bg 8787\" run once, Coldbook opens at your computer's Tailscale address from your phone. Coldbook finds that address itself and lets in only that name (plus any you allow), never Tailscale Funnel. Turn it off or allow more addresses in Settings → Security → Phone access."),
         ],
         "fixes": [
             "Opening Coldbook through Tailscale no longer shows \"Invalid host header\".",
