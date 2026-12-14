@@ -97,8 +97,10 @@ def _read_tailscale() -> tuple[list[str], bool, str]:
     if not exe:
         return [], False, "Tailscale isn't installed on this computer"
     try:
+        # The Mac app's binary opens its window unless it thinks it runs in a terminal; this makes it act as the CLI.
+        env = {**os.environ, "TAILSCALE_BE_CLI": "1"}
         out = subprocess.run([exe, "status", "--json"], capture_output=True, text=True, timeout=4,
-                             stdin=subprocess.DEVNULL, check=False)
+                             stdin=subprocess.DEVNULL, check=False, env=env)
     except (OSError, subprocess.SubprocessError) as e:
         return [], True, f"Couldn't run Tailscale at {exe} ({type(e).__name__}: {e})"[:300]
     try:
