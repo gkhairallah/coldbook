@@ -13,6 +13,16 @@ ROOT = Path(__file__).resolve().parent.parent
 
 RELEASES: list[dict] = [
     {
+        "version": "0.8.16",
+        "build": 26,
+        "date": "2026-12-14",
+        "title": "Advanced Trade buys show as coin buys",
+        "highlights": [],
+        "fixes": [
+            "Coinbase → All activity now shows a recurring or Advanced Trade buy as the coin you bought (for example \"Bought +0.0638 BTC\" with its dollar value). Coinbase lists each such order twice, once for the coin and once for the dollars paid, and Coldbook sometimes showed the dollar side instead, as \"Bought −2,985 USD\", so the buy looked missing.",
+        ],
+    },
+    {
         "version": "0.8.15",
         "build": 25,
         "date": "2026-12-14",

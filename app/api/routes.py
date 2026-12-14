@@ -312,7 +312,7 @@ def _cb_row(c: CoinbaseTx) -> dict:
         "fee_usd": c.commission, "network_fee": c.network_fee, "network_fee_currency": c.network_fee_currency,
         "network_hash": c.network_hash,
         "explorer": a.explorer_tx.format(hash=c.network_hash) if a and c.network_hash else None,
-        "title": c.title, "subtitle": c.subtitle, "timestamp_utc": _iso(c.created_at),
+        "title": c.title, "subtitle": c.subtitle, "timestamp_utc": _iso(c.created_at), "product_id": c.product_id,
     }
 
 
@@ -324,6 +324,21 @@ def _fill_key(c: CoinbaseTx) -> str | None:
     if c.order_id:
         return f"o:{c.order_id}"
     return f"f:{c.currency}|{c.side}|{c.created_at:%Y%m%d%H%M}|{c.fill_price}"
+
+
+CASH = {"USD", "USDC"}
+
+
+def _order_base(fills: list[dict]) -> str | None:
+    """The coin an order bought or sold: the base of its product (BTC of BTC-USD), else its one non-cash
+    currency. None when the fills don't say (then they are left as they are)."""
+    cur = {f["currency"] for f in fills}
+    for f in fills:
+        base = (f.get("product_id") or "").split("-")[0]
+        if base in cur:
+            return base
+    coins = cur - CASH
+    return coins.pop() if len(coins) == 1 else None
 
 
 def _grouped(rows: list[CoinbaseTx]) -> list[dict]:
@@ -341,6 +356,12 @@ def _grouped(rows: list[CoinbaseTx]) -> list[dict]:
             out.append(g)
         g["fills"].append(r)
     for g in groups.values():
+        # Coinbase books an order twice: the coin leg (+BTC) and the cash leg (−USD), same order id. The row is
+        # the coin leg; the cash leg is its value, not a second amount (summing them read as "Bought −2,985 USD").
+        base = _order_base(g["fills"])
+        if base and any(f["currency"] != base for f in g["fills"]):
+            g["fills"] = [f for f in g["fills"] if f["currency"] == base]
+            g.update({k: v for k, v in g["fills"][0].items() if k != "id"})
         fills = g["fills"]
         if len(fills) == 1:
             g["fills"], g["id"] = [], fills[0]["id"]
