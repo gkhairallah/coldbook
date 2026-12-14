@@ -1949,3 +1949,91 @@ html.light .ac-pk-create .ac-form-foot { background: #fff; }
 .snd-ready b { display: block; color: #6ee7b7; font-weight: 600; margin-bottom: 2px; }
 html.light .snd-ready { background: #ecfdf5; border-color: #6ee7b7; color: #44403c; }
 html.light .snd-ready b { color: #047857; }
+
+/* ---------------------------------------------------------------- Desktop top bar (2026-12-14, George picked option A)
+   One frosted bar on every page (_topnav.html): brand, the five pages, tool icons, Sync now on the dashboard.
+   It sticks to the top while scrolling. Phones keep their own header and the bottom tab bar (_mnav.html). */
+.top-bar { display: none; }
+@media (min-width: 640px) {
+  .m-only { display: none !important; }
+  .top-bar { position: sticky; top: 12px; z-index: 32; display: flex; align-items: center; gap: 8px;
+    margin-top: max(1.25rem, env(titlebar-area-height, 0px)); height: 58px; padding: 0 9px 0 10px; border-radius: 20px;
+    background: linear-gradient(180deg, rgb(30 30 36 / 0.78), rgb(20 20 24 / 0.72)); border: 1px solid var(--color-line-strong);
+    box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.06), 0 18px 40px -22px rgb(0 0 0 / 0.85);
+    -webkit-backdrop-filter: blur(20px) saturate(160%); backdrop-filter: blur(20px) saturate(160%); }
+  .top-bar + .app-top, .top-bar + .tax-head { padding-top: 20px !important; }
+  .top-bar + .tax-head .page-title { font-size: 22px; letter-spacing: -0.02em; }
+  .top-bar + .tax-head .page-sub { font-size: 13px; margin-top: 2px; }
+  .top-bar + .app-top .app-subbar { margin-top: 0; }
+  .top-bar + .tax-head > .flex:first-child { margin-bottom: 14px; }
+  .top-bar + .tax-head > .flex:first-child + .app-subbar { margin-top: 4px; }
+}
+.tb-brand { display: flex; align-items: center; gap: 10px; flex: none; height: 40px; padding: 0 12px 0 4px; margin-right: 0;
+  border-right: 1px solid var(--color-line); font-size: 15px; font-weight: 650; letter-spacing: -0.015em; color: var(--color-fg); white-space: nowrap; }
+.tb-brand img { width: 32px; height: 32px; border-radius: 9px; box-shadow: 0 6px 16px -6px rgb(0 0 0 / 0.7);
+  transition: transform 320ms var(--ease-spring); }
+.tb-brand:hover img { transform: rotate(-8deg) scale(1.05); }
+.top-bar .demo-badge { flex: none; }
+@media (prefers-reduced-motion: no-preference) { .top-bar .demo-badge { animation: demo-pulse 2.8s ease-in-out infinite; } }
+.tb-tabs { display: flex; align-items: center; gap: 2px; flex: none; }
+.tb-tab { display: inline-flex; align-items: center; gap: 7px; height: 40px; padding: 0 11px; border-radius: 13px; white-space: nowrap;
+  font-size: 13px; font-weight: 600; color: var(--color-fg-2);
+  transition: color 200ms, background 220ms, box-shadow 220ms, transform 260ms var(--ease-spring); }
+.tb-tab svg { width: 17px; height: 17px; flex: none; transition: color 200ms, transform 260ms var(--ease-spring); }
+.tb-tab:hover { color: var(--color-fg); background: rgb(255 255 255 / 0.05); }
+.tb-tab:hover svg { transform: translateY(-1px); }
+.tb-tab:active { transform: scale(0.96); transition-duration: 90ms; }
+.tb-tab[aria-current="page"] { color: var(--color-fg); background: var(--color-ink-3);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.08), 0 6px 14px -8px rgb(0 0 0 / 0.8); }
+.tb-tab[aria-current="page"] svg { color: var(--color-btc); filter: drop-shadow(0 0 6px rgb(247 147 26 / 0.45)); }
+.tb-tab:focus-visible, .tb-ico:focus-visible, .tb-brand:focus-visible { outline: 2px solid var(--color-btc); outline-offset: 2px; }
+.tb-right { display: flex; align-items: center; gap: 6px; margin-left: auto; flex: none; }
+.tb-tools { display: flex; align-items: center; }
+.tb-tools:not(:last-child) { padding-right: 6px; border-right: 1px solid var(--color-line); }
+.tb-ico { position: relative; display: grid; place-items: center; width: 36px; height: 36px; border-radius: 11px; color: var(--color-fg-2);
+  transition: color 200ms, background 200ms, transform 260ms var(--ease-spring); }
+.tb-ico svg { width: 18px; height: 18px; }
+.tb-ico:hover { color: var(--color-fg); background: rgb(255 255 255 / 0.06); }
+.tb-ico:active { transform: scale(0.92); transition-duration: 90ms; }
+.tb-ico.is-on { color: var(--color-btc); }
+.tb-ico .help-dot { box-shadow: 0 0 0 2px var(--color-ink-2); }
+.tb-sync { height: 40px; }
+/* When the window is too narrow (mobile-nav.js measures it): tab labels give way to icons, each keeping its
+   tooltip, then the brand name and the Sync label go too. */
+.top-bar.tb-compact .tb-tab { padding: 0 11px; }
+.top-bar.tb-compact .tb-tab span { display: none; }
+.top-bar.tb-tight .tb-brand span, .top-bar.tb-tight .tb-sync span { display: none; }
+.top-bar.tb-tight .tb-brand { padding-right: 10px; }
+.top-bar.tb-tight .tb-sync { padding: 0 12px; }
+html.light .top-bar { background: rgb(255 255 255 / 0.78); box-shadow: 0 1px 2px rgb(0 0 0 / 0.05), 0 18px 36px -24px rgb(0 0 0 / 0.28); }
+html.light .tb-tab:hover, html.light .tb-ico:hover { background: rgb(0 0 0 / 0.05); }
+html.light .tb-tab[aria-current="page"] { background: #fff; box-shadow: 0 1px 3px rgb(0 0 0 / 0.12), 0 0 0 1px rgb(0 0 0 / 0.04); }
+html.light .tb-tab[aria-current="page"] svg { filter: none; }
+html.light .tb-ico .help-dot { box-shadow: 0 0 0 2px #fff; }
+@media (display-mode: standalone) {
+  .top-bar { -webkit-app-region: drag; }
+  .top-bar a, .top-bar button { -webkit-app-region: no-drag; }
+}
+
+/* Dashboard row under the bar: view switch on the left; Trade and the sync status pill on the right,
+   ending exactly at the cards' right edge. */
+.sub-right { display: flex; align-items: center; gap: 8px; margin-left: auto; min-width: 0; }
+@media (min-width: 640px) {
+  .sync-line { align-items: center; height: 34px; padding: 0 14px 0 12px; border-radius: 999px; min-width: 0;
+    background: var(--color-ink-2); border: 1px solid var(--color-line); }
+  .sync-line::before { content: ""; flex: none; width: 7px; height: 7px; border-radius: 99px; background: var(--color-in);
+    box-shadow: 0 0 0 3px var(--color-in-soft), 0 0 10px rgb(74 222 128 / 0.6); }
+  .sync-line[data-status="running"]::before { background: var(--color-btc); box-shadow: 0 0 0 3px var(--color-btc-soft); animation: sync-beat 1.1s ease-in-out infinite; }
+  .sync-line[data-status="partial"]::before { background: #fbbf24; box-shadow: 0 0 0 3px rgb(251 191 36 / 0.15); }
+  .sync-line[data-status="error"]::before { background: var(--color-danger); box-shadow: 0 0 0 3px rgb(248 113 113 / 0.15); }
+  .sync-line[data-status="idle"]:not(:has(time))::before, .sync-line:not(:has(time)):not([data-status="running"]):not([data-status="error"])::before { background: var(--color-fg-3); box-shadow: none; }
+  .sync-line > div { line-height: 1; }
+  .sync-line .truncate, .sync-line [class*="max-w-"] { max-width: 240px; }
+  html.light .sync-line { background: rgb(255 255 255 / 0.7); }
+}
+@keyframes sync-beat { 50% { transform: scale(0.7); opacity: 0.6; } }
+@media (prefers-reduced-motion: reduce) {
+  .tb-tab, .tb-tab svg, .tb-ico, .tb-brand img { transition: none; }
+  .tb-tab:active, .tb-ico:active, .tb-tab:hover svg, .tb-brand:hover img { transform: none; }
+  .sync-line::before { animation: none !important; }
+}

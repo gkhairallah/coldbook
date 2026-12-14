@@ -39,3 +39,22 @@
   });
   document.addEventListener("keydown", (e) => { if (e.key === "Escape") close(); });
 })();
+
+// Desktop top bar (app/templates/_topnav.html): when everything doesn't fit on one line, drop the tab labels
+// (icons keep their tooltips), then the brand name and the Sync label.
+(function () {
+  function fit() {
+    const bar = document.querySelector(".top-bar");
+    if (!bar || !bar.offsetWidth) return;
+    const over = () => bar.scrollWidth > bar.clientWidth + 1;
+    bar.classList.remove("tb-compact", "tb-tight");
+    if (over()) bar.classList.add("tb-compact");
+    if (over()) bar.classList.add("tb-tight");
+  }
+  let raf = 0;
+  const later = () => { cancelAnimationFrame(raf); raf = requestAnimationFrame(fit); };
+  document.addEventListener("DOMContentLoaded", fit);
+  window.addEventListener("load", fit);
+  window.addEventListener("resize", later);
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(fit);
+})();

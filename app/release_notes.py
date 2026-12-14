@@ -13,6 +13,19 @@ ROOT = Path(__file__).resolve().parent.parent
 
 RELEASES: list[dict] = [
     {
+        "version": "0.8.21",
+        "build": 31,
+        "date": "2026-12-14",
+        "title": "A new top menu on the computer",
+        "highlights": [
+            "On a computer, every page now has the same frosted menu bar at the top: Home, Accounts, Spending, Performance and Taxes, with the page you're on lit up, then the theme, discreet, help, lock and settings buttons, and Sync now on the dashboard. It stays at the top while you scroll. In a narrow window the page names shrink to icons.",
+            "The sync status is now a small pill under the menu, with a colored dot (green when up to date, orange while syncing, red if it failed), and it lines up with the edge of the cards.",
+        ],
+        "fixes": [
+            "The sync status no longer sticks out past the right edge of the cards.",
+        ],
+    },
+    {
         "version": "0.8.20",
         "build": 30,
         "date": "2026-12-14",
