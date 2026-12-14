@@ -1837,3 +1837,69 @@ html.light .ac-pk-create .ac-form-foot { background: #fff; }
 .btn-danger:hover:not([disabled]) { filter: brightness(1.08); }
 .btn-danger[disabled] { opacity: 0.4; cursor: default; }
 .ac-del-name { font-weight: 700; color: var(--color-fg); user-select: all; overflow-wrap: anywhere; }
+
+/* ---------------------------------------------------------------- Phones (2026-12-13, George's ask)
+   Safe areas (notch, home indicator) and a labeled bottom tab bar + "More" sheet (_mnav.html, mobile-nav.js)
+   in place of the row of unlabeled header icons. Everything here is off at 640px and wider. */
+.m-tabs, .m-sheet { display: none; }
+.app-top, .tax-head { padding-top: max(1.5rem, calc(env(safe-area-inset-top) + 0.75rem)); }
+@media (max-width: 639px) {
+  .m-hide { display: none !important; }
+  /* The status bar sits over the page in the home-screen app: keep a solid strip behind it. */
+  body::before { content: ""; position: fixed; top: 0; left: 0; right: 0; height: env(safe-area-inset-top); z-index: 45;
+    background: var(--color-ink-0); pointer-events: none; }
+  body { padding-left: env(safe-area-inset-left); padding-right: env(safe-area-inset-right); }
+  .app-top, .tax-head { padding-top: calc(env(safe-area-inset-top) + 14px) !important; padding-bottom: 18px !important; }
+  .app-top > .flex:first-child { flex-wrap: nowrap; gap: 10px; }
+  .app-top .app-brand { min-width: 0; flex-shrink: 1; overflow: hidden; padding: 4px 0; }
+  .app-top .app-brand .demo-badge { min-width: 0; flex-shrink: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .app-top .app-actions { flex-wrap: nowrap; flex-shrink: 0; }
+  .tax-head > .flex:first-child { gap: 10px; }
+  .seg { max-width: min(100%, calc(100vw - 72px)); overflow-x: auto; scrollbar-width: none; }
+  .seg::-webkit-scrollbar { display: none; }
+  .tx-filters { min-width: 0; max-width: 100%; }
+  .tx-filters .seg { max-width: 100%; }
+  .settings-page .app-top { padding-top: calc(env(safe-area-inset-top) + 10px) !important; }
+  /* room for the tab bar under the last content */
+  body { padding-bottom: calc(64px + env(safe-area-inset-bottom)); }
+
+  .m-tabs { display: grid; grid-template-columns: repeat(5, 1fr); position: fixed; left: 0; right: 0; bottom: 0; z-index: 35;
+    padding: 6px max(6px, env(safe-area-inset-left)) calc(6px + env(safe-area-inset-bottom)) max(6px, env(safe-area-inset-right));
+    background: rgb(10 10 12 / 0.82); -webkit-backdrop-filter: blur(18px) saturate(160%); backdrop-filter: blur(18px) saturate(160%);
+    border-top: 1px solid var(--color-line); }
+  .m-tab { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; min-height: 48px;
+    border-radius: 12px; color: var(--color-fg-3); font-size: 10.5px; font-weight: 600; letter-spacing: 0.01em;
+    -webkit-tap-highlight-color: transparent; transition: color 0.2s, transform 0.2s var(--ease-spring); }
+  .m-tab svg { width: 22px; height: 22px; }
+  .m-tab:active { transform: scale(0.94); }
+  .m-tab[aria-current="page"] { color: var(--color-fg); }
+  .m-tab[aria-current="page"] svg { color: var(--color-btc); }
+  .m-tab[aria-expanded="true"] { color: var(--color-fg); }
+
+  .m-sheet { display: block; position: fixed; inset: 0; z-index: 46; }
+  .m-sheet[hidden] { display: none; }
+  .m-scrim { position: absolute; inset: 0; background: rgb(0 0 0 / 0.5); opacity: 0; transition: opacity 0.25s; }
+  .m-panel { position: absolute; left: 0; right: 0; bottom: 0; max-height: 85dvh; overflow-y: auto;
+    padding: 8px 12px calc(16px + env(safe-area-inset-bottom)); border-radius: 22px 22px 0 0;
+    background: var(--color-ink-2); border-top: 1px solid var(--color-line-strong); box-shadow: 0 -20px 40px -20px rgb(0 0 0 / 0.6);
+    transform: translateY(100%); transition: transform 0.32s var(--ease-out-expo); }
+  .m-open .m-scrim { opacity: 1; }
+  .m-open .m-panel { transform: none; }
+  .m-grab { width: 38px; height: 5px; border-radius: 99px; background: var(--color-line-strong); margin: 2px auto 10px; }
+  .m-row { display: flex; align-items: center; gap: 14px; width: 100%; min-height: 56px; padding: 8px 10px; border-radius: 14px;
+    text-align: left; color: var(--color-fg); -webkit-tap-highlight-color: transparent; }
+  .m-row:active { background: var(--color-ink-3); }
+  .m-row[aria-current="page"] .m-ico { color: var(--color-btc); }
+  .m-ico { display: grid; place-items: center; flex: none; width: 38px; height: 38px; border-radius: 11px; background: var(--color-ink-3); color: var(--color-fg-2); }
+  .m-ico svg { width: 20px; height: 20px; }
+  .m-txt { display: flex; flex-direction: column; min-width: 0; }
+  .m-txt b { font-size: 15px; font-weight: 600; }
+  .m-txt small { font-size: 12.5px; color: var(--color-fg-3); }
+  .m-split { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-top: 6px; padding-top: 8px; border-top: 1px solid var(--color-line); }
+  .m-to-dark { display: none; }
+  html.light .m-to-light { display: none; }
+  html.light .m-to-dark { display: inline; }
+  html.light .m-tabs { background: rgb(255 255 255 / 0.85); }
+  html.m-noscroll, html.m-noscroll body { overflow: hidden; }
+}
+@media (max-width: 639px) and (prefers-reduced-motion: reduce) { .m-panel, .m-scrim, .m-tab { transition: none; } }

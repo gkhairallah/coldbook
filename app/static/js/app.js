@@ -154,6 +154,14 @@
         } else if (location.hash.startsWith("#settings")) this.openSettings(location.hash.split("/")[1]);
         else if (location.hash.startsWith("#trade")) this.openTrade(location.hash.split("/")[1] || "buy");
         else if (location.hash.startsWith("#help")) this.openHelp(location.hash.split("/")[1] || "start");
+        // Same-page links (the phone's More sheet sends cd-route; typed or bookmarked hashes fire hashchange)
+        const route = (h) => {
+          if (h.startsWith("#settings")) this.openSettings(h.split("/")[1]);
+          else if (h.startsWith("#trade")) this.openTrade(h.split("/")[1] || "buy");
+          else if (h.startsWith("#help")) this.openHelp(h.split("/")[1] || "start");
+        };
+        window.addEventListener("cd-route", (e) => route(e.detail || ""));
+        window.addEventListener("hashchange", () => route(location.hash));
         if (this.loadAbout) this.loadAbout();
         if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").catch(() => {});
       },

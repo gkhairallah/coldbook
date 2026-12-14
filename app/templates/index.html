@@ -14,6 +14,7 @@
   <link rel="apple-touch-icon" href="/static/icons/apple-touch-icon.png">
   <link rel="stylesheet" href="/static/css/app.css?v={{ v }}">
   <script src="/static/js/theme.js?v={{ v }}"></script>
+  <script src="/static/js/mobile-nav.js?v={{ v }}" defer></script>
   <script src="/static/js/webauthn.js?v={{ v }}" defer></script>
   <script src="/static/js/lock.js?v={{ v }}" defer></script>
   <script src="/static/vendor/htmx.min.js" defer></script>
@@ -39,12 +40,12 @@
         <img src="/static/icons/icon.svg" alt="" class="size-8 rounded-[9px] shadow-lg shadow-black/40">
         <div class="leading-tight">
           <div class="text-[15px] font-semibold tracking-tight">Coldbook</div>
-          <div class="text-[12px] text-fg-3">Local portfolio · {{ P.this_machine }}</div>
+          <div class="m-hide text-[12px] text-fg-3">Local portfolio · {{ P.this_machine }}</div>
         </div>
         {% if DEMO.ACTIVE %}<button type="button" class="demo-badge" @click="openSettings('demo')" title="You're looking at made-up sample data, not your own. Click to switch back.">Demo data</button>{% endif %}
       </div>
       <div class="app-actions enter flex flex-wrap items-center justify-end gap-1.5" style="--i:1">
-        <button type="button" class="btn btn-ghost !px-2.5 theme-toggle" data-theme-toggle aria-label="Switch between dark and light" title="Switch between dark and light">
+        <button type="button" class="m-hide btn btn-ghost !px-2.5 theme-toggle" data-theme-toggle aria-label="Switch between dark and light" title="Switch between dark and light">
           <svg class="size-[18px] ico-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M20.5 14.2A8.5 8.5 0 1 1 9.8 3.5a6.8 6.8 0 0 0 10.7 10.7z"/></svg>
           <svg class="size-[18px] ico-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2.5v2M12 19.5v2M4.6 4.6l1.4 1.4M18 18l1.4 1.4M2.5 12h2M19.5 12h2M4.6 19.4 6 18M18 6l1.4-1.4"/></svg>
         </button>
@@ -53,34 +54,34 @@
           <svg class="size-[18px]" x-show="discreet" x-cloak viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M10.6 5.1A10.8 10.8 0 0 1 12 5c6.5 0 10 7 10 7a17.6 17.6 0 0 1-2.6 3.6M6.6 6.6A17.4 17.4 0 0 0 2 12s3.5 7 10 7a10.6 10.6 0 0 0 5.4-1.5"/><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2"/><path d="m3 3 18 18"/></svg>
           <span class="hidden sm:inline" x-show="discreet" x-cloak>Discreet</span>
         </button>
-        <button class="btn btn-ghost" x-show="p.configured.coinbase" x-cloak @click="openTrade()" title="Buy, recurring buys and transfers on Coinbase">
+        <button class="m-hide btn btn-ghost" x-show="p.configured.coinbase" x-cloak @click="openTrade()" title="Buy, recurring buys and transfers on Coinbase">
           <svg class="size-[17px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M7 7h11l-3-3"/><path d="M17 17H6l3 3"/></svg>
           <span class="hidden sm:inline">Trade</span>
         </button>
-        <a class="btn btn-ghost" href="/accounts" title="Accounts you keep yourself: balances, holdings and transactions">
+        <a class="m-hide btn btn-ghost" href="/accounts" title="Accounts you keep yourself: balances, holdings and transactions">
           <svg class="size-[17px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="3"/><path d="M3 10h18M7 15h4"/></svg>
           <span class="hidden sm:inline">Accounts</span>
         </a>
-        <a class="btn btn-ghost" href="/spending" title="Where your money came from and went, against earlier periods">
+        <a class="m-hide btn btn-ghost" href="/spending" title="Where your money came from and went, against earlier periods">
           <svg class="size-[17px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M5 20V10M12 20V4M19 20v-7"/></svg>
           <span class="hidden sm:inline">Spending</span>
         </a>
-        <a class="btn btn-ghost" href="/performance" title="How your net worth moved over a week, a month, a year">
+        <a class="m-hide btn btn-ghost" href="/performance" title="How your net worth moved over a week, a month, a year">
           <svg class="size-[17px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M3 17l6-6 4 4 8-8"/><path d="M15 7h6v6"/></svg>
           <span class="hidden sm:inline">Performance</span>
         </a>
-                <a class="btn btn-ghost" href="/tax" title="Cost basis and tax reports">
+                <a class="m-hide btn btn-ghost" href="/tax" title="Cost basis and tax reports">
           <svg class="size-[17px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M7 3h7l5 5v13H7z"/><path d="M14 3v5h5"/><path d="M10 13h6M10 17h4"/></svg>
           <span class="hidden sm:inline">Taxes</span>
         </a>
-        <button class="btn btn-ghost !px-2.5 help-btn" @click="openHelp()" aria-label="Help and What's New" :title="helpUnseen() ? 'Help · see what\'s new in this version' : 'Help and What\'s New'">
+        <button class="m-hide btn btn-ghost !px-2.5 help-btn" @click="openHelp()" aria-label="Help and What's New" :title="helpUnseen() ? 'Help · see what\'s new in this version' : 'Help and What\'s New'">
           <svg class="size-[18px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M9.5 9a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .9-1 1.6v.6"/><path d="M12 17h.01"/></svg>
           <span class="help-dot" x-show="helpUnseen()" x-cloak></span>
         </button>
-        <button type="button" class="btn btn-ghost !px-2.5 lock-btn" data-lock-now aria-label="Lock now" title="Lock now (L)">
+        <button type="button" class="m-hide btn btn-ghost !px-2.5 lock-btn" data-lock-now aria-label="Lock now" title="Lock now (L)">
           <svg class="size-[18px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="4.5" y="10.5" width="15" height="10" rx="2.5"/><path class="lock-shackle" d="M8 10.5V7.5a4 4 0 0 1 8 0v3"/></svg>
         </button>
-        <button class="btn btn-ghost !px-2.5" @click="openSettings()" aria-label="Settings" title="Settings">
+        <button class="m-hide btn btn-ghost !px-2.5" @click="openSettings()" aria-label="Settings" title="Settings">
           <svg class="size-[18px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></svg>
         </button>
         <button class="btn btn-primary" hx-post="/ui/sync" hx-target="#sync-status" hx-swap="outerHTML"
@@ -501,7 +502,7 @@
           <div class="text-[15px] font-semibold tracking-tight">Transactions</div>
           <div class="text-[12.5px] text-fg-3" x-text="rows.length + (rows.length === 1 ? ' transaction' : ' transactions') + (coinFilter !== 'all' ? ' · ' + coinName(coinFilter) : '')"></div>
         </div>
-        <div class="flex flex-wrap items-center gap-2.5">
+        <div class="tx-filters flex flex-wrap items-center gap-2.5">
           <div class="seg" x-show="hasSources" x-cloak>
             <template x-for="o in [['all','All'],['ledger','Ledger'],['coinbase','Coinbase']]" :key="o[0]">
               <button type="button" class="rounded-[9px]" :class="srcFilter === o[0] && '!text-fg bg-ink-3 shadow'" :aria-pressed="srcFilter === o[0]" @click="setSrc(o[0])" x-text="o[1]"></button>
@@ -2171,5 +2172,6 @@
          class="rounded-full bg-fg text-ink-0 px-4 py-2 text-[13px] font-semibold shadow-2xl shadow-black/50" x-text="toast"></div>
   </div>
 
+  {% set m_active = "dash" %}{% set m_help = "start" %}{% include "_mnav.html" %}
 </body>
 </html>

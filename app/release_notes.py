@@ -16,9 +16,10 @@ RELEASES: list[dict] = [
         "version": "0.8.14",
         "build": 24,
         "date": "2026-12-14",
-        "title": "Open Coldbook from your phone with Tailscale",
+        "title": "Coldbook on your phone",
         "highlights": [
             ("Phone access", "With Tailscale on your computer and phone and \"tailscale serve --bg 8787\" run once, Coldbook opens at your computer's Tailscale address from your phone. Coldbook finds that address itself and lets in only that name (plus any you allow), never Tailscale Funnel. Turn it off or allow more addresses in Settings → Security → Phone access."),
+            ("Made for phones", "On a phone, the header no longer hides under the clock and notch, and a labeled tab bar at the bottom takes you to Home, Accounts, Spending and Performance. More holds Taxes, Trade, Settings, Help, light or dark mode and Lock now."),
         ],
         "fixes": [
             "Opening Coldbook through Tailscale no longer shows \"Invalid host header\".",
