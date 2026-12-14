@@ -23,7 +23,9 @@
   <key>RunAtLoad</key><true/>
   <key>KeepAlive</key><dict><key>SuccessfulExit</key><false/></dict>
   <key>ThrottleInterval</key><integer>10</integer>
-  <key>ProcessType</key><string>Background</string>
+  <!-- Interactive, not Background: this server answers the app's pages. macOS slows a Background job's CPU,
+       disk and timers whenever the Mac is busy, which made every page take seconds. -->
+  <key>ProcessType</key><string>Interactive</string>
   <key>StandardOutPath</key><string>__PROJECT_DIR__/data/server.log</string>
   <key>StandardErrorPath</key><string>__PROJECT_DIR__/data/server.log</string>
 </dict>

@@ -13,6 +13,16 @@ ROOT = Path(__file__).resolve().parent.parent
 
 RELEASES: list[dict] = [
     {
+        "version": "0.8.18",
+        "build": 28,
+        "date": "2026-12-14",
+        "title": "Faster pages",
+        "highlights": [],
+        "fixes": [
+            "Pages and buttons no longer take seconds to respond when your computer is busy. The server that starts at log in was set to run as a low-priority background job, so the system slowed it down whenever other apps were working. It now runs at normal priority. Run the installer again once to apply this (Install Coldbook.command on a Mac, Install Coldbook.cmd on Windows).",
+        ],
+    },
+    {
         "version": "0.8.17",
         "build": 27,
         "date": "2026-12-14",
