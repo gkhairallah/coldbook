@@ -5,9 +5,9 @@ own tailnet and forwards it to 127.0.0.1, keeping the browser's Host header (e.g
 A host allow-list blocks DNS rebinding, so only these names get through:
 
 - localhost / 127.0.0.1 / ::1, always;
-- this computer's own Tailscale name, read from the Tailscale app on this computer (nothing is hard-coded,
-  so it works for anyone's tailnet), while "Phone access" is on;
-- names you add yourself in Settings → Security → Phone access.
+- while the Phone access plugin is on (Settings → Plugins; off by default): this computer's own Tailscale
+  name, read from the Tailscale app on this computer (nothing is hard-coded, so it works for anyone's
+  tailnet), and names you add yourself on that plugin's card.
 
 Remote requests must also arrive from 127.0.0.1 (that's how `tailscale serve` connects) and are refused when
 Tailscale marks them as Funnel traffic (Funnel would put the app on the public internet).
@@ -18,10 +18,7 @@ from __future__ import annotations
 import ipaddress
 import json
 import logging
-import os
 import re
-import shutil
-import subprocess
 import threading
 import time
 
@@ -34,11 +31,6 @@ FUNNEL_HEADER = "tailscale-funnel-request"
 MAX_EXTRA = 10
 _HOSTNAME = re.compile(r"^(?=.{1,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)(\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)+$")
 
-_CANDIDATES = [
-    "/Applications/Tailscale.app/Contents/MacOS/Tailscale",  # Mac app (App Store and standalone)
-    "/opt/homebrew/bin/tailscale", "/usr/local/bin/tailscale", "/usr/bin/tailscale",
-    r"C:\Program Files\Tailscale\tailscale.exe",
-]
 DETECT_TTL = 300.0  # re-read the Tailscale name every 5 minutes
 MISS_RETRY = 20.0  # an unknown *.ts.net name triggers a fresh read at most this often
 
@@ -85,29 +77,14 @@ def is_loopback_client(ip: str | None) -> bool:
 
 # ---------------------------------------------------------------- Tailscale detection
 
-def _cli() -> str | None:
-    found = shutil.which("tailscale")
-    if found:
-        return found
-    return next((p for p in _CANDIDATES if os.path.isfile(p) and os.access(p, os.X_OK)), None)
-
-
 def _read_tailscale() -> tuple[list[str], bool, str]:
-    exe = _cli()
-    if not exe:
+    from app.services import tailscale
+
+    if not tailscale.cli():
         return [], False, "Tailscale isn't installed on this computer"
-    try:
-        # The Mac app's binary opens its window unless it thinks it runs in a terminal; this makes it act as the CLI.
-        env = {**os.environ, "TAILSCALE_BE_CLI": "1"}
-        out = subprocess.run([exe, "status", "--json"], capture_output=True, text=True, timeout=4,
-                             stdin=subprocess.DEVNULL, check=False, env=env)
-    except (OSError, subprocess.SubprocessError) as e:
-        return [], True, f"Couldn't run Tailscale at {exe} ({type(e).__name__}: {e})"[:300]
-    try:
-        data = json.loads(out.stdout or "{}")
-    except ValueError:
-        said = " ".join((out.stderr or out.stdout or "").split())[:200]
-        return [], True, f"Tailscale at {exe} didn't answer (exit {out.returncode}: {said or 'no output'})"
+    data, err = tailscale.status_json()
+    if data is None:
+        return [], True, err
     me = data.get("Self") or {}
     names = []
     dns = str(me.get("DNSName") or "").strip().lower().rstrip(".")
@@ -149,15 +126,15 @@ def settings() -> dict:
     from app.services import auth
 
     r = auth.remote_prefs()
-    return {"enabled": bool(r.get("enabled", True)), "hosts": list(r.get("hosts") or [])}
+    return {"enabled": bool(r.get("enabled", False)), "hosts": list(r.get("hosts") or [])}
 
 
 def allowed_names() -> set[str]:
+    """Names let in besides localhost. Nothing at all while Phone access is off."""
     s = settings()
-    names = set(s["hosts"])
-    if s["enabled"]:
-        names |= set(detect()["names"])
-    return names
+    if not s["enabled"]:
+        return set()
+    return set(s["hosts"]) | set(detect()["names"])
 
 
 # ---------------------------------------------------------------- the check
@@ -199,3 +176,22 @@ def status() -> dict:
     return {"enabled": s["enabled"], "hosts": s["hosts"], "tailscale": d["names"], "tailscale_found": d["found_cli"],
             "tailscale_error": d["error"], "blocked": last_blocked(), "max_hosts": MAX_EXTRA,
             "port": get_settings().PORT}
+
+
+def main(argv: list[str]) -> int:
+    """`python -m app.services.remote_access on|off|status`, used by the installer's phone step."""
+    from app.services import auth
+
+    cmd = argv[1] if len(argv) > 1 else "status"
+    if cmd in ("on", "off"):
+        auth.set_remote(enabled=cmd == "on")
+        print(f"Phone access is {cmd}")
+        return 0
+    print(json.dumps(settings()))
+    return 0
+
+
+if __name__ == "__main__":
+    import sys
+
+    raise SystemExit(main(sys.argv))

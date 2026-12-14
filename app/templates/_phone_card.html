@@ -1,0 +1,122 @@
+{# Settings → Plugins → Phone access (phone.js). One root element: it sits in an x-if template. #}
+<div class="ph space-y-4">
+  <template x-if="!phone"><div class="skeleton h-24"></div></template>
+  <template x-if="phone">
+    <div class="space-y-4">
+      <template x-if="!phone.local">
+        <p class="ph-note">You're on a phone right now, so it's already working. Changes to these steps are made on the computer Coldbook runs on.</p>
+      </template>
+
+      <ol class="ph-steps">
+        <li class="ph-step" :data-state="phStep(1)">
+          <span class="ph-num"><span>1</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12 5 5 9-10"/></svg></span>
+          <div class="ph-body">
+            <div class="ph-t">Tailscale on this {{ P.machine }}</div>
+            <div class="ph-d" x-show="phone.tailscale.installed">Installed.</div>
+            <template x-if="!phone.tailscale.installed">
+              <div class="space-y-2">
+                <div class="ph-d">Tailscale is free for personal use. Install it, then come back here: this page checks by itself.</div>
+                <a class="btn btn-primary !h-[34px]" :href="phone.downloads[phone.platform]" target="_blank" rel="noopener">Get Tailscale</a>
+              </div>
+            </template>
+          </div>
+        </li>
+
+        <li class="ph-step" :data-state="phStep(2)">
+          <span class="ph-num"><span>2</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12 5 5 9-10"/></svg></span>
+          <div class="ph-body">
+            <div class="ph-t">Signed in to Tailscale</div>
+            <div class="ph-d" x-show="phone.tailscale.running"><span>Connected as </span><span class="font-mono" x-text="phone.tailscale.name"></span></div>
+            <template x-if="phone.tailscale.installed && !phone.tailscale.running">
+              <div class="space-y-2">
+                <div class="ph-d">Open Tailscale and sign in (Google, Apple, Microsoft, GitHub or email). Remember which account: the phone uses the same one.</div>
+                <div class="ph-d" x-show="phone.tailscale.state && phone.tailscale.state !== 'NeedsLogin'" x-text="'Tailscale says: ' + phone.tailscale.state + (phone.tailscale.error ? ' (' + phone.tailscale.error + ')' : '')"></div>
+                <button type="button" class="btn btn-primary !h-[34px]" x-show="phone.local && phone.platform !== 'linux'" @click="phOpenTs()">Open Tailscale</button>
+              </div>
+            </template>
+          </div>
+        </li>
+
+        <li class="ph-step" :data-state="phStep(3)">
+          <span class="ph-num"><span>3</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12 5 5 9-10"/></svg></span>
+          <div class="ph-body">
+            <div class="ph-t">Share Coldbook with your devices</div>
+            <div class="ph-d" x-show="phone.serving">On. Only devices signed in to your Tailscale account can reach it.</div>
+            <template x-if="phone.tailscale.running && !phone.serving">
+              <div class="space-y-2">
+                <div class="ph-d">Makes Coldbook answer at <span class="font-mono" x-text="phone.url"></span> inside your tailnet. It runs <span class="font-mono" x-text="'tailscale serve --bg ' + phone.port"></span> and asks for your password first.</div>
+                <template x-if="phone.pending.url">
+                  <div class="ph-callout">
+                    <b>One more click in Tailscale.</b> Your tailnet needs HTTPS turned on once.
+                    <a class="btn btn-primary !h-[32px] mt-2" :href="phone.pending.url" target="_blank" rel="noopener">Enable HTTPS in Tailscale</a>
+                    <div class="ph-d mt-1">Then come back: this finishes by itself.</div>
+                  </div>
+                </template>
+                <button type="button" class="btn btn-primary !h-[34px]" x-show="phone.local && !phone.pending.waiting" :disabled="!!phBusy" @click="phServe(true)" x-text="phBusy || 'Turn on sharing'"></button>
+                <div class="ph-d" x-show="phone.pending.waiting && !phone.pending.url">Waiting for Tailscale…</div>
+              </div>
+            </template>
+          </div>
+        </li>
+
+        <li class="ph-step" :data-state="phStep(4)">
+          <span class="ph-num"><span>4</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12 5 5 9-10"/></svg></span>
+          <div class="ph-body">
+            <div class="ph-t">Your phone</div>
+            <template x-if="phone.serving">
+              <div class="space-y-3">
+                <div class="ph-d">a. Install Tailscale on the phone and sign in with the <b>same account</b>. Scan with the phone's camera:</div>
+                <div class="ph-qrs" :class="!phone.local && 'ph-qrs-links'">
+                  <a class="ph-qr" :href="phone.downloads.ios" target="_blank" rel="noopener"><span x-html="qr(phone.downloads.ios)"></span><b>iPhone</b><small>App Store</small></a>
+                  <a class="ph-qr" :href="phone.downloads.android" target="_blank" rel="noopener"><span x-html="qr(phone.downloads.android)"></span><b>Android</b><small>Google Play</small></a>
+                </div>
+                <div class="ph-d">b. With Tailscale connected on the phone, scan this to open Coldbook, then sign in with your password:</div>
+                <div class="ph-qrs" :class="!phone.local && 'ph-qrs-links'">
+                  <a class="ph-qr ph-qr-main" :href="phone.url" target="_blank" rel="noopener"><span x-html="qr(phone.url)"></span><b>Open Coldbook</b><small class="font-mono" x-text="phone.url"></small></a>
+                </div>
+                <ul class="ph-tips">
+                  <li><b>Keep it on the home screen.</b> iPhone: Share → Add to Home Screen. Android: ⋮ → Add to Home screen.</li>
+                  <li><b>Face ID or fingerprint.</b> On the phone, open Settings → Security and add a passkey there.</li>
+                  <li><b>Doesn't open?</b> Check that Tailscale on the phone is switched on and says Connected, and that the address starts with https.</li>
+                </ul>
+              </div>
+            </template>
+            <div class="ph-d" x-show="!phone.serving">After step 3: QR codes for the Tailscale app and for Coldbook.</div>
+          </div>
+        </li>
+      </ol>
+
+      <details class="ph-adv">
+        <summary class="text-[12px] text-fg-3 cursor-pointer">Allowed addresses</summary>
+        <div class="space-y-2 mt-2">
+          <p class="text-[12px] text-fg-3">Coldbook answers at localhost and at this {{ P.machine }}'s own Tailscale name<span x-show="phone.remote.tailscale.length"> (<span class="font-mono" x-text="phone.remote.tailscale.join(', ')"></span>)</span>. Add another name only if it reaches this {{ P.machine }} through a private network you control.</p>
+          <template x-if="phone.remote.blocked">
+            <div class="flex flex-wrap items-center gap-2 text-[12.5px] rounded-xl border border-line p-3">
+              <span class="flex-1 min-w-[200px]">Turned away <span class="font-mono" x-text="phone.remote.blocked.host"></span></span>
+              <button type="button" class="btn btn-primary !h-[30px]" @click="phHosts({ add_host: phone.remote.blocked.host })">Allow</button>
+            </div>
+          </template>
+          <template x-for="h in phone.remote.hosts" :key="h">
+            <div class="flex items-center gap-2 text-[12.5px]">
+              <span class="flex-1 font-mono truncate" x-text="h"></span>
+              <button type="button" class="btn btn-ghost !h-[30px] !text-danger" @click="phHosts({ remove_host: h })">Remove</button>
+            </div>
+          </template>
+          <form class="flex flex-wrap items-center gap-2" @submit.prevent="phHost && phHosts({ add_host: phHost })">
+            <input class="input !pl-3 !h-[34px] flex-1 min-w-[180px] font-mono" x-model="phHost" maxlength="253" autocomplete="off" spellcheck="false" aria-label="Address to allow" placeholder="my-mac.tail1234.ts.net">
+            <button type="submit" class="btn btn-ghost !h-[34px]" :disabled="!phHost.trim()">Allow</button>
+          </form>
+        </div>
+      </details>
+
+      <div class="text-[12.5px] text-danger" x-show="phErr" x-text="phErr"></div>
+      <div class="flex flex-wrap items-center justify-between gap-3" x-show="phone.local">
+        <span class="text-[12px] text-fg-3">Turning it off stops sharing and turns away every address except localhost.</span>
+        <span class="flex gap-2">
+          <button class="btn btn-ghost !h-8" x-show="phone.serving" :disabled="!!phBusy" @click="phServe(false)">Stop sharing</button>
+          <button class="btn btn-ghost !h-8" @click="setPlugin(pl, false)">Turn off</button>
+        </span>
+      </div>
+    </div>
+  </template>
+</div>

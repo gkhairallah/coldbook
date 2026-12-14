@@ -17,7 +17,7 @@
     sec: null, secErr: "", secBusy: false,
     pwOpen: false, pwNew: "", pwConfirm: "", pwErr: "",
     pkName: (window.CDPasskey ? window.CDPasskey.defaultName() : "Passkey"), pkErr: "", pkBusy: false, pkRemove: null,
-    recCode: "", recCopied: false, remoteHost: "",
+    recCode: "", recCopied: false,
 
     async loadSecurity() {
       try { this.sec = await call("GET", "/api/auth/settings"); } catch (e) { this.secErr = e.message; }
@@ -32,14 +32,6 @@
         if (window.CDLock) window.CDLock.setPrefs(this.sec.prefs);
         this.notify(patch.autolock === false ? "Auto-lock is off" : "Saved");
       } catch (e) { this.sec.prefs = before; this.notify(e.message); }
-    },
-    async saveRemote(patch) {
-      try {
-        if (patch.enabled === false && this.sec.here !== "localhost" && !confirm("This device will lose access right away. Turn phone access off?")) return;
-        this.sec = await call("PUT", "/api/auth/remote", patch);
-        if (patch.add_host) this.remoteHost = "";
-        this.notify(patch.enabled === false ? "Phone access is off" : patch.remove_host ? "Address removed" : "Saved");
-      } catch (e) { this.notify(e.message); }
     },
     idleLabel(m) { return m === 60 ? "1 hour" : m + " min"; },
 

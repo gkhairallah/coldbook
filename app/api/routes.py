@@ -452,7 +452,7 @@ def _asset_version() -> str:
     """Changes whenever the CSS/JS change, so a reload never mixes new HTML with old styles."""
     static = ROOT / "app" / "static"
     files = [static / f for f in ("css/app.css", "js/app.js", "js/tax.js", "js/performance.js", "js/spending.js", "js/accounts.js", "js/import-wizard.js", "js/pills.js", "js/pickers.js", "js/trade.js", "js/theme.js", "js/assets.js", "js/ownership.js", "js/help.js", "js/motion.js",
-                                              "js/lock.js", "js/mobile-nav.js", "js/webauthn.js", "js/login.js", "js/security.js")]
+                                              "js/lock.js", "js/mobile-nav.js", "js/phone.js", "js/webauthn.js", "js/login.js", "js/security.js")]
     return str(max(int(f.stat().st_mtime) for f in files if f.exists()))
 
 

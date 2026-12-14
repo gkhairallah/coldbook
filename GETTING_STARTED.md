@@ -69,7 +69,11 @@ It shows a ✓ line for each step and explains anything it asks:
 6. **Asks whether to start Coldbook when you log in.** Say yes if you use recurring buys, so they run on
    time even when the app window isn't open. You can change this later by running the installer again
    with `--autostart` / `--no-autostart` (Windows: `-Autostart` / `-NoAutostart`).
-7. **Opens Coldbook** in its own window.
+7. **Asks whether you also want Coldbook on your phone** (optional, default no). Say yes and it helps you
+   install and sign in to [Tailscale](https://tailscale.com/download), shares Coldbook privately on your
+   tailnet, and tells you what to do on your iPhone or Android phone. Skip it now and turn it on later in
+   **Settings → Plugins → Phone access**. Flags: `--phone` / `--no-phone` (Windows: `-Phone` / `-NoPhone`).
+8. **Opens Coldbook** in its own window.
 
 **Running the installer again is always safe.** It never touches `data/`, your keys or your password, and it
 is also how you update (see [Updating](#updating-to-a-new-version)).

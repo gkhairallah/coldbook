@@ -32,6 +32,7 @@ def app_ready(auth, monkeypatch, tmp_path):
     db.init_db()
     monkeypatch.setattr(scheduler, "start", lambda: None)
     monkeypatch.setattr(scheduler, "reschedule", lambda *a: None)
+    auth.set_remote(enabled=True)  # the Phone access plugin is on for these tests
     return main.app
 
 
@@ -83,13 +84,22 @@ def test_funnel_and_non_loopback_clients_are_refused(local, app_ready, no_tailsc
         assert c.get("/login").status_code == 400
 
 
-def test_switch_off_blocks_detected_name_but_not_added_names(local, app_ready, no_tailscale, auth):
+def test_plugin_off_turns_away_every_remote_name(local, app_ready, no_tailscale, auth):
     _ts(no_tailscale, [TS])
-    auth.set_remote(enabled=False, hosts=["coldbook.example.internal"])
+    auth.set_remote(hosts=["coldbook.example.internal"])
+    with _client(app_ready, "coldbook.example.internal") as c:
+        assert c.get("/login").status_code == 200
+    auth.set_remote(enabled=False)
     with _client(app_ready, TS) as c:
         assert c.get("/login").status_code == 400
     with _client(app_ready, "coldbook.example.internal") as c:
-        assert c.get("/login").status_code == 200
+        assert c.get("/login").status_code == 400
+
+
+def test_phone_access_is_off_by_default(auth_store):
+    from app.services import remote_access
+
+    assert remote_access.settings()["enabled"] is False
 
 
 def test_sign_in_from_phone_sets_secure_cookie_and_checks_https_origin(local, app_ready, no_tailscale):
@@ -159,3 +169,112 @@ def test_split_host():
     assert split_host("[::1]:8787") == "::1"
     assert split_host("My-Mac.tail1.ts.net.") == "my-mac.tail1.ts.net"
     assert valid_hostname(TS) and not valid_hostname("10.0.0.5") and not valid_hostname("localhost")
+
+
+# ---------------------------------------------------------------- Phone access plugin (Settings → Plugins)
+
+@pytest.fixture()
+def fake_ts(monkeypatch):
+    from app.services import tailscale
+
+    state = {"installed": True, "running": True, "serving": False, "calls": []}
+    monkeypatch.setattr(tailscale, "summary", lambda: {
+        "installed": state["installed"], "running": state["running"], "state": "Running" if state["running"] else "NeedsLogin",
+        "needs_login": not state["running"], "name": TS if state["running"] else "", "magicdns": True, "https": True,
+        "user": "", "error": ""})
+    monkeypatch.setattr(tailscale, "serving", lambda port: state["serving"])
+
+    def on(port):
+        state["calls"].append(("on", port)); state["serving"] = True
+        return {"ok": True}
+
+    def off(port):
+        state["calls"].append(("off", port)); state["serving"] = False
+        return {"ok": True}
+
+    monkeypatch.setattr(tailscale, "serve_on", on)
+    monkeypatch.setattr(tailscale, "serve_off", off)
+    return state
+
+
+def test_plugin_toggle_drives_phone_access(local, app_ready, auth, fake_ts):
+    local.post("/api/auth/setup", json={"password": PW}, headers=H)
+    auth.set_remote(enabled=False)
+    pl = {p["id"]: p for p in local.get("/api/plugins").json()["plugins"]}
+    assert pl["phone_access"]["enabled"] is False
+    r = local.put("/api/plugins/phone_access", json={"enabled": True, "acknowledged": True}, headers=H)
+    assert r.status_code == 200, r.text
+    assert auth.remote_prefs()["enabled"] is True
+    local.post("/api/phone/serve", json={"on": True}, headers=H)
+    local.put("/api/plugins/phone_access", json={"enabled": False}, headers=H)
+    assert auth.remote_prefs()["enabled"] is False
+    assert fake_ts["calls"][-1][0] == "off"  # turning the plugin off also stops sharing
+
+
+def test_phone_status_and_serve(local, app_ready, fake_ts, no_tailscale):
+    local.post("/api/auth/setup", json={"password": PW}, headers=H)
+    st = local.get("/api/phone").json()
+    assert st["enabled"] and st["tailscale"]["running"] and not st["serving"] and st["url"] == f"https://{TS}/"
+    r = local.post("/api/phone/serve", json={"on": True}, headers=H)
+    assert r.status_code == 200 and r.json()["serving"] is True
+    assert fake_ts["calls"] == [("on", 8787)]
+
+
+def test_sharing_and_plugin_cannot_be_changed_from_the_phone(local, app_ready, fake_ts, no_tailscale):
+    _ts(no_tailscale, [TS])
+    local.post("/api/auth/setup", json={"password": PW}, headers=H)
+    with _client(app_ready, TS) as c:
+        c.post("/api/auth/login", json={"password": PW}, headers={**H, "Origin": f"https://{TS}"})
+        hdr = {**H, "Origin": f"https://{TS}"}
+        assert c.get("/api/phone").json()["local"] is False
+        assert c.post("/api/phone/serve", json={"on": False}, headers=hdr).status_code == 403
+        assert c.post("/api/phone/open-tailscale", headers=hdr).status_code == 403
+        r = c.put("/api/plugins/phone_access", json={"enabled": True, "acknowledged": True}, headers=hdr)
+        assert r.status_code == 403
+    assert fake_ts["calls"] == []
+
+
+def test_turning_sharing_on_needs_a_recent_confirmation(local, app_ready, auth, fake_ts, monkeypatch):
+    local.post("/api/auth/setup", json={"password": PW}, headers=H)
+    monkeypatch.setattr(auth, "recently_confirmed", lambda tok: False)
+    r = local.post("/api/phone/serve", json={"on": True}, headers=H)
+    assert r.status_code == 401 and r.headers.get("x-auth") == "step-up"
+    r = local.put("/api/plugins/phone_access", json={"enabled": True, "acknowledged": True}, headers=H)
+    assert r.status_code == 401
+    assert fake_ts["calls"] == []
+
+
+def test_serve_status_parsing(monkeypatch):
+    import json as _j
+
+    from app.services import tailscale
+
+    cfg = {"TCP": {"443": {"HTTPS": True}}, "Web": {f"{TS}:443": {"Handlers": {"/": {"Proxy": "http://127.0.0.1:8787"}}}}}
+    monkeypatch.setattr(tailscale, "run", lambda args, timeout=6: (0, _j.dumps(cfg), ""))
+    assert tailscale.serving(8787) is True
+    assert tailscale.serving(8788) is False
+    monkeypatch.setattr(tailscale, "run", lambda args, timeout=6: (0, "{}", ""))
+    assert tailscale.serving(8787) is False
+
+
+def test_serve_on_returns_the_enable_link(monkeypatch):
+    import io
+
+    from app.services import tailscale
+
+    class P:
+        def __init__(self, *a, **k):
+            self.stdout = io.StringIO("Serve is not enabled on your tailnet.\nTo enable, visit:\n\n  https://login.tailscale.com/f/serve?node=abc123\n")
+            self.returncode = None
+        def poll(self):
+            return None
+        def kill(self):
+            self.returncode = -9
+
+    monkeypatch.setattr(tailscale, "cli", lambda: "/usr/bin/tailscale")
+    monkeypatch.setattr(tailscale.subprocess, "Popen", P)
+    monkeypatch.setitem(tailscale._pending, "proc", None)
+    r = tailscale.serve_on(8787)
+    assert r == {"ok": False, "url": "https://login.tailscale.com/f/serve?node=abc123", "waiting": True}
+    assert tailscale.pending()["url"].endswith("abc123")
+    tailscale._pending["proc"].kill(); tailscale._pending.update(proc=None, url="")

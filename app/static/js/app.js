@@ -58,6 +58,7 @@
       ...(window.OwnershipMixin ? window.OwnershipMixin() : {}), // ownership.js: businesses, All / Mine view
       ...(window.HelpMixin ? window.HelpMixin() : {}), // help.js: Help and What's New page
       ...(window.SecurityMixin ? window.SecurityMixin() : {}), // security.js: Settings → Security (login lock)
+      ...(window.PhoneMixin ? window.PhoneMixin() : {}), // phone.js: Settings → Plugins → Phone access (Tailscale)
       ...(window.DemoMixin ? window.DemoMixin() : {}), // demo.js: Settings → Demo data (sample data switch)
       loaded: false,
       p: { configured: { ledger: true }, assets: [], total_usd: null, prices: {}, prices_complete: true },
@@ -407,6 +408,7 @@
       async loadPlugins() {
         try { this.plugins = (await this.getJSON("/api/plugins")).plugins; } catch (_) {}
         try { this.aiImp = await this.getJSON("/api/book/import/ai"); } catch (_) {}
+        if (this.loadPhone) this.loadPhone();
       },
       async saveAiKey() {
         const key = (this.$refs.aiKey?.value || "").trim();
@@ -437,6 +439,7 @@
           this.pluginAck[pl.id] = false;
           this.notify(on ? `${pl.name} plugin is on` : `${pl.name} plugin is off`);
           if (pl.id === "ai_import") this.aiImp = await this.getJSON("/api/book/import/ai");
+          else if (pl.id === "phone_access") await this.loadPhone();
           else await Promise.all([this.loadCopilot(), this.loadNetworth()]);
         } catch (e) { this.notify(e.message); }
         finally { this.busy = false; }

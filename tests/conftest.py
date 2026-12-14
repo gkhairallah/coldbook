@@ -67,6 +67,9 @@ def no_tailscale(monkeypatch):
         return list(Fake.names), bool(Fake.names), "" if Fake.names else "Tailscale isn't installed on this computer"
 
     monkeypatch.setattr(remote_access, "_read_tailscale", read)
+    from app.services import tailscale
+
+    monkeypatch.setattr(tailscale, "cli", lambda: None)
     monkeypatch.setitem(remote_access._detected, "names", [])
     monkeypatch.setitem(remote_access._detected, "at", 0.0)
     monkeypatch.setitem(remote_access._blocked, "host", "")

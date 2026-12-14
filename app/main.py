@@ -25,6 +25,7 @@ from app.api.workbook import router as workbook_router
 from app.api.import_wizard import router as import_wizard_router
 from app.plugins import router as plugins_router
 from app.plugins.copilot_money.api import router as copilot_router
+from app.plugins.phone_access.api import router as phone_router
 from app.api.properties import router as properties_router
 from app.api.trading import router as trading_router
 from app.api.server import router as server_router
@@ -113,7 +114,7 @@ async def lifespan(_: FastAPI):
 app = FastAPI(title="Coldbook", lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
 
 # Host allow-list (blocks DNS rebinding): localhost / 127.0.0.1, plus this computer's own Tailscale name and any
-# names added in Settings → Security → Phone access (app/services/remote_access.py). Checked first in security().
+# names added in Settings → Plugins → Phone access (app/services/remote_access.py). Checked first in security().
 BLOCKED_HOST_TEXT = (
     "Invalid host header.\n\nColdbook only opens at localhost on its own computer{extra}.\n"
 )
@@ -135,7 +136,7 @@ async def security(request: Request, call_next):
         extra = ""
         if name.endswith(".ts.net"):
             extra = (" and at addresses you allow. To open it here, go to Coldbook on that computer, then Settings → "
-                     "Security → Phone access, and allow " + name)
+                     "Plugins → Phone access, and allow " + name)
         return _harden(request, PlainTextResponse(BLOCKED_HOST_TEXT.format(extra=extra), status_code=400))
     if remote:
         # tailscale serve speaks HTTPS to the phone and plain HTTP to us; let URLs the app builds say https.
@@ -222,6 +223,7 @@ app.include_router(workbook_router)
 app.include_router(import_wizard_router)  # any spreadsheet, through a mapping; the AI helper refuses until its plugin is on
 app.include_router(plugins_router)
 app.include_router(copilot_router)  # Copilot Money plugin: its endpoints refuse until the plugin is on
+app.include_router(phone_router)  # Phone access plugin: Tailscale status and sharing on/off
 app.include_router(properties_router)
 app.include_router(server_router)
 app.include_router(assets_router)

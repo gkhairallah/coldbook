@@ -78,7 +78,7 @@ def launcher_token_path() -> Path:
 
 def _blank() -> dict:
     return {"version": 1, "password": None, "recovery": None, "user_handle": None, "passkeys": [],
-            "prefs": dict(DEFAULT_PREFS), "remote": {"enabled": True, "hosts": []}, "failures": {"count": 0, "until": 0.0}, "sessions": {}}
+            "prefs": dict(DEFAULT_PREFS), "remote": {"enabled": False, "hosts": []}, "failures": {"count": 0, "until": 0.0}, "sessions": {}}
 
 
 def _load() -> dict:
@@ -100,7 +100,7 @@ def _load() -> dict:
         base = _blank()
         base.update(d)
         base["prefs"] = {**DEFAULT_PREFS, **(d.get("prefs") or {})}
-        base["remote"] = {"enabled": True, "hosts": [], **(d.get("remote") or {})}
+        base["remote"] = {"enabled": False, "hosts": [], **(d.get("remote") or {})}
         _cache, _cache_mtime = base, m
     return _cache
 
@@ -146,7 +146,7 @@ def remote_prefs() -> dict:
     """Phone access over Tailscale (app/services/remote_access.py): {"enabled": bool, "hosts": [extra names]}."""
     with _lock:
         r = _load()["remote"]
-        return {"enabled": bool(r.get("enabled", True)), "hosts": list(r.get("hosts") or [])}
+        return {"enabled": bool(r.get("enabled", False)), "hosts": list(r.get("hosts") or [])}
 
 
 def set_remote(enabled: bool | None = None, hosts: list[str] | None = None) -> dict:

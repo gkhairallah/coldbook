@@ -249,7 +249,7 @@ class RemoteBody(BaseModel):
 
 @router.put("/api/auth/remote")
 def update_remote(body: RemoteBody, request: Request):
-    """Settings → Security → Phone access. Turning it on or allowing a name asks you to confirm it's you."""
+    """Settings → Plugins → Phone access. Turning it on or allowing a name asks you to confirm it's you."""
     cur = remote_access.settings()
     if body.enabled or body.add_host:
         require_recent_auth(request)

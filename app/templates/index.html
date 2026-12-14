@@ -19,6 +19,8 @@
   <script src="/static/js/lock.js?v={{ v }}" defer></script>
   <script src="/static/vendor/htmx.min.js" defer></script>
   <script src="/static/js/security.js?v={{ v }}" defer></script>
+  <script src="/static/js/phone.js?v={{ v }}" defer></script>
+  <script src="/static/vendor/qrcode.js" defer></script>
   <script src="/static/js/demo.js?v={{ v }}" defer></script>
   <script src="/static/js/trade.js?v={{ v }}" defer></script>
   <script src="/static/js/assets.js?v={{ v }}" defer></script>
@@ -1490,48 +1492,6 @@
               </section>
 
               <section>
-                <div class="eyebrow mb-3">Phone access</div>
-                <div class="rounded-2xl border border-line bg-white/[0.02] divide-line">
-                  <div class="p-4 flex items-center gap-3">
-                    <div class="flex-1">
-                      <div class="text-[13.5px] font-semibold">Open Coldbook from my phone through Tailscale</div>
-                      <div class="text-[12px] text-fg-3">Lets your own devices on your tailnet open Coldbook at this {{ P.machine }}'s Tailscale address, after <span class="font-mono" x-text="'tailscale serve --bg ' + sec.remote.port"></span>. It still asks for your password. Tailscale Funnel (public internet) is always refused.</div>
-                    </div>
-                    <button type="button" role="switch" class="switch" :aria-checked="sec.remote.enabled ? 'true' : 'false'" aria-label="Phone access through Tailscale" @click="saveRemote({ enabled: !sec.remote.enabled })"></button>
-                  </div>
-                  <div class="p-4 space-y-1" :class="!sec.remote.enabled && 'sec-off'">
-                    <div class="text-[13.5px] font-semibold">This {{ P.machine }} on Tailscale</div>
-                    <template x-if="sec.remote.tailscale.length">
-                      <div class="text-[12.5px] text-fg-2">Open <a class="font-mono underline" :href="'https://' + sec.remote.tailscale[0] + '/'" x-text="'https://' + sec.remote.tailscale[0] + '/'" target="_blank" rel="noopener"></a> on your phone.</div>
-                    </template>
-                    <div class="text-[12px] text-fg-3" x-show="!sec.remote.tailscale.length" x-text="(sec.remote.tailscale_error || 'Tailscale not found') + '. You can still allow an address below.'"></div>
-                  </div>
-                  <div class="p-4 space-y-3">
-                    <div>
-                      <div class="text-[13.5px] font-semibold">Other allowed addresses</div>
-                      <div class="text-[12px] text-fg-3">Only names that reach this {{ P.machine }} through a private network you control. They work even with the switch above off.</div>
-                    </div>
-                    <template x-if="sec.remote.blocked">
-                      <div class="flex flex-wrap items-center gap-2 text-[12.5px] rounded-xl border border-line p-3">
-                        <span class="flex-1 min-w-[200px]">Turned away <span class="font-mono" x-text="sec.remote.blocked.host"></span> <span class="text-fg-3" x-text="pkWhen(sec.remote.blocked.at)"></span></span>
-                        <button type="button" class="btn btn-primary !h-[30px]" @click="saveRemote({ add_host: sec.remote.blocked.host })">Allow</button>
-                      </div>
-                    </template>
-                    <template x-for="h in sec.remote.hosts" :key="h">
-                      <div class="flex items-center gap-2 text-[12.5px]">
-                        <span class="flex-1 font-mono truncate" x-text="h"></span>
-                        <button type="button" class="btn btn-ghost !h-[30px] !text-danger" @click="saveRemote({ remove_host: h })">Remove</button>
-                      </div>
-                    </template>
-                    <form class="flex flex-wrap items-center gap-2" @submit.prevent="remoteHost && saveRemote({ add_host: remoteHost })">
-                      <input class="input !pl-3 !h-[34px] flex-1 min-w-[180px] font-mono" x-model="remoteHost" maxlength="253" autocomplete="off" spellcheck="false" aria-label="Address to allow" placeholder="my-mac.tail1234.ts.net">
-                      <button type="submit" class="btn btn-ghost !h-[34px]" :disabled="!remoteHost.trim()">Allow</button>
-                    </form>
-                  </div>
-                </div>
-              </section>
-
-              <section>
                 <div class="eyebrow mb-3">Password</div>
                 <div class="rounded-2xl border border-line bg-white/[0.02] p-4 space-y-3">
                   <div class="flex items-center justify-between gap-4">
@@ -1579,7 +1539,7 @@
               </template>
             </div>
 
-            <div x-show="setTab === 'plugins'" class="space-y-8 settings-pane">
+            <div x-show="setTab === 'plugins'" class="space-y-8 settings-pane" x-init="$watch('setTab', (t) => t === 'plugins' && loadPhone())">
               <div><div class="settings-h">Plugins</div><p class="settings-p">Optional extras, all off until you turn them on. They may depend on other companies' apps that can change at any time.</p></div>
               <template x-for="pl in plugins" :key="pl.id">
                 <section class="rounded-2xl border border-line bg-white/[0.02] p-4 space-y-3">
@@ -1659,7 +1619,10 @@
                       </template>
                     </div>
                   </template>
-                  <template x-if="pl.enabled && pl.id !== 'ai_import'">
+                  <template x-if="pl.enabled && pl.id === 'phone_access'">
+                    {% include "_phone_card.html" %}
+                  </template>
+                  <template x-if="pl.enabled && pl.id === 'copilot_money'">
                     <div class="flex items-center justify-between gap-3">
                       <span class="text-[12px] text-fg-3">Set it up in Settings → Net worth. Turning it off removes everything it read.</span>
                       <button class="btn btn-ghost !h-8 shrink-0" @click="setPlugin(pl, false)">Turn off</button>

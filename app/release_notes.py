@@ -18,7 +18,7 @@ RELEASES: list[dict] = [
         "date": "2026-12-14",
         "title": "Coldbook on your phone",
         "highlights": [
-            ("Phone access", "With Tailscale on your computer and phone and \"tailscale serve --bg 8787\" run once, Coldbook opens at your computer's Tailscale address from your phone. Coldbook finds that address itself and lets in only that name (plus any you allow), never Tailscale Funnel. Turn it off or allow more addresses in Settings → Security → Phone access."),
+            ("Phone access", "Open Coldbook from your iPhone or Android phone over Tailscale. The installer now asks if you want this and walks you through it, or turn it on any time in Settings → Plugins → Phone access: it checks Tailscale, shares Coldbook with one click and shows QR codes for the phone app and your Coldbook address. Coldbook finds this computer's Tailscale name itself and lets in only that name (plus any you allow), never Tailscale Funnel. Off until you turn it on."),
             ("Made for phones", "On a phone, the header no longer hides under the clock and notch, and a labeled tab bar at the bottom takes you to Home, Accounts, Spending and Performance. More holds Taxes, Trade, Settings, Help, light or dark mode and Lock now."),
         ],
         "fixes": [
