@@ -338,6 +338,33 @@ def test_fills_of_one_order_are_one_row(client):
     assert any(i["id"] == "other" for i in items) and len(items) == 2
 
 
+def test_order_cash_leg_does_not_replace_the_coin(client):
+    """Coinbase lists an Advanced Trade buy as a +BTC fill and a −USD fill with the same order id. Activity
+    must show one BTC buy, not 'Bought −2,985 USD' (the USD leg sorted first and the amounts were summed)."""
+    from datetime import datetime, timezone
+
+    from app.models import CoinbaseTx
+
+    t = datetime(2026, 12, 14, 17, 2, 53, tzinfo=timezone.utc)
+    legs = [("a-usd", "USD", "-2985.0743093671", -2985.07), ("b-btc", "BTC", "0.06381979", 2985.07),
+            ("c-usd", "USD", "-10.30", -10.30), ("d-btc", "BTC", "0.00021715", 10.30)]
+    with Session(client.engine) as s:
+        for i, (tid, cur, amt, usd) in enumerate(legs):
+            s.add(CoinbaseTx(id=tid, account_id="acc-" + cur, currency=cur, type="advanced_trade_fill",
+                             status="completed", amount=amt, native_usd=usd, created_at=t, side="BUY",
+                             product_id="BTC-USD", order_id="ord9" if i < 2 else "ord8", fill_price=46773.49,
+                             commission=14.93 if i < 2 else 0.09, portfolio="personal" if i < 2 else "primary"))
+        s.commit()
+    act = client.get("/api/coinbase/activity").json()
+    assert len(act) == 2
+    row = next(r for r in act if r["id"] == "b-btc")
+    assert row["currency"] == "BTC" and row["amount"] == pytest.approx(0.06381979) and row["side"] == "BUY"
+    assert row["usd"] == pytest.approx(2985.07) and row["fee_usd"] == pytest.approx(14.93) and row["fills"] == []
+    assert next(r for r in act if r["id"] == "d-btc")["currency"] == "BTC"
+    buys = client.get("/api/coinbase/purchases").json()
+    assert {i["id"] for i in buys["items"]} == {"b-btc", "d-btc"}
+
+
 def test_stop_server_warns_then_stops(client, monkeypatch):
     import app.api.server as srv
     from app.models import TradeOrder
