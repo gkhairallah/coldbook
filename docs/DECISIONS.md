@@ -102,7 +102,7 @@ Tables filled by sync (blockchain and Coinbase history, lots) are dropped and re
 **Date:** 2026-12-07 · **Status:** Accepted · **Owner:** Maintainer
 
 ### Decision
-Buys, recurring buys, sends and portfolio moves exist but are off on a new install. Turning them on needs the warning accepted and a step-up. Each permission uses its own Coinbase key (View for sync, Trade for buys, Transfer for sends and moves), each scoped to one portfolio. Per-order, per-day and per-send caps, a stop switch and a fresh confirmation before every buy or send stay in place. Sends go only to addresses derived from the user's own hardware-wallet keys and stay with one owner. Orders and sends carry idempotency keys so a retry can never act twice.
+Buys, recurring buys, sends and portfolio moves exist but are off on a new install. Turning them on needs the warning accepted and a step-up. Each permission uses its own Coinbase key (View for sync, Trade for buys, Transfer for sends and moves), each scoped to one portfolio. Per-order, per-day and per-send caps, a stop switch and a fresh confirmation before every buy or send stay in place. Sends go only to addresses derived from the user's own hardware-wallet keys and stay with one owner. Orders and sends carry idempotency keys so a retry can never act twice; when Coinbase's answer is lost, the app looks the order or send up instead of guessing or sending again. Portfolio moves have no idempotency key on Coinbase's side, so a move whose answer was lost is never retried and is shown as unconfirmed until a sync finds it.
 
 ### Consequences
 - More keys to set up for users who want trading; the read-only path stays the simple default.
