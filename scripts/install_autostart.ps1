@@ -18,8 +18,10 @@ $Launcher = Join-Path $PSScriptRoot 'launcher.ps1'
 $Action = New-ScheduledTaskAction -Execute 'powershell.exe' -WorkingDirectory $Project `
   -Argument "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File `"$Launcher`" -NoBrowser"
 $Trigger = New-ScheduledTaskTrigger -AtLogOn -User "$env:USERDOMAIN\$env:USERNAME"
+# Priority 4 = normal. Task Scheduler's default (7) runs the server below normal CPU, disk and memory priority,
+# which makes pages slow whenever the PC is busy.
 $Settings = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries `
-  -ExecutionTimeLimit ([TimeSpan]::Zero)
+  -ExecutionTimeLimit ([TimeSpan]::Zero) -Priority 4
 Register-ScheduledTask -TaskName $Name -Action $Action -Trigger $Trigger -Settings $Settings `
   -Description "Starts the $AppName dashboard on 127.0.0.1 at log on" -Force | Out-Null
 Write-Host "Installed. The dashboard starts when you log in. Open http://localhost:8787"

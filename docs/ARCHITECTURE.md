@@ -12,7 +12,7 @@ Coldbook is a local web app that runs on the user's own computer and shows their
 - **Framework(s):** FastAPI + Uvicorn, SQLModel/SQLAlchemy, Jinja2, Alpine.js + htmx, prebuilt Tailwind CSS, APScheduler 3
 - **Database(s):** SQLite (WAL) for all app data; OS keychain (`keyring`) for secrets; small JSON files in `data/` for login, terms and mode
 - **External Dependencies:** public blockchain indexers, Coinbase APIs, public price feeds, optional RentCast, FHFA, xaus.com, Anthropic API (plugin), Tailscale CLI (plugin)
-- **Deployment:** installed per user by the one-step installers (macOS, Windows); started at login by launchd or Task Scheduler. The product website is a separate static site (`site/`) on Cloudflare Workers.
+- **Deployment:** installed per user by the one-step installers (macOS, Windows); started at login by launchd (ProcessType Interactive) or Task Scheduler (normal priority), never as a throttled background job. The product website is a separate static site (`site/`) on Cloudflare Workers.
 
 **Architecture Style:**
 A single-process monolith: one FastAPI server with in-process background jobs, bound to loopback only.
