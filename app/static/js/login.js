@@ -173,7 +173,7 @@
       b.disabled = true; out.textContent = "";
       const opts = await post("/api/auth/passkey/register/options");
       const cred = await window.CDPasskey.create(opts);
-      await post("/api/auth/passkey/register", { credential: cred, name: (/Win/i.test(navigator.platform) ? "Windows Hello on this PC" : "Touch ID on this Mac") });
+      await post("/api/auth/passkey/register", { credential: cred, name: window.CDPasskey.defaultName() });
       b.textContent = "Passkey added";
       setTimeout(finish, 500);
     } catch (x) { out.textContent = window.CDPasskey.friendly(x); b.disabled = false; }

@@ -51,3 +51,23 @@ def terms_accepted(monkeypatch, tmp_path):
     monkeypatch.setattr(terms, "terms_path", lambda: tmp_path / "terms.json")
     monkeypatch.setattr(terms, "_cache", {"version": __import__("app.legal", fromlist=["x"]).TERMS_VERSION})
     return terms
+
+
+@pytest.fixture(autouse=True)
+def no_tailscale(monkeypatch):
+    """Never run the real Tailscale CLI from tests; tests that need a name set fake_tailscale.names."""
+    from app.services import remote_access
+
+    class Fake:
+        names: list[str] = []
+        calls = 0
+
+    def read():
+        Fake.calls += 1
+        return list(Fake.names), bool(Fake.names), "" if Fake.names else "Tailscale isn't installed on this computer"
+
+    monkeypatch.setattr(remote_access, "_read_tailscale", read)
+    monkeypatch.setitem(remote_access._detected, "names", [])
+    monkeypatch.setitem(remote_access._detected, "at", 0.0)
+    monkeypatch.setitem(remote_access._blocked, "host", "")
+    return Fake

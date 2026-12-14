@@ -459,6 +459,8 @@
               <p>Pick the owner of the coins under <b>Whose coins</b>, and a Ledger account with the same owner. If an account's owner is wrong, fix it in <button class="help-link" @click="helpToSettings('ownership')">Settings → Ownership</button>.</p>
               <h3>"Passkeys need the app at http://localhost"</h3>
               <p>Passkeys don't work on a numeric address like 127.0.0.1. Open the app from {{ P.launcher }}, which uses <code>http://localhost:8787</code>. If {{ P.launcher }} is from an older version, rebuild it once with <code>{{ P.launcher_cmd }}</code>.</p>
+              <h3>Open Coldbook from your phone</h3>
+              <p>Install Tailscale on this {{ P.machine }} and your phone, sign both in to the same account, and run <code>tailscale serve --bg 8787</code> on this {{ P.machine }} once. Then open <code>https://</code> plus this {{ P.machine }}'s Tailscale name (shown in <button class="help-link" @click="helpToSettings('security')">Settings → Security → Phone access</button>) on the phone and sign in with your password. Coldbook still listens only on this {{ P.machine }}; only its own Tailscale name and addresses you allow there get in, and Tailscale Funnel is refused. A passkey works only at the address it was added on, so add one on the phone too. If the phone shows "Invalid host header", allow the address in that same Settings section.</p>
               <h3>The app locked by itself</h3>
               <p>Auto-lock or {{ P.machine }} sleep locked it. Change the timing or turn either off in <button class="help-link" @click="helpToSettings('security')">Settings → Security</button>.</p>
               <h3>The dashboard doesn't open</h3>

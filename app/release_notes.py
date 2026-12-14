@@ -13,6 +13,19 @@ ROOT = Path(__file__).resolve().parent.parent
 
 RELEASES: list[dict] = [
     {
+        "version": "0.8.14",
+        "build": 24,
+        "date": "2026-12-14",
+        "title": "Open Coldbook from your phone with Tailscale",
+        "highlights": [
+            ("Phone access", "With Tailscale on your computer and phone and "tailscale serve --bg 8787" run once, Coldbook opens at your computer's Tailscale address from your phone. Coldbook finds that address itself and lets in only that name (plus any you allow), never Tailscale Funnel. Turn it off or allow more addresses in Settings → Security → Phone access."),
+        ],
+        "fixes": [
+            "Opening Coldbook through Tailscale no longer shows \"Invalid host header\".",
+            "Passkeys now work from your phone over Tailscale. Each passkey works at the address it was added on.",
+        ],
+    },
+    {
         "version": "0.8.13",
         "build": 23,
         "date": "2026-12-13",

@@ -10,7 +10,7 @@ from pydantic import BaseModel
 
 from app.config import ROOT
 from app.platform_info import P as PLATFORM_WORDS
-from app.services import auth
+from app.services import auth, remote_access
 
 router = APIRouter()
 templates = Jinja2Templates(directory=str(ROOT / "app" / "templates"))
@@ -33,17 +33,33 @@ def require_recent_auth(request: Request) -> None:
         raise HTTPException(401, "Confirm it's you to continue", headers={"X-Auth": "step-up"})
 
 
+def _is_remote(request: Request) -> bool:
+    return bool(getattr(request.state, "remote", False))
+
+
+def _passkey_host(request: Request) -> bool:
+    """Passkeys need a domain: http://localhost on this computer, or the HTTPS Tailscale name from a phone."""
+    name = remote_access.split_host(request.headers.get("host", ""))
+    return name == "localhost" or (_is_remote(request) and request.url.scheme == "https")
+
+
+def _passkeys_here(request: Request) -> int:
+    """Passkeys usable at this address (each belongs to the address it was added on)."""
+    here = remote_access.split_host(request.headers.get("host", ""))
+    return sum(1 for k in auth.passkeys() if k["rp_id"] == here)
+
+
 def _rp(request: Request) -> tuple[str, str]:
-    """Passkeys need a domain, so they work at http://localhost (not 127.0.0.1)."""
     host = request.headers.get("host", "")
-    name = host.rsplit(":", 1)[0] if not host.startswith("[") else host
-    if name != "localhost":
+    if not _passkey_host(request):
         raise HTTPException(400, f"Passkeys work at http://localhost. Open the app from {PLATFORM_WORDS['launcher']}")
-    return "localhost", f"http://{host}"
+    return remote_access.split_host(host), f"{request.url.scheme}://{host}"
 
 
-def _with_cookie(resp: JSONResponse, token: str) -> JSONResponse:
-    resp.set_cookie(auth.COOKIE, token, max_age=auth.MAX_SESSION_NO_LOCK, httponly=True, samesite="strict", path="/")
+def _with_cookie(resp: JSONResponse, token: str, request: Request | None = None) -> JSONResponse:
+    secure = bool(request is not None and request.url.scheme == "https")  # over Tailscale (HTTPS); localhost is plain HTTP
+    resp.set_cookie(auth.COOKIE, token, max_age=auth.MAX_SESSION_NO_LOCK, httponly=True, samesite="strict", path="/",
+                    secure=secure)
     return resp
 
 
@@ -76,15 +92,14 @@ def login_page(request: Request, next: str | None = None):
 
 @router.get("/api/auth/status")
 def status(request: Request):
-    host = request.headers.get("host", "")
     from app import demo
 
     if demo.OPEN:  # screenshot run on sample data (COLDBOOK_DEMO_OPEN=1): no sign-in, no auto-lock
         return {"setup": True, "signed_in": True, "open": True, "passkeys": 0, "passkey_host": False,
                 "retry_after": 0, "recovery": False, "prefs": {**auth.prefs(), "autolock": False}, "confirmed": True}
     signed_in = bool(auth.session(token_of(request)))
-    out = {"setup": auth.is_setup(), "signed_in": signed_in, "passkeys": len(auth.passkeys()),
-           "passkey_host": host.rsplit(":", 1)[0] == "localhost", "retry_after": auth.retry_after(),
+    out = {"setup": auth.is_setup(), "signed_in": signed_in, "passkeys": _passkeys_here(request),
+           "passkey_host": _passkey_host(request), "retry_after": auth.retry_after(),
            "recovery": auth.has_recovery()}
     if signed_in:
         out["prefs"] = auth.prefs()
@@ -97,16 +112,16 @@ class PasswordBody(BaseModel):
 
 
 @router.post("/api/auth/setup")
-def setup(body: PasswordBody):
+def setup(body: PasswordBody, request: Request):
     try:
         token, code = auth.setup(body.password)
     except auth.AuthError as e:
         raise HTTPException(400, str(e)) from e
-    return _with_cookie(JSONResponse({"recovery_code": code}), token)
+    return _with_cookie(JSONResponse({"recovery_code": code}), token, request)
 
 
 @router.post("/api/auth/login")
-def login(body: PasswordBody):
+def login(body: PasswordBody, request: Request):
     if not auth.is_setup():
         raise HTTPException(409, "Create a password first")
     try:
@@ -122,7 +137,7 @@ def login(body: PasswordBody):
         elif left <= 2:
             msg += f" {left} more {'try' if left == 1 else 'tries'} before a short wait."
         raise HTTPException(401, msg, headers={"Retry-After": str(wait)} if wait else None) from e
-    return _with_cookie(JSONResponse({"ok": True}), token)
+    return _with_cookie(JSONResponse({"ok": True}), token, request)
 
 
 class RecoverBody(BaseModel):
@@ -131,14 +146,14 @@ class RecoverBody(BaseModel):
 
 
 @router.post("/api/auth/recover")
-def recover(body: RecoverBody):
+def recover(body: RecoverBody, request: Request):
     try:
         token, code = auth.recover(body.code, body.password)
     except auth.RateLimited as e:
         raise _rate_limited(e) from e
     except auth.AuthError as e:
         raise HTTPException(400, str(e)) from e
-    return _with_cookie(JSONResponse({"recovery_code": code}), token)
+    return _with_cookie(JSONResponse({"recovery_code": code}), token, request)
 
 
 class PurposeBody(BaseModel):
@@ -180,7 +195,7 @@ def passkey_verify(body: CredentialBody, request: Request):
         raise _rate_limited(e) from e
     except auth.AuthError as e:
         raise HTTPException(400, str(e)) from e
-    return _with_cookie(JSONResponse({"ok": True}), token)
+    return _with_cookie(JSONResponse({"ok": True}), token, request)
 
 
 # ---------------------------------------------------------------- signed-in endpoints
@@ -214,14 +229,46 @@ def reauth(body: PasswordBody, request: Request):
     return {"ok": True}
 
 
-def _security() -> dict:
+def _security(request: Request | None = None) -> dict:
+    here = remote_access.split_host(request.headers.get("host", "")) if request is not None else "localhost"
     return {"prefs": auth.prefs(), "idle_choices": list(auth.IDLE_CHOICES), "passkeys": auth.passkeys(),
-            "recovery": auth.has_recovery(), "step_up_minutes": auth.STEP_UP_SECONDS // 60}
+            "recovery": auth.has_recovery(), "step_up_minutes": auth.STEP_UP_SECONDS // 60,
+            "here": here, "remote": remote_access.status()}
 
 
 @router.get("/api/auth/settings")
-def security_settings():
-    return _security()
+def security_settings(request: Request):
+    return _security(request)
+
+
+class RemoteBody(BaseModel):
+    enabled: bool | None = None
+    add_host: str | None = None
+    remove_host: str | None = None
+
+
+@router.put("/api/auth/remote")
+def update_remote(body: RemoteBody, request: Request):
+    """Settings → Security → Phone access. Turning it on or allowing a name asks you to confirm it's you."""
+    cur = remote_access.settings()
+    if body.enabled or body.add_host:
+        require_recent_auth(request)
+    hosts = list(cur["hosts"])
+    if body.add_host is not None:
+        name = remote_access.split_host(body.add_host.strip().removeprefix("https://").removeprefix("http://").split("/")[0])
+        if not remote_access.valid_hostname(name):
+            raise HTTPException(400, "Enter a host name like my-mac.tail1234.ts.net")
+        if name not in hosts:
+            if len(hosts) >= remote_access.MAX_EXTRA:
+                raise HTTPException(400, f"Up to {remote_access.MAX_EXTRA} names")
+            hosts.append(name)
+        remote_access.clear_blocked(name)
+    if body.remove_host is not None:
+        hosts = [h for h in hosts if h != body.remove_host.strip().lower()]
+    auth.set_remote(enabled=body.enabled, hosts=hosts)
+    if body.enabled is not None:
+        remote_access.detect(force=True)
+    return _security(request)
 
 
 class PrefsBody(BaseModel):
@@ -239,7 +286,7 @@ def update_security(body: PrefsBody, request: Request):
         auth.set_prefs(**new)
     except auth.AuthError as e:
         raise HTTPException(400, str(e)) from e
-    return _security()
+    return _security(request)
 
 
 @router.post("/api/auth/password", dependencies=[Depends(require_recent_auth)])
@@ -269,14 +316,14 @@ def register(body: CredentialBody, request: Request):
         auth.register_passkey(body.credential, body.name, rp_id, origin)
     except auth.AuthError as e:
         raise HTTPException(400, str(e)) from e
-    return _security()
+    return _security(request)
 
 
 @router.delete("/api/auth/passkey/{cid}", dependencies=[Depends(require_recent_auth)])
-def remove_passkey(cid: str):
+def remove_passkey(cid: str, request: Request):
     if not auth.remove_passkey(cid):
         raise HTTPException(404, "Passkey not found")
-    return _security()
+    return _security(request)
 
 
 # ---------------------------------------------------------------- gate (used by the middleware in main.py)

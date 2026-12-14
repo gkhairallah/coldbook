@@ -78,7 +78,7 @@ def launcher_token_path() -> Path:
 
 def _blank() -> dict:
     return {"version": 1, "password": None, "recovery": None, "user_handle": None, "passkeys": [],
-            "prefs": dict(DEFAULT_PREFS), "failures": {"count": 0, "until": 0.0}, "sessions": {}}
+            "prefs": dict(DEFAULT_PREFS), "remote": {"enabled": True, "hosts": []}, "failures": {"count": 0, "until": 0.0}, "sessions": {}}
 
 
 def _load() -> dict:
@@ -100,6 +100,7 @@ def _load() -> dict:
         base = _blank()
         base.update(d)
         base["prefs"] = {**DEFAULT_PREFS, **(d.get("prefs") or {})}
+        base["remote"] = {"enabled": True, "hosts": [], **(d.get("remote") or {})}
         _cache, _cache_mtime = base, m
     return _cache
 
@@ -139,6 +140,25 @@ def is_setup() -> bool:
 def prefs() -> dict:
     with _lock:
         return dict(_load()["prefs"])
+
+
+def remote_prefs() -> dict:
+    """Phone access over Tailscale (app/services/remote_access.py): {"enabled": bool, "hosts": [extra names]}."""
+    with _lock:
+        r = _load()["remote"]
+        return {"enabled": bool(r.get("enabled", True)), "hosts": list(r.get("hosts") or [])}
+
+
+def set_remote(enabled: bool | None = None, hosts: list[str] | None = None) -> dict:
+    with _lock:
+        d = _load()
+        r = d["remote"]
+        if enabled is not None:
+            r["enabled"] = bool(enabled)
+        if hosts is not None:
+            r["hosts"] = list(dict.fromkeys(hosts))
+        _save(d)
+        return {"enabled": bool(r["enabled"]), "hosts": list(r["hosts"])}
 
 
 def set_prefs(autolock: bool | None = None, idle_minutes: int | None = None, lock_on_sleep: bool | None = None) -> dict:
@@ -409,9 +429,9 @@ def reset_login() -> None:
     """Clear password, recovery code, passkeys and sessions. Keeps auto-lock settings."""
     with _lock:
         d = _load()
-        keep = d["prefs"]
+        keep, remote = d["prefs"], d["remote"]
         d = _blank()
-        d["prefs"] = keep
+        d["prefs"], d["remote"] = keep, remote
         _save(d)
         log.info("Login cleared; the app will ask to create a new password")
 
@@ -420,8 +440,8 @@ def reset_login() -> None:
 
 def passkeys() -> list[dict]:
     with _lock:
-        return [{"id": k["id"], "name": k["name"], "created": k["created"], "last_used": k.get("last_used")}
-                for k in _load()["passkeys"]]
+        return [{"id": k["id"], "name": k["name"], "created": k["created"], "last_used": k.get("last_used"),
+                 "rp_id": k.get("rp_id", "localhost")} for k in _load()["passkeys"]]
 
 
 def _new_challenge(purpose: str) -> bytes:
@@ -481,11 +501,11 @@ def register_passkey(credential: dict, name: str, rp_id: str, origin: str) -> di
         if any(k["id"] == cid for k in d["passkeys"]):
             raise AuthError("That passkey is already added")
         k = {"id": cid, "public_key": _b64(v.credential_public_key), "sign_count": v.sign_count,
-             "name": (name or "Passkey").strip()[:60], "created": time.time(), "last_used": None}
+             "name": (name or "Passkey").strip()[:60], "created": time.time(), "last_used": None, "rp_id": rp_id}
         d["passkeys"].append(k)
         _save(d)
         log.info("Passkey added")
-        return {"id": cid, "name": k["name"], "created": k["created"], "last_used": None}
+        return {"id": cid, "name": k["name"], "created": k["created"], "last_used": None, "rp_id": rp_id}
 
 
 def remove_passkey(cid: str) -> bool:
@@ -505,9 +525,12 @@ def authentication_options(rp_id: str, purpose: str) -> str:
     from webauthn.helpers.structs import PublicKeyCredentialDescriptor, UserVerificationRequirement
 
     with _lock:
-        ids = [k["id"] for k in _load()["passkeys"]]
+        all_keys = _load()["passkeys"]
+        # A passkey belongs to the address it was added on (localhost, or this computer's Tailscale name).
+        ids = [k["id"] for k in all_keys if k.get("rp_id", "localhost") == rp_id]
     if not ids:
-        raise AuthError("No passkey has been added yet")
+        raise AuthError("No passkey has been added at this address yet. Sign in with your password, then add one in "
+                        "Settings → Security" if all_keys else "No passkey has been added yet")
     opts = generate_authentication_options(
         rp_id=rp_id, challenge=_new_challenge(purpose),
         allow_credentials=[PublicKeyCredentialDescriptor(id=_unb64(i)) for i in ids],
@@ -523,7 +546,7 @@ def verify_passkey(credential: dict, purpose: str, rp_id: str, origin: str) -> N
     with _lock:
         d = _load()
         k = next((k for k in d["passkeys"] if k["id"] == credential.get("rawId", credential.get("id"))), None)
-        if not k:
+        if not k or k.get("rp_id", "localhost") != rp_id:
             raise AuthError("That passkey isn't one of this app's passkeys")
         try:
             v = verify_authentication_response(

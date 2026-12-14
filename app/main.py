@@ -9,7 +9,8 @@ from urllib.parse import quote
 from fastapi import FastAPI, Request
 from fastapi.responses import FileResponse, JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
-from starlette.middleware.trustedhost import TrustedHostMiddleware
+from fastapi.responses import PlainTextResponse
+from starlette.concurrency import run_in_threadpool
 
 from app import scheduler
 from app.api.routes import router
@@ -34,7 +35,7 @@ from app.api.auth import router as auth_router
 from app.api.demo import router as demo_router
 from app.api import terms as terms_api
 from app.api import auth as auth_api
-from app.services import auth
+from app.services import auth, remote_access
 from fastapi.exceptions import RequestValidationError
 from app.config import ROOT, get_settings
 from app.db import init_db
@@ -99,6 +100,9 @@ async def lifespan(_: FastAPI):
     import_wizard.sweep()  # uploaded files left waiting by the import wizard for over an hour
     auth.ensure_launcher_token()
     auth.start_sleep_watch()
+    import threading
+
+    threading.Thread(target=remote_access.detect, name="tailscale-name", daemon=True).start()  # phone access
     scheduler.start()
     logging.getLogger("app.timing").info("Startup took %.1f s", time.perf_counter() - t0)
     yield
@@ -108,8 +112,11 @@ async def lifespan(_: FastAPI):
 
 app = FastAPI(title="Coldbook", lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
 
-# Blocks DNS-rebinding: requests must address the server as localhost / 127.0.0.1.
-app.add_middleware(TrustedHostMiddleware, allowed_hosts=["127.0.0.1", "localhost", "[::1]", "testserver"])
+# Host allow-list (blocks DNS rebinding): localhost / 127.0.0.1, plus this computer's own Tailscale name and any
+# names added in Settings → Security → Phone access (app/services/remote_access.py). Checked first in security().
+BLOCKED_HOST_TEXT = (
+    "Invalid host header.\n\nColdbook only opens at localhost on its own computer{extra}.\n"
+)
 
 
 APP_HEADERS = {"coldbook", "crypto-dashboard"}  # X-Requested-With; the old value is accepted until 0.6.0
@@ -117,11 +124,27 @@ APP_HEADERS = {"coldbook", "crypto-dashboard"}  # X-Requested-With; the old valu
 
 @app.middleware("http")
 async def security(request: Request, call_next):
+    host = request.headers.get("host", "")
+    client = request.scope.get("client")
+    ip = client[0] if client else None
+    if remote_access.is_loopback_name(remote_access.split_host(host)):
+        allowed, remote, name = True, False, ""
+    else:  # may ask the Tailscale app for this computer's name: keep that off the event loop
+        allowed, remote, name = await run_in_threadpool(remote_access.check, host, ip, request.headers)
+    if not allowed:
+        extra = ""
+        if name.endswith(".ts.net"):
+            extra = (" and at addresses you allow. To open it here, go to Coldbook on that computer, then Settings → "
+                     "Security → Phone access, and allow " + name)
+        return _harden(request, PlainTextResponse(BLOCKED_HOST_TEXT.format(extra=extra), status_code=400))
+    if remote:
+        # tailscale serve speaks HTTPS to the phone and plain HTTP to us; let URLs the app builds say https.
+        request.scope["scheme"] = "http" if request.headers.get("x-forwarded-proto") == "http" else "https"
+    request.state.remote = remote
     # Cross-site request guard: state-changing requests must come from our own page.
     if request.method not in ("GET", "HEAD", "OPTIONS"):
         origin = request.headers.get("origin")
-        host = request.headers.get("host", "")
-        same_origin = origin in (f"http://{host}",) if origin else False
+        same_origin = origin == f"{request.scope['scheme']}://{host}" if origin else False
         has_app_header = "hx-request" in request.headers or request.headers.get("x-requested-with") in APP_HEADERS
         if not (has_app_header and (origin is None or same_origin)):
             return JSONResponse({"detail": "Forbidden"}, status_code=403)

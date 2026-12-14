@@ -124,7 +124,8 @@
       </section>
 
     </div>
-    <p class="login-foot">Only on {{ P.this_machine }} · localhost</p>
+    {% set _h = request.headers.get('host', 'localhost').split(':')[0] %}
+    <p class="login-foot">{% if _h in ('localhost', '127.0.0.1') %}Only on {{ P.this_machine }} · localhost{% else %}{{ P.this_machine|capitalize }}, through your tailnet · {{ _h }}{% endif %}</p>
   </main>
 </body>
 </html>

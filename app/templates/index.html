@@ -1469,7 +1469,7 @@
                       <span class="pk-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 11c0 3.5-1 6.5-3 9"/><path d="M8.5 7.8A4 4 0 0 1 16 10c0 2-.2 4-.8 6"/><path d="M5.3 9.5A7 7 0 0 1 19 10c0 1.1 0 2.2-.2 3.3"/><path d="M12 11c0 2-.3 4-1 6"/></svg></span>
                       <div class="flex-1 min-w-0">
                         <div class="text-[13.5px] font-semibold" x-text="k.name"></div>
-                        <div class="text-[11.5px] text-fg-3" x-text="'Added ' + pkWhen(k.created) + ' · last used ' + pkWhen(k.last_used)"></div>
+                        <div class="text-[11.5px] text-fg-3" x-text="'Added ' + pkWhen(k.created) + ' · last used ' + pkWhen(k.last_used) + (k.rp_id !== 'localhost' ? ' · works at ' + k.rp_id : (sec.here !== 'localhost' ? ' · works at localhost' : ''))"></div>
                       </div>
                       <button type="button" class="btn btn-ghost !h-[30px] !text-danger" x-show="pkRemove !== k.id" @click="pkRemove = k.id">Remove</button>
                       <span class="flex gap-1.5" x-show="pkRemove === k.id" x-cloak>
@@ -1482,8 +1482,51 @@
                     <input class="input !pl-3 !h-[34px] flex-1 min-w-[180px]" x-model="pkName" maxlength="60" aria-label="Passkey name" placeholder="Name, e.g. {{ P.unlock }} on {{ P.this_machine }}">
                     <button type="button" class="btn btn-primary !h-[34px]" :disabled="pkBusy" @click="addPasskey()" x-text="pkBusy ? 'Waiting for {{ P.unlock|replace("'", "\\'") }}…' : (sec.passkeys.length ? 'Add another passkey' : 'Add a passkey')"></button>
                   </div>
-                  <p class="text-[12px] text-fg-3" x-show="!passkeyOk()" x-cloak>Passkeys need the app at <span class="font-mono">http://localhost</span> in a browser that supports them. Open it from {{ P.launcher }}.</p>
+                  <p class="text-[12px] text-fg-3" x-show="!passkeyOk()" x-cloak>Passkeys need the app at <span class="font-mono">http://localhost</span> (or your Tailscale address over HTTPS) in a browser that supports them. Open it from {{ P.launcher }}.</p>
+                  <p class="text-[12px] text-fg-3" x-show="passkeyOk() && sec.here !== 'localhost'" x-cloak>A passkey works only at the address it was added on, so add one here for this device.</p>
                   <div class="text-[12.5px] text-danger" x-show="pkErr" x-text="pkErr"></div>
+                </div>
+              </section>
+
+              <section>
+                <div class="eyebrow mb-3">Phone access</div>
+                <div class="rounded-2xl border border-line bg-white/[0.02] divide-line">
+                  <div class="p-4 flex items-center gap-3">
+                    <div class="flex-1">
+                      <div class="text-[13.5px] font-semibold">Open Coldbook from my phone through Tailscale</div>
+                      <div class="text-[12px] text-fg-3">Lets your own devices on your tailnet open Coldbook at this {{ P.machine }}'s Tailscale address, after <span class="font-mono" x-text="'tailscale serve --bg ' + sec.remote.port"></span>. It still asks for your password. Tailscale Funnel (public internet) is always refused.</div>
+                    </div>
+                    <button type="button" role="switch" class="switch" :aria-checked="sec.remote.enabled ? 'true' : 'false'" aria-label="Phone access through Tailscale" @click="saveRemote({ enabled: !sec.remote.enabled })"></button>
+                  </div>
+                  <div class="p-4 space-y-1" :class="!sec.remote.enabled && 'sec-off'">
+                    <div class="text-[13.5px] font-semibold">This {{ P.machine }} on Tailscale</div>
+                    <template x-if="sec.remote.tailscale.length">
+                      <div class="text-[12.5px] text-fg-2">Open <a class="font-mono underline" :href="'https://' + sec.remote.tailscale[0] + '/'" x-text="'https://' + sec.remote.tailscale[0] + '/'" target="_blank" rel="noopener"></a> on your phone.</div>
+                    </template>
+                    <div class="text-[12px] text-fg-3" x-show="!sec.remote.tailscale.length" x-text="(sec.remote.tailscale_error || 'Tailscale not found') + '. You can still allow an address below.'"></div>
+                  </div>
+                  <div class="p-4 space-y-3">
+                    <div>
+                      <div class="text-[13.5px] font-semibold">Other allowed addresses</div>
+                      <div class="text-[12px] text-fg-3">Only names that reach this {{ P.machine }} through a private network you control. They work even with the switch above off.</div>
+                    </div>
+                    <template x-if="sec.remote.blocked">
+                      <div class="flex flex-wrap items-center gap-2 text-[12.5px] rounded-xl border border-line p-3">
+                        <span class="flex-1 min-w-[200px]">Turned away <span class="font-mono" x-text="sec.remote.blocked.host"></span> <span class="text-fg-3" x-text="pkWhen(sec.remote.blocked.at)"></span></span>
+                        <button type="button" class="btn btn-primary !h-[30px]" @click="saveRemote({ add_host: sec.remote.blocked.host })">Allow</button>
+                      </div>
+                    </template>
+                    <template x-for="h in sec.remote.hosts" :key="h">
+                      <div class="flex items-center gap-2 text-[12.5px]">
+                        <span class="flex-1 font-mono truncate" x-text="h"></span>
+                        <button type="button" class="btn btn-ghost !h-[30px] !text-danger" @click="saveRemote({ remove_host: h })">Remove</button>
+                      </div>
+                    </template>
+                    <form class="flex flex-wrap items-center gap-2" @submit.prevent="remoteHost && saveRemote({ add_host: remoteHost })">
+                      <input class="input !pl-3 !h-[34px] flex-1 min-w-[180px] font-mono" x-model="remoteHost" maxlength="253" autocomplete="off" spellcheck="false" aria-label="Address to allow" placeholder="my-mac.tail1234.ts.net">
+                      <button type="submit" class="btn btn-ghost !h-[34px]" :disabled="!remoteHost.trim()">Allow</button>
+                    </form>
+                  </div>
                 </div>
               </section>
 
