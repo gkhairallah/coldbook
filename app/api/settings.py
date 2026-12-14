@@ -111,7 +111,8 @@ def get_settings_view(s: Session = Depends(get_session)):
     }
 
 
-@router.post("/ledger")
+# Wallet accounts decide where sends may go, so adding or removing one needs a fresh password/passkey.
+@router.post("/ledger", dependencies=[STEP_UP])
 def add_ledger_account(body: AddAccount):
     if body.asset != "auto" and body.asset not in ASSETS:
         raise HTTPException(422, "Unsupported coin")
@@ -133,7 +134,7 @@ def rename_ledger_account(account_id: str, body: Rename):
     return {"ok": True}
 
 
-@router.delete("/ledger/{account_id}")
+@router.delete("/ledger/{account_id}", dependencies=[STEP_UP])
 def remove_ledger_account(account_id: str):
     if not _keychain_guard(lambda: acc.remove_account(account_id)):
         raise HTTPException(404, "Account not found (accounts from .env must be removed from .env)")

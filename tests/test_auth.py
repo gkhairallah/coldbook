@@ -176,6 +176,20 @@ def test_step_up_before_buys_and_sends(client, auth):
     assert r.headers.get("x-auth") != "step-up"  # now it reaches the handler (which rejects the empty body)
 
 
+def test_wallet_accounts_need_step_up(client, auth):
+    """Wallet accounts are the only places sends may go, so changing the list asks for the password again."""
+    _setup(client)
+    _age_auth(auth)
+    r = client.post("/api/settings/ledger", json={"key": "x"}, headers=H)
+    assert r.status_code == 401 and r.headers.get("x-auth") == "step-up"
+    r = client.delete("/api/settings/ledger/abc", headers=H)
+    assert r.status_code == 401 and r.headers.get("x-auth") == "step-up"
+    r = client.patch("/api/settings/ledger/abc", json={"label": "Vault"}, headers=H)
+    assert r.headers.get("x-auth") != "step-up"  # renaming only changes the label
+    assert client.post("/api/auth/reauth", json={"password": PW}, headers=H).status_code == 200
+    assert client.post("/api/settings/ledger", json={"key": "x"}, headers=H).headers.get("x-auth") != "step-up"
+
+
 def test_weakening_auto_lock_needs_step_up(client, auth):
     _setup(client)
     _age_auth(auth)

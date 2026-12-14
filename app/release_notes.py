@@ -21,6 +21,7 @@ RELEASES: list[dict] = [
         "fixes": [
             "If the connection to Coinbase drops while you buy or send, Coldbook now checks Coinbase for it a moment later instead of leaving it stuck as working or pending. If Coinbase has it, Coldbook follows it as usual. If Coinbase never received it after 15 minutes, it is marked failed and stops counting toward your daily limits. Nothing is ever bought or sent twice.",
             "A move between Coinbase portfolios whose answer was lost now shows \"Check Coinbase\" instead of an error, and turns into Moved once the next sync finds it. Coldbook no longer retries a move, since Coinbase has no way to tell a retry from a second move.",
+            "Adding or removing a wallet account now asks for your password (or passkey), like changing Coinbase keys does. Wallet accounts decide where sends can go.",
         ],
     },
     {
