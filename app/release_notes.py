@@ -18,8 +18,8 @@ RELEASES: list[dict] = [
         "date": "2026-12-14",
         "title": "A new top menu on the computer",
         "highlights": [
-            "On a computer, every page now has the same frosted menu bar at the top: Home, Accounts, Spending, Performance and Taxes, with the page you're on lit up, then the theme, discreet, help, lock and settings buttons, and Sync now on the dashboard. It stays at the top while you scroll. In a narrow window the page names shrink to icons.",
-            "The sync status is now a small pill under the menu, with a colored dot (green when up to date, orange while syncing, red if it failed), and it lines up with the edge of the cards.",
+            ("A new top menu", "On a computer, every page now has the same frosted menu bar at the top: Home, Accounts, Spending, Performance and Taxes, with the page you're on lit up, then the theme, discreet, help, lock and settings buttons, and Sync now on the dashboard. It stays at the top while you scroll. In a narrow window the page names shrink to icons."),
+            ("Sync status pill", "The sync status is now a small pill under the menu, with a colored dot (green when up to date, orange while syncing, red if it failed), and it lines up with the edge of the cards."),
         ],
         "fixes": [
             "The sync status no longer sticks out past the right edge of the cards.",
