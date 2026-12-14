@@ -1,5 +1,6 @@
 // Passkeys (WebAuthn) for the login lock. Converts the server's JSON options to the browser's
-// binary form and back. Works at http://localhost (a secure context), not at 127.0.0.1.
+// binary form and back. Works at http://localhost (a secure context), not at 127.0.0.1, and at
+// this computer's Tailscale name over HTTPS (phone access). Each passkey belongs to the address it was added on.
 (function () {
   const toBuf = (s) => {
     const b = atob(s.replace(/-/g, "+").replace(/_/g, "/") + "===".slice((s.length + 3) % 4));
@@ -31,7 +32,15 @@
   }
 
   window.CDPasskey = {
-    supported: () => !!(window.PublicKeyCredential && navigator.credentials && window.isSecureContext && location.hostname === "localhost"),
+    supported: () => !!(window.PublicKeyCredential && navigator.credentials && window.isSecureContext
+      && (location.hostname === "localhost" || location.protocol === "https:")),
+    defaultName() {
+      const ua = navigator.userAgent || "";
+      if (/iPhone/.test(ua)) return "Face ID on iPhone";
+      if (/iPad/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1)) return "Touch ID on iPad";
+      if (/Android/.test(ua)) return "Phone screen lock";
+      return /Win/i.test(navigator.platform) ? "Windows Hello on this PC" : "Touch ID on this Mac";
+    },
     friendly,
     async get(o) {
       const publicKey = { ...o, challenge: toBuf(o.challenge),

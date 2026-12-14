@@ -7,7 +7,7 @@ Each plugin's on/off state is a row in the `setting` table: plugin:<id> = "1" or
 """
 from __future__ import annotations
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel
 from sqlmodel import Session
 
@@ -40,6 +40,18 @@ PLUGINS: dict[str, dict] = {
                    "on this computer.",
         "platforms": ["mac", "windows", "linux"],
     },
+    "phone_access": {
+        "name": "Phone access",
+        "summary": "Open Coldbook from your own iPhone or Android phone, wherever you are, through Tailscale: a "
+                   "free private network between your own devices. Coldbook still runs only on this computer.",
+        "warning": "This lets your phone reach Coldbook through Tailscale, a separate company's service you sign up "
+                   "for yourself. Only devices signed in to your own Tailscale account can connect, and Coldbook "
+                   "still asks for your password. Tailscale Funnel (which would put it on the public internet) is "
+                   "always refused. Anyone you share your tailnet with, or who gets hold of a signed-in device, "
+                   "could reach the sign-in page. Keep a strong password, and turn this off when you don't need it. "
+                   "This project isn't affiliated with or endorsed by Tailscale.",
+        "platforms": ["mac", "windows", "linux"],
+    },
 }
 
 
@@ -51,6 +63,10 @@ def _get(s: Session, key: str) -> str | None:
 def is_on(s: Session | None, pid: str) -> bool:
     if pid not in PLUGINS:
         return False
+    if pid == "phone_access":  # kept in data/auth.json, where the host check reads it on every request
+        from app.services import remote_access
+
+        return remote_access.settings()["enabled"]
     if s is None:
         from app.db import get_engine
 
@@ -64,6 +80,18 @@ def is_on(s: Session | None, pid: str) -> bool:
 
 
 def set_on(s: Session, pid: str, on: bool) -> None:
+    if pid == "phone_access":
+        from app.services import auth, remote_access, tailscale
+
+        auth.set_remote(enabled=on)
+        if on:
+            remote_access.detect(force=True)
+        else:
+            try:
+                tailscale.serve_off(__import__("app.config", fromlist=["x"]).get_settings().PORT)
+            except Exception:  # noqa: BLE001  Tailscale missing or not answering: nothing is being shared then
+                pass
+        return
     row = s.get(Setting, f"plugin:{pid}") or Setting(key=f"plugin:{pid}", value="0")
     row.value = "1" if on else "0"
     s.add(row)
@@ -92,10 +120,16 @@ def get_plugins(s: Session = Depends(get_session)):
 
 
 @router.put("/api/plugins/{pid}")
-def put_plugin(pid: str, body: Toggle, s: Session = Depends(get_session)):
+def put_plugin(pid: str, body: Toggle, request: Request, s: Session = Depends(get_session)):
     if pid not in PLUGINS:
         raise HTTPException(404, "No such plugin")
     if body.enabled and not body.acknowledged:
         raise HTTPException(400, "Read and accept the plugin's warning first.")
+    if pid == "phone_access" and body.enabled:
+        from app.api.auth import require_recent_auth
+
+        if getattr(request.state, "remote", False):
+            raise HTTPException(403, "Turn on Phone access from the computer Coldbook runs on")
+        require_recent_auth(request)
     set_on(s, pid, body.enabled)
     return {"plugins": listing(s)}

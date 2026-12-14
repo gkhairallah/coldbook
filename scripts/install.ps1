@@ -6,12 +6,13 @@
 #   install.cmd -Yes          same, accepting every default answer without asking
 #   install.cmd -Autostart    also start the server at log on (-NoAutostart removes it)
 #   install.cmd -NoDesktop    no desktop shortcut (Start menu only)
+#   install.cmd -Phone        also set up phone access through Tailscale (-NoPhone skips the question)
 #   install.cmd -NoOpen       don't open the app at the end
 #   install.cmd -Uninstall    remove the shortcuts and the log-on task; keeps this folder and data\
 #
 # No administrator rights are needed: uv, Python and the app's libraries all go in your own user folder.
 # The .cmd runs this with "-ExecutionPolicy Bypass" for this one script, so PowerShell's policy never blocks it.
-param([switch]$Yes, [switch]$Autostart, [switch]$NoAutostart, [switch]$NoDesktop, [switch]$NoOpen,
+param([switch]$Yes, [switch]$Autostart, [switch]$NoAutostart, [switch]$NoDesktop, [switch]$NoOpen, [switch]$Phone, [switch]$NoPhone,
       [switch]$Uninstall, [switch]$FromUpdate)
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
@@ -276,6 +277,30 @@ if ($auto) {
 } else {
   Ok 'Not starting at log on (the shortcut starts it when you open it)'
 }
+
+# ---- phone access (optional) ---------------------------------------------------------------------
+Step 'Phone access'
+$venvPy = Join-Path $Project '.venv\Scripts\python.exe'
+$ErrorActionPreference = 'Continue'   # a native tool writing to stderr must not stop the installer
+Push-Location $Project
+$phoneOn = [bool](@(& $venvPy -m app.services.remote_access status 2>$null) -match '"enabled": true')
+Pop-Location
+if ($phoneOn -and -not $Phone) {
+  Ok 'Already on (Settings -> Plugins -> Phone access)'
+} else {
+  $wantPhone = if ($Phone) { $true } elseif ($NoPhone) { $false } else { $null }
+  if ($null -eq $wantPhone) {
+    Note "Open $AppName from your own iPhone or Android phone, wherever you are, through Tailscale"
+    Note "(free, private to your devices). $AppName still runs only on this PC. You can also do this later"
+    Note 'in Settings -> Plugins -> Phone access.'
+    $wantPhone = Ask "Also open $AppName from your phone?" $false
+  }
+  if ($wantPhone) {
+    try { & (Join-Path $Scripts 'phone_setup.ps1') -Yes:(-not $Interactive) }
+    catch { Warn 'Phone setup stopped. Finish it in Settings -> Plugins -> Phone access.' }
+  } else { Ok 'Skipped (turn it on any time in Settings -> Plugins -> Phone access)' }
+}
+$ErrorActionPreference = 'Stop'
 
 # ---- open ----------------------------------------------------------------------------------------
 $firstRun = -not (Test-Path (Join-Path $Data 'crypto.db'))

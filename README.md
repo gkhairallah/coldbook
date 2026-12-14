@@ -47,10 +47,10 @@ release anywhere and run its installer: it finds your existing install and copie
 never touching `data/`, then you can delete the unzipped folder. Along the way it clears the downloaded-file flag, installs `uv` if missing (which
 installs Python), runs `uv sync`, removes leftovers from the old "Crypto Portfolio" name, builds the app icon
 (Mac: `/Applications/Coldbook.app` + optional Dock; Windows: Start menu + desktop shortcut), optionally sets
-up start-at-login (launchd agent / Task Scheduler), and opens the app. The only prompts are macOS
+up start-at-login (launchd agent / Task Scheduler), optionally sets up phone access over Tailscale, and opens the app. The only prompts are macOS
 Gatekeeper or Windows SmartScreen the first time. Step by step, including what those prompts look like:
 [GETTING_STARTED.md](GETTING_STARTED.md). Options: `scripts/install.sh --help`, or `-Yes -Autostart
--NoAutostart -NoDesktop -NoOpen -Uninstall` on Windows.
+-NoAutostart -Phone -NoPhone -NoDesktop -NoOpen -Uninstall` on Windows.
 
 The app name and system ids (bundle id, launchd label, log name, earlier names to clean up) live in one
 place: `scripts/app.conf`.

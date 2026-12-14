@@ -13,6 +13,20 @@ ROOT = Path(__file__).resolve().parent.parent
 
 RELEASES: list[dict] = [
     {
+        "version": "0.8.14",
+        "build": 24,
+        "date": "2026-12-14",
+        "title": "Coldbook on your phone",
+        "highlights": [
+            ("Phone access", "Open Coldbook from your iPhone or Android phone over Tailscale. The installer now asks if you want this and walks you through it, or turn it on any time in Settings → Plugins → Phone access: it checks Tailscale, shares Coldbook with one click and shows QR codes for the phone app and your Coldbook address. Coldbook finds this computer's Tailscale name itself and lets in only that name (plus any you allow), never Tailscale Funnel. Off until you turn it on."),
+            ("Made for phones", "On a phone, the header no longer hides under the clock and notch, and a labeled tab bar at the bottom takes you to Home, Accounts, Spending and Performance. More holds Taxes, Trade, Settings, Help, light or dark mode and Lock now."),
+        ],
+        "fixes": [
+            "Opening Coldbook through Tailscale no longer shows \"Invalid host header\".",
+            "Passkeys now work from your phone over Tailscale. Each passkey works at the address it was added on.",
+        ],
+    },
+    {
         "version": "0.8.13",
         "build": 23,
         "date": "2026-12-13",

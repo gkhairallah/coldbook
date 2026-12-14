@@ -58,6 +58,7 @@
       ...(window.OwnershipMixin ? window.OwnershipMixin() : {}), // ownership.js: businesses, All / Mine view
       ...(window.HelpMixin ? window.HelpMixin() : {}), // help.js: Help and What's New page
       ...(window.SecurityMixin ? window.SecurityMixin() : {}), // security.js: Settings → Security (login lock)
+      ...(window.PhoneMixin ? window.PhoneMixin() : {}), // phone.js: Settings → Plugins → Phone access (Tailscale)
       ...(window.DemoMixin ? window.DemoMixin() : {}), // demo.js: Settings → Demo data (sample data switch)
       loaded: false,
       p: { configured: { ledger: true }, assets: [], total_usd: null, prices: {}, prices_complete: true },
@@ -154,6 +155,14 @@
         } else if (location.hash.startsWith("#settings")) this.openSettings(location.hash.split("/")[1]);
         else if (location.hash.startsWith("#trade")) this.openTrade(location.hash.split("/")[1] || "buy");
         else if (location.hash.startsWith("#help")) this.openHelp(location.hash.split("/")[1] || "start");
+        // Same-page links (the phone's More sheet sends cd-route; typed or bookmarked hashes fire hashchange)
+        const route = (h) => {
+          if (h.startsWith("#settings")) this.openSettings(h.split("/")[1]);
+          else if (h.startsWith("#trade")) this.openTrade(h.split("/")[1] || "buy");
+          else if (h.startsWith("#help")) this.openHelp(h.split("/")[1] || "start");
+        };
+        window.addEventListener("cd-route", (e) => route(e.detail || ""));
+        window.addEventListener("hashchange", () => route(location.hash));
         if (this.loadAbout) this.loadAbout();
         if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").catch(() => {});
       },
@@ -399,6 +408,7 @@
       async loadPlugins() {
         try { this.plugins = (await this.getJSON("/api/plugins")).plugins; } catch (_) {}
         try { this.aiImp = await this.getJSON("/api/book/import/ai"); } catch (_) {}
+        if (this.loadPhone) this.loadPhone();
       },
       async saveAiKey() {
         const key = (this.$refs.aiKey?.value || "").trim();
@@ -429,6 +439,7 @@
           this.pluginAck[pl.id] = false;
           this.notify(on ? `${pl.name} plugin is on` : `${pl.name} plugin is off`);
           if (pl.id === "ai_import") this.aiImp = await this.getJSON("/api/book/import/ai");
+          else if (pl.id === "phone_access") await this.loadPhone();
           else await Promise.all([this.loadCopilot(), this.loadNetworth()]);
         } catch (e) { this.notify(e.message); }
         finally { this.busy = false; }

@@ -16,7 +16,7 @@
   window.SecurityMixin = () => ({
     sec: null, secErr: "", secBusy: false,
     pwOpen: false, pwNew: "", pwConfirm: "", pwErr: "",
-    pkName: (/Win/i.test(navigator.platform) ? "Windows Hello on this PC" : "Touch ID on this Mac"), pkErr: "", pkBusy: false, pkRemove: null,
+    pkName: (window.CDPasskey ? window.CDPasskey.defaultName() : "Passkey"), pkErr: "", pkBusy: false, pkRemove: null,
     recCode: "", recCopied: false,
 
     async loadSecurity() {

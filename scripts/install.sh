@@ -6,6 +6,7 @@
 #   scripts/install.sh               install or update, asks before anything optional
 #   scripts/install.sh --yes         same, accepting every default answer without asking
 #   scripts/install.sh --autostart   also start the server at log in (--no-autostart removes it)
+#   scripts/install.sh --phone       also set up phone access through Tailscale (--no-phone skips the question)
 #   scripts/install.sh --no-open     don't open the app at the end
 #   scripts/install.sh --uninstall   remove the app icon and the login item; keeps this folder and data/
 #
@@ -17,16 +18,18 @@ PROJECT="$(pwd -P)"
 . scripts/app.conf
 : "${APP_NAME:?scripts/app.conf must set APP_NAME}" "${LAUNCHD_LABEL:?}"
 
-ASSUME_YES=0; AUTOSTART=""; OPEN_APP=1; UNINSTALL=0; FROM_UPDATE=0
+ASSUME_YES=0; AUTOSTART=""; PHONE=""; OPEN_APP=1; UNINSTALL=0; FROM_UPDATE=0
 for a in "$@"; do
   case "$a" in
     --yes|-y) ASSUME_YES=1 ;;
     --autostart) AUTOSTART=yes ;;
     --no-autostart) AUTOSTART=no ;;
+    --phone) PHONE=yes ;;
+    --no-phone) PHONE=no ;;
     --no-open) OPEN_APP=0 ;;
     --uninstall) UNINSTALL=1 ;;
     --from-update) FROM_UPDATE=1 ;;
-    -h|--help) sed -n '2,12p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    -h|--help) sed -n '2,13p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
     *) echo "Unknown option: $a (try --help)" >&2; exit 2 ;;
   esac
 done
@@ -284,7 +287,23 @@ else
   else ok "Not starting at log in (the app icon starts it when you open it)"; fi
 fi
 
-# ---- 7. open -------------------------------------------------------------------------------------
+# ---- 7. phone access (optional) ------------------------------------------------------------------
+step "Phone access"
+PHONE_ON=$( { (cd "$PROJECT" && "$PROJECT/.venv/bin/python" -m app.services.remote_access status 2>/dev/null) || true; } | grep -c '"enabled": true' || true)
+if [ "$PHONE_ON" = 1 ] && [ "$PHONE" != yes ]; then
+  ok "Already on (Settings → Plugins → Phone access)"
+else
+  if [ -z "$PHONE" ]; then
+    note "Open $APP_NAME from your own iPhone or Android phone, wherever you are, through Tailscale"
+    note "(free, private to your devices). $APP_NAME still runs only on this Mac. You can also do this later"
+    note "in Settings → Plugins → Phone access."
+    if ask "Also open $APP_NAME from your phone?" N; then PHONE=yes; else PHONE=no; fi
+  fi
+  if [ "$PHONE" = yes ]; then "$PROJECT/scripts/phone_setup.sh" || warn "Phone setup stopped. Finish it in Settings → Plugins → Phone access."
+  else ok "Skipped (turn it on any time in Settings → Plugins → Phone access)"; fi
+fi
+
+# ---- 8. open -------------------------------------------------------------------------------------
 FIRST_RUN=0; [ -f "$PROJECT/data/crypto.db" ] || FIRST_RUN=1
 VERSION=$(sed -n 's/^version *= *"\(.*\)"/\1/p' "$PROJECT/pyproject.toml" | head -1)
 step "Done: $APP_NAME $VERSION is installed."
