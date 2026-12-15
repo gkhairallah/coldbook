@@ -2512,3 +2512,7 @@ html.light .tb-pill { background: #fff; box-shadow: 0 1px 3px rgb(0 0 0 / 0.12),
 .no-enter header .enter, .no-enter .tax-head .enter { animation: none; }
 .no-enter .enter, .no-enter .enter-row { animation: soft-in 240ms ease-out both; animation-delay: 0s; }
 @keyframes soft-in { from { opacity: 0.35; } }
+/* Placeholders wait 300 ms before showing: the local server usually answers sooner, so the page goes
+   straight to its content instead of blinking placeholder, then content. They still show on a slow load. */
+.skeleton { animation: shimmer 1.4s linear infinite, skel-wait 180ms ease-out 300ms both; }
+@keyframes skel-wait { from { opacity: 0; } }

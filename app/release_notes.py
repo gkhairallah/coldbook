@@ -19,7 +19,7 @@ RELEASES: list[dict] = [
         "title": "Smoother page switches",
         "highlights": [],
         "fixes": [
-            "Switching pages no longer looks like two loads in a row. The page heading shows at once, and when the numbers arrive they fade in quickly in place of the gray placeholders, without the slow slide-in. The full entrance still plays the first time you open Coldbook.",
+            "Switching pages no longer blinks twice. The page heading shows at once, and the gray placeholders only appear if loading takes longer than a moment, so usually the numbers simply appear in their cards. The full entrance still plays the first time you open Coldbook.",
         ],
     },
     {
