@@ -13,6 +13,16 @@ ROOT = Path(__file__).resolve().parent.parent
 
 RELEASES: list[dict] = [
     {
+        "version": "0.8.22",
+        "build": 32,
+        "date": "2026-12-15",
+        "title": "A steadier top menu",
+        "highlights": [
+            ("The menu stays put", "Moving between pages on a computer no longer redraws the top menu. It stays where it is while the page below changes, and the highlight slides over to the tab you picked. This works in current Chrome, Edge, Safari, Firefox and Zen; older browsers just load the page, without the menu fading in again."),
+        ],
+        "fixes": [],
+    },
+    {
         "version": "0.8.21",
         "build": 31,
         "date": "2026-12-14",
