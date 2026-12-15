@@ -28,4 +28,12 @@
   window.addEventListener("storage", (e) => { if (e.key === "theme") apply(); });
   apply();
   document.addEventListener("DOMContentLoaded", () => apply());
+  // Coming from another Coldbook page in this tab (the top menu, a reload): skip the slow first-open
+  // entrance, so the header shows at once and content fades in quickly in place of its placeholders,
+  // instead of looking like a second load. (The server sends no Referer, so the tab remembers it.)
+  try {
+    const t = +sessionStorage.getItem("cb-left") || 0;
+    if (Date.now() - t < 15000) document.documentElement.classList.add("no-enter");
+    addEventListener("pagehide", () => sessionStorage.setItem("cb-left", String(Date.now())));
+  } catch (e) { /* storage off */ }
 })();

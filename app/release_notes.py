@@ -13,6 +13,16 @@ ROOT = Path(__file__).resolve().parent.parent
 
 RELEASES: list[dict] = [
     {
+        "version": "0.8.23",
+        "build": 33,
+        "date": "2026-12-15",
+        "title": "Smoother page switches",
+        "highlights": [],
+        "fixes": [
+            "Switching pages no longer blinks twice. The page heading shows at once, and the gray placeholders only appear if loading takes longer than a moment, so usually the numbers simply appear in their cards. The full entrance still plays the first time you open Coldbook.",
+        ],
+    },
+    {
         "version": "0.8.22",
         "build": 32,
         "date": "2026-12-15",
