@@ -2505,3 +2505,10 @@ html.light .tb-pill { background: #fff; box-shadow: 0 1px 3px rgb(0 0 0 / 0.12),
   animation-duration: 260ms; }
 /* The page under the bar: a quick crossfade instead of a blank flash. */
 @media (prefers-reduced-motion: reduce) { @view-transition { navigation: none; } }
+
+/* Switching pages from the top menu (theme.js adds html.no-enter when you came from another Coldbook page):
+   the header is there at once, and content that replaces its placeholders fades in quickly in place,
+   without the slide, blur and stagger of the first-open entrance. */
+.no-enter header .enter, .no-enter .tax-head .enter { animation: none; }
+.no-enter .enter, .no-enter .enter-row { animation: soft-in 240ms ease-out both; animation-delay: 0s; }
+@keyframes soft-in { from { opacity: 0.35; } }
