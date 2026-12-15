@@ -1040,7 +1040,7 @@ class _Apply:
                 drop_account(s, a)
                 self.count("accounts", "removed")
         s.flush()
-        used = set(s.exec(select(LedgerTx.category_id).where(LedgerTx.category_id.is_not(None)).distinct()).all())
+        used = set(s.exec(select(LedgerTx.category_id).where(LedgerTx.category_id.is_not(None)).distinct()).all()) | book.budgeted_category_ids(s)
         gone = [c for c in self.cat_rows if c.source == "workbook" and c.id not in self.seen_cats]
         parents = {c.parent_id for c in self.cat_rows if c not in gone and c.parent_id}
         for c in sorted(gone, key=lambda c: c.parent_id is None):  # subcategories first
@@ -1218,7 +1218,7 @@ def undo(s: Session, b: ImportBatch) -> dict:
             drop_account(s, a)
             removed["accounts"] += 1
     was = snap.get("categories", {})
-    used = set(s.exec(select(LedgerTx.category_id).where(LedgerTx.category_id.is_not(None)).distinct()).all())
+    used = set(s.exec(select(LedgerTx.category_id).where(LedgerTx.category_id.is_not(None)).distinct()).all()) | book.budgeted_category_ids(s)
     used |= set(s.exec(select(PayeeMemory.category_id).where(PayeeMemory.category_id.is_not(None))).all())
     for c in sorted(mine(Category), key=lambda c: c.parent_id is None):  # subcategories first
         s.flush()
@@ -1467,7 +1467,7 @@ def unlink(s: Session, rows: str = "keep") -> dict:
         n["transactions"] = s.exec(select(func.count(LedgerTx.id)).where(LedgerTx.source == "workbook")).one()
         for a in accounts:
             drop_account(s, a)
-        used = set(s.exec(select(LedgerTx.category_id).where(LedgerTx.category_id.is_not(None)).distinct()).all())
+        used = set(s.exec(select(LedgerTx.category_id).where(LedgerTx.category_id.is_not(None)).distinct()).all()) | book.budgeted_category_ids(s)
         cats = list(s.exec(select(Category).where(Category.source == "workbook")).all())
         parents = {c.parent_id for c in s.exec(select(Category).where(Category.source != "workbook")).all() if c.parent_id}
         for c in sorted(cats, key=lambda c: c.parent_id is None):

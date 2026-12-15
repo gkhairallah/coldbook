@@ -449,7 +449,9 @@ class Mirror:
         if not gone:
             return
         s.flush()
+        from app.services.ledger import budgeted_category_ids
         used = set(s.exec(select(LedgerTx.category_id).where(LedgerTx.category_id.is_not(None)).distinct()).all())
+        used |= budgeted_category_ids(s)
         kids = set(s.exec(select(Category.parent_id).where(Category.parent_id.is_not(None))).all())
         for c in sorted(gone, key=lambda c: c.parent_id is None):  # subcategories first
             if c.id in used or c.id in kids:

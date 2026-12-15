@@ -10,6 +10,7 @@ from sqlmodel import Session
 from app import scheduler
 from app.db import get_session
 from app import plugins
+from app.plugins.copilot_money import reader
 from app.plugins.copilot_money import service as copilot
 from app.platform_info import P
 
@@ -91,3 +92,20 @@ def set_account_included(acct_id: str, body: Include, s: Session = Depends(get_s
     if not found:
         raise HTTPException(404, "Account not found")
     return {"ok": True}
+
+
+@router.post("/api/book/budgets/from-copilot")
+def copy_copilot_budgets(s: Session = Depends(get_session)):
+    """Copy Copilot's budgets into the Budgets tab (app/plugins/copilot_money/budgets.py)."""
+    from app.plugins.copilot_money import budgets as cpb
+    from app.plugins.copilot_money import transactions as cptx
+
+    if not plugins.is_on(s, "copilot_money") or not cptx.is_on(s):
+        raise HTTPException(400, "Turn on Copilot Money and \"Also bring in transactions\" first (Settings → Plugins)")
+    try:
+        out = cpb.copy_budgets(s, copilot.data_root())
+    except reader.CopilotLocalError as e:
+        raise HTTPException(400, str(e)) from None
+    except PermissionError:
+        raise HTTPException(403, copilot._permission_help()) from None
+    return out

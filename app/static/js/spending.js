@@ -33,7 +33,11 @@
   }
 
   document.addEventListener("alpine:init", () => {
-    Alpine.data("spend", () => {
+    Alpine.data("spend", () => (window.ColdbookBudgets || ((o) => o))(spend()));
+  });
+
+  function spend() {
+    {
       let ents = [];
       try { ents = JSON.parse(localStorage.getItem("viewEntities") || "[]"); } catch (_) {}
       const q = new URLSearchParams(location.search);
@@ -100,6 +104,7 @@
         },
         get key() { return this.params().toString(); },
         async load() {
+          if (this.tab === "budgets") return this.loadBudgets();
           const seq = ++this.seq, key = this.key;
           this.error = ""; this.hover = null;
           if (cache.has(key)) { this.show(cache.get(key)); return; }
@@ -117,7 +122,7 @@
           if (r.entities) this.entities = r.entities;
           if (r.options) this.opts = r.options;
           if (!this.from) { this.from = r.period.start; this.to = r.period.end; }
-          history.replaceState(null, "", "/spending?" + this.params(false));
+          if (this.tab !== "budgets") history.replaceState(null, "", "/spending?" + this.params(false));
           this.$nextTick(() => this.measure());
         },
         setPeriod(p) {
@@ -481,6 +486,6 @@
           }).join("");
         },
       };
-    });
-  });
+    }
+  }
 })();

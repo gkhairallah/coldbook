@@ -1,0 +1,185 @@
+<!-- Budgets tab of the Spending page (state and methods in static/js/budgets.js; rules in app/services/budgets.py) -->
+<div x-show="tab === 'budgets'" x-cloak class="bd">
+  <div class="card bd-note mb-5" x-show="bNote" x-cloak role="status"><span x-text="bNote"></span><button type="button" class="sp-chip-x" @click="bNote = ''" aria-label="Dismiss">×</button></div>
+  <template x-if="bError">
+    <div class="card p-6 mb-5 text-[14px] text-danger" x-text="bError"></div>
+  </template>
+
+  <!-- Loading -->
+  <template x-if="!b && !bError">
+    <div>
+      <div class="skeleton bd-sum-skel mb-5"></div>
+      <div class="card p-6 mb-5"><template x-for="i in 4" :key="i"><div class="skeleton h-9 mb-3"></div></template></div>
+    </div>
+  </template>
+
+  <!-- No budgets yet -->
+  <template x-if="b && !b.has_budgets">
+    <section class="card pf-empty enter" style="--i:2">
+      <div class="pf-empty-ico" aria-hidden="true">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 3v9l6.4 6.4"/></svg>
+      </div>
+      <h2 class="text-2xl font-semibold tracking-tight mb-2">Set a monthly budget</h2>
+      <p class="text-fg-2 text-[14px] leading-relaxed pf-empty-p">Pick a category and how much you want to spend on it each month. Coldbook follows it from your transactions: what's spent, what's left, whether you're ahead of pace, and how past months went. A budget on a category takes in its subcategories.</p>
+      <div class="sp-empty-acts">
+        <button type="button" class="btn btn-primary" x-show="b.copilot" @click="copyCopilot()" :disabled="bBusy">Start from my Copilot budgets</button>
+        <button type="button" class="btn" :class="b.copilot ? 'btn-ghost' : 'btn-primary'" @click="openBudget()" :disabled="!b.categories.length">Add a budget</button>
+        <a class="btn btn-ghost" href="/accounts#transactions" x-show="!b.has_transactions">Add transactions first</a>
+      </div>
+      <div class="bd-ideas" x-show="b.unbudgeted.filter((u) => u.id && suggest(u.average)).length">
+        <div class="ent-menu-h">Ideas from your last six months</div>
+        <template x-for="u in b.unbudgeted.filter((u) => u.id && suggest(u.average)).slice(0, 6)" :key="u.id">
+          <button type="button" class="bd-idea" @click="openBudget(u.id)">
+            <span class="ac-pill is-sm" :style="pill(u.color)"><span class="ac-pill-e" x-show="u.emoji" x-text="u.emoji" aria-hidden="true"></span><span class="ac-pill-t" x-text="u.name"></span></span>
+            <span class="num text-fg-3" x-text="'about ' + usd0(suggest(u.average)) + ' a month'"></span>
+          </button>
+        </template>
+      </div>
+    </section>
+  </template>
+
+  <template x-if="b && b.has_budgets">
+    <div>
+      <!-- The month at a glance -->
+      <section class="card bd-sum mb-5 enter" style="--i:2" aria-label="The month at a glance">
+        <div class="bd-sum-top">
+          <div>
+            <div class="pf-tile-id" x-text="bHead"></div>
+            <div class="bd-sum-v num" :data-tone="bt.left < -0.004 ? 'over' : bt.pace">
+              <span x-text="bt.left < -0.004 ? usd(-bt.left) : usd(bt.left)"></span>
+              <small x-text="bt.left < -0.004 ? 'over budget' : (b.future ? 'to spend' : 'left to spend')"></small>
+            </div>
+          </div>
+          <div class="bd-acts">
+            <button type="button" class="btn btn-ghost" x-show="b.copilot" @click="copyCopilot()" :disabled="bBusy" title="Copy Copilot Money's budgets again; the ones you set here yourself stay">Copy from Copilot</button>
+            <button type="button" class="btn btn-primary" @click="openBudget()">Add a budget</button>
+          </div>
+        </div>
+        <div class="bd-bar is-lg" :data-pace="bt.pace" role="img" :aria-label="usd(bt.spent) + ' spent of ' + usd(bt.budget)">
+          <i :style="`width:${bBar({ spent: bt.spent, available: bt.budget })}`"></i>
+          <b class="bd-pace" x-show="paceAt()" :style="`left:${paceAt()}`" title="Where spending would be if it were spread evenly over the month"></b>
+        </div>
+        <div class="bd-sum-row num">
+          <span><em>Spent</em><span x-text="usd(bt.spent)"></span></span>
+          <span><em>Budgeted</em><span x-text="usd(bt.budget)"></span></span>
+          <span><em>Outside budgets</em><span x-text="usd(bt.unbudgeted)"></span></span>
+          <span><em>Income</em><span class="text-in" x-text="usd(bt.income)"></span></span>
+        </div>
+      </section>
+
+      <!-- Each budget -->
+      <section class="card p-3 sm:p-4 mb-5 enter" style="--i:3">
+        <div class="sp-card-head">
+          <div>
+            <div class="text-[15px] font-semibold tracking-tight">Budgets</div>
+            <div class="text-[12.5px] text-fg-3" x-text="b.current ? 'The line on each bar is today: spending to its left is on pace.' : 'Spending against the budget each category had that month.'"></div>
+          </div>
+        </div>
+        <div class="text-[13px] text-fg-3 px-3 pb-4" x-show="!b.budgets.length">No budget was set for this month.</div>
+        <div class="bd-list" role="list">
+          <template x-for="r in b.budgets" :key="r.id">
+            <div class="pf-group" role="listitem" :class="bIsOpen(r) && 'is-open'">
+              <div class="bd-row">
+                <span class="bd-name">
+                  <button type="button" class="sp-toggle" x-show="r.children.length" @click="bToggle(r)" :aria-expanded="bIsOpen(r) ? 'true' : 'false'" :aria-label="(bIsOpen(r) ? 'Hide' : 'Show') + ' the subcategories of ' + r.name">
+                    <svg class="nw-chev" :class="bIsOpen(r) && 'open'" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m9 6 6 6-6 6"/></svg>
+                  </button>
+                  <span class="sp-toggle" x-show="!r.children.length" aria-hidden="true"></span>
+                  <span class="pf-name">
+                    <a class="pf-label" :href="bTxUrl(r.id)" :title="'See the transactions in ' + r.name"><span class="ac-pill" :style="pill(r.color)"><span class="ac-pill-e" x-show="r.emoji" x-text="r.emoji" aria-hidden="true"></span><span class="ac-pill-t" x-text="r.name"></span></span><span class="pf-tag" x-show="r.rollover" title="What's left (or overspent) carries into the next month">Rollover</span></a>
+                    <span class="pf-sub num" x-text="rowSub(r)"></span>
+                  </span>
+                </span>
+                <span class="bd-prog">
+                  <span class="bd-bar" :data-pace="r.pace" role="img" :aria-label="usd(r.spent) + ' spent of ' + usd(r.available) + ', ' + paceText(r)">
+                    <i :style="`width:${bBar(r)};--c:${r.color}`"></i>
+                    <b class="bd-pace" x-show="paceAt()" :style="`left:${paceAt()}`"></b>
+                  </span>
+                  <span class="bd-state" :data-pace="r.pace" x-text="paceText(r)"></span>
+                </span>
+                <span class="bd-left num" :data-pace="r.pace" x-text="leftText(r)"></span>
+                <span class="bd-hist" :title="histTitle(r)" aria-hidden="true"><svg viewBox="0 0 84 24" width="84" height="24" x-html="histBars(r)"></svg><small class="num" x-show="r.average != null" x-text="'avg ' + usd0(r.average)"></small></span>
+                <button type="button" class="bd-edit" @click="openBudget(r.from_subcategories ? r.id : r.id)" :aria-label="'Change the budget for ' + r.name" title="Change this budget">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="m13.5 6.5 4 4"/></svg>
+                </button>
+              </div>
+              <div class="pf-items" x-show="bIsOpen(r)" x-cloak x-transition:enter="tab-enter" x-transition:enter-start="tab-from" x-transition:enter-end="tab-to">
+                <template x-for="k in r.children" :key="k.id">
+                  <div class="bd-row is-kid">
+                    <span class="bd-name"><span class="sp-toggle" aria-hidden="true"></span><span class="pf-name">
+                      <a class="pf-label" :href="bTxUrl(k.id)"><span class="ac-pill is-sm" :style="pill(r.color)"><span class="ac-pill-e" x-show="k.emoji" x-text="k.emoji" aria-hidden="true"></span><span class="ac-pill-t" x-text="k.name"></span></span><span class="pf-tag" x-show="k.rollover">Rollover</span></a>
+                      <span class="pf-sub num" x-text="rowSub(k)"></span>
+                    </span></span>
+                    <span class="bd-prog">
+                      <span class="bd-bar is-sm" :data-pace="k.pace"><i :style="`width:${bBar(k)}`"></i><b class="bd-pace" x-show="paceAt()" :style="`left:${paceAt()}`"></b></span>
+                      <span class="bd-state" :data-pace="k.pace" x-text="paceText(k)"></span>
+                    </span>
+                    <span class="bd-left num" :data-pace="k.pace" x-text="leftText(k)"></span>
+                    <span class="bd-hist" :title="histTitle(k)" aria-hidden="true"><svg viewBox="0 0 84 24" width="84" height="24" x-html="histBars(k)"></svg><small class="num" x-show="k.average != null" x-text="'avg ' + usd0(k.average)"></small></span>
+                    <button type="button" class="bd-edit" @click="openBudget(k.id)" :aria-label="'Change the budget for ' + k.name" title="Change this budget">
+                      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="m13.5 6.5 4 4"/></svg>
+                    </button>
+                  </div>
+                </template>
+              </div>
+            </div>
+          </template>
+        </div>
+      </section>
+
+      <!-- Spending without a budget -->
+      <section class="card p-3 sm:p-4 mb-5 enter" style="--i:4" x-show="b.unbudgeted.length">
+        <div class="sp-card-head">
+          <div>
+            <div class="text-[15px] font-semibold tracking-tight">Not budgeted</div>
+            <div class="text-[12.5px] text-fg-3">Spending this month in categories without a budget</div>
+          </div>
+          <div class="sp-card-total num"><span x-text="usd(bt.unbudgeted)"></span><small>this month</small></div>
+        </div>
+        <template x-for="u in b.unbudgeted" :key="u.id">
+          <div class="bd-row is-plain">
+            <span class="bd-name"><span class="sp-toggle" aria-hidden="true"></span><span class="pf-name">
+              <a class="pf-label" :href="bTxUrl(u.id)"><span class="ac-pill" :class="!u.id && 'is-none'" :style="u.id ? pill(u.color) : ''"><span class="ac-pill-e" x-show="u.emoji" x-text="u.emoji" aria-hidden="true"></span><span class="ac-pill-t" x-text="u.name"></span></span></a>
+              <span class="pf-sub num" x-show="u.average != null" x-text="'6-month average ' + usd(u.average)"></span>
+            </span></span>
+            <span class="bd-left num" x-text="usd(u.spent)"></span>
+            <button type="button" class="btn btn-ghost bd-add" x-show="u.id" @click="openBudget(u.id)">Set a budget</button>
+          </div>
+        </template>
+      </section>
+    </div>
+  </template>
+
+  <!-- Add or change a budget -->
+  <div class="ac-modal-wrap" x-show="bForm" x-cloak @click.self="bForm = null" @keydown.escape.window="bForm = null"
+       x-transition:enter="transition-opacity duration-200" x-transition:enter-start="opacity-0" x-transition:enter-end="opacity-100">
+    <template x-if="bForm">
+      <form class="ac-modal" role="dialog" aria-modal="true" :aria-label="bForm.had ? 'Change a budget' : 'Add a budget'" @submit.prevent="saveBudget()">
+        <div class="ac-modal-h" x-text="bForm.had ? 'Change the budget' : 'Add a budget'"></div>
+        <label class="ac-field" x-show="!bForm.fixed"><span class="ac-label">Category</span>
+          <select class="input ac-input" :value="bForm.id" @change="pickCat($event.target.value)">
+            <option value="">Pick a category</option>
+            <template x-for="c in b.categories" :key="c.id"><option :value="c.id" x-text="catLabel(c) + (c.budget ? ' (' + usd0(c.budget) + ')' : '')" :selected="c.id === bForm.id"></option></template>
+          </select></label>
+        <div class="bd-form-cat" x-show="bForm.fixed && formCat">
+          <span class="ac-pill" :style="formCat ? pill(formCat.color) : ''"><span class="ac-pill-e" x-show="formCat && formCat.emoji" x-text="formCat ? formCat.emoji : ''" aria-hidden="true"></span><span class="ac-pill-t" x-text="formCat ? formCat.name : ''"></span></span>
+        </div>
+        <label class="ac-field"><span class="ac-label">Each month</span>
+          <input class="input ac-input num" inputmode="decimal" x-model="bForm.amount" placeholder="400" autocomplete="off" x-init="$nextTick(() => bForm && bForm.fixed && $el.focus())"></label>
+        <div class="ac-hint" x-show="formCat && formCat.average != null">
+          Your last six months averaged <b class="num" x-text="formCat ? usd(formCat.average) : ''"></b> a month.
+          <button type="button" class="help-link" x-show="formCat && suggest(formCat.average)" @click="bForm.amount = String(suggest(formCat.average))" x-text="'Use ' + (formCat ? usd0(suggest(formCat.average)) : '')"></button>
+        </div>
+        <div class="ac-hint" x-show="formCat && !formCat.parent_id && b.categories.some((c) => c.parent_id === formCat.id)">It takes in the spending of its subcategories. Leave it empty and give subcategories their own budgets to have it add them up.</div>
+        <label class="ac-check"><input type="checkbox" x-model="bForm.rollover"> Carry what's left (or overspent) into the next month</label>
+        <p class="ac-hint">This applies from <b x-text="b.label"></b> on. Earlier months keep the budget they had.</p>
+        <div class="ac-err" x-show="bForm.err" x-text="bForm.err" role="alert"></div>
+        <div class="ac-form-foot">
+          <button type="button" class="btn btn-ghost bd-stop" x-show="bForm.had" :disabled="bBusy" @click="saveBudget(0)" title="No budget from this month on; earlier months keep theirs">Stop this budget</button>
+          <button type="button" class="btn btn-ghost" @click="bForm = null">Cancel</button>
+          <button type="submit" class="btn btn-primary" :disabled="bBusy" x-text="bForm.had ? 'Save' : 'Add budget'"></button>
+        </div>
+      </form>
+    </template>
+  </div>
+</div>

@@ -671,6 +671,7 @@ def build(path: Path, seed: int = DEFAULT_SEED, as_of: date | None = None) -> di
             _other_assets(s, demo, kv)
             _book(s, demo)
             _copilot_transactions(s, demo)
+            _budgets(s, demo)
             _history(s, demo)
             kv("schema_version", str(db.SCHEMA_VERSION))
             s.commit()
@@ -911,6 +912,41 @@ def _book(s: Session, demo: Demo) -> None:
             ("QQQM", "Nasdaq 100 ETF", 20, 212.50, 2_960.00)):
         s.add(Holding(account_id=brk.id, symbol=symbol, name=name, quantity=qty, price=price, price_as_of=priced,
                       cost_basis=cost, updated_at=_utc(priced, 12)))
+    s.commit()
+
+
+def _budgets(s: Session, demo: Demo) -> None:
+    """Monthly budgets on the busiest spending categories, set eight months back and raised once, so the Budgets tab
+    shows categories on pace, ahead of pace and over, a rollover and a budget made of subcategories."""
+    from collections import defaultdict as _dd
+
+    from app.models import Budget, Category
+    from app.services import budgets as bd
+    from app.services import spending
+
+    as_of = demo.as_of
+    since = bd.add_months(bd.month_start(as_of), -6)
+    rows = spending.load(s, "all", since=since, until=bd.month_start(as_of) - timedelta(days=1)).rows
+    per_top: dict[int, float] = _dd(float)
+    per_sub: dict[int, float] = _dd(float)
+    for r in rows:
+        if r.type == "expense" and r.top:
+            per_top[r.top] -= r.amount / 6
+            if r.sub:
+                per_sub[r.sub] -= r.amount / 6
+    tops = sorted((cid for cid, v in per_top.items() if v > 20), key=lambda c: -per_top[c])[:7]
+    start = bd.add_months(bd.month_start(as_of), -8)
+    raised = bd.add_months(bd.month_start(as_of), -3)
+    tight = (1.05, 1.05, 1.15, 1.2, 1.25, 1.1, 1.0)
+    for n, cid in enumerate(tops):
+        kids = [k for k in s.exec(select(Category).where(Category.parent_id == cid)).all() if per_sub.get(k.id, 0) > 20]
+        if n == 1 and len(kids) >= 2:  # this one adds up its subcategories' budgets
+            for j, k in enumerate(kids):
+                s.add(Budget(category_id=k.id, month=start, amount=round(per_sub[k.id] * (1.1 if j else 0.7), -1)))
+            continue
+        amount = max(10.0, round(per_top[cid] * tight[n % len(tight)], -1))
+        s.add(Budget(category_id=cid, month=start, amount=round(amount * 0.9, -1), rollover=n == 3))
+        s.add(Budget(category_id=cid, month=raised, amount=amount, rollover=n == 3))
     s.commit()
 
 

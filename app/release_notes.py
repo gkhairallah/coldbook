@@ -13,6 +13,18 @@ ROOT = Path(__file__).resolve().parent.parent
 
 RELEASES: list[dict] = [
     {
+        "version": "0.9.0",
+        "build": 34,
+        "date": "2026-12-15",
+        "title": "Budgets",
+        "highlights": [
+            ("Monthly budgets", "Spending has a new Budgets switch. Give a category a monthly amount and see, for any month, what's spent, what's left, and whether you're ahead of pace, with a line on each bar for today. Subcategories roll up into their category, and the six months before are shown next to each budget with their average."),
+            ("Change without rewriting history", "A changed budget applies from the month you're looking at onward, so earlier months keep the budget they had. Rollover, if you want it, carries what was left (or overspent) into the next month."),
+            ("Start from Copilot", "With the Copilot Money plugin and its transactions on, Copy from Copilot brings in Copilot's budgets as a starting point, which you then change here."),
+        ],
+        "fixes": [],
+    },
+    {
         "version": "0.8.23",
         "build": 33,
         "date": "2026-12-15",

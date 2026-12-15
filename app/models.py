@@ -668,3 +668,20 @@ class PayeeMemory(SQLModel, table=True):
     payee: str  # as you last typed it
     category_id: int | None = None
     updated_at: datetime = Field(default_factory=utcnow)
+
+
+class Budget(SQLModel, table=True):
+    """A monthly spending budget for a category, from `month` on (the first of a month) until the category's next
+    row. A row with amount 0 ends the budget from that month, so past months keep the budget they had.
+    `rollover`: what was left (or overspent) in earlier months is carried into the next one."""
+
+    __table_args__ = (UniqueConstraint("category_id", "month", name="uq_budget_cat_month"),)
+
+    id: int | None = Field(default=None, primary_key=True)
+    category_id: int = Field(index=True, foreign_key="category.id")
+    month: _dt.date = Field(index=True)
+    amount: float = 0.0
+    rollover: bool = False
+    source: str = "manual"  # manual | copilot (copied once from Copilot Money; editable like your own)
+    source_ref: str | None = None
+    updated_at: datetime = Field(default_factory=utcnow)
