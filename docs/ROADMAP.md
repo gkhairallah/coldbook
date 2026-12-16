@@ -10,9 +10,6 @@ Coldbook grows from a crypto dashboard into a private, local-only view of everyt
 
 These are the candidates for the next minor versions, in no fixed order. Each lands as its own pull request with tests and a release-notes entry.
 
-### Budgets
-Monthly amounts per category on the Spending page, with how much is left and a comparison with past months. Built on the existing transactions and categories; nothing new is fetched.
-
 ### Split transactions
 One transaction spread over several categories (for example one store receipt that is part groceries, part household), counted correctly in Spending and in exports.
 

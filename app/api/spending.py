@@ -78,3 +78,4 @@ def spending_csv(s: Session = Depends(get_session), what: str = "categories", vi
     name = f"coldbook-spending-{what.lower()}.csv"
     return Response(("﻿" + buf.getvalue()).encode("utf-8"), media_type="text/csv; charset=utf-8",
                     headers={"Content-Disposition": f'attachment; filename="{name}"', "Cache-Control": "no-store"})
+

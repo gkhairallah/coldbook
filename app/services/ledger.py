@@ -34,6 +34,7 @@ from sqlmodel import Session, select
 
 from app.models import (LOCKED_SOURCES, BalancePoint, Category, Holding, LedgerAccount, LedgerTx, LedgerTxTag,
                         PayeeMemory, Setting, Tag, TxOverlay, utcnow)
+from app.models import Budget
 from app.services import looks
 from app.services.networth import CATEGORIES
 
@@ -93,6 +94,12 @@ _NOUNS = {LedgerAccount: "account", LedgerTx: "transaction", Category: "category
 
 def is_locked(row) -> bool:
     return getattr(row, "source", "manual") in LOCKED_SOURCES
+
+
+def budgeted_category_ids(s: Session) -> set[int]:
+    """Categories that have (or had) a budget. A source that cleans up categories it no longer has keeps these, as
+    yours, like categories that transactions still use."""
+    return set(s.exec(select(Budget.category_id).distinct()).all())
 
 
 def ensure_editable(row, noun: str | None = None) -> None:
@@ -637,6 +644,9 @@ def delete_category(s: Session, c: Category, reassign_to: int | None = None) -> 
         else:
             m.category_id = reassign_to
             s.add(m)
+    for b in s.exec(select(Budget).where(Budget.category_id == c.id)).all():
+        s.delete(b)  # a budget belongs to its category; it doesn't move with the transactions
+    s.flush()
     s.delete(c)
     s.commit()
     return {"ok": True, "moved": moved}

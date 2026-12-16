@@ -15,6 +15,7 @@
   <script src="/static/js/lock.js?v={{ v }}" defer></script>
   <script src="/static/js/motion.js?v={{ v }}" defer></script>
   <script src="/static/js/pills.js?v={{ v }}" defer></script>
+  <script src="/static/js/budgets.js?v={{ v }}" defer></script>
   <script src="/static/js/spending.js?v={{ v }}" defer></script>
   <script src="/static/vendor/alpine.min.js" defer></script>
 </head>
@@ -35,6 +36,10 @@
           {% if DEMO.ACTIVE %}<a class="m-only demo-badge" href="/#settings/demo" title="You're looking at made-up sample data, not your own">Demo data</a>{% endif %}
         </div>
         <div class="flex flex-wrap items-center justify-end gap-1.5 enter" style="--i:1">
+          <div class="seg bd-tabs" role="tablist" aria-label="Spending report or budgets">
+            <button type="button" role="tab" :aria-selected="tab === 'report' ? 'true' : 'false'" :aria-pressed="tab === 'report' ? 'true' : 'false'" @click="setTab('report')">Report</button>
+            <button type="button" role="tab" :aria-selected="tab === 'budgets' ? 'true' : 'false'" :aria-pressed="tab === 'budgets' ? 'true' : 'false'" @click="setTab('budgets')">Budgets</button>
+          </div>
           <button class="m-only btn btn-ghost !px-2.5" :class="discreet && '!text-btc'" @click="toggleDiscreet()" :aria-pressed="discreet ? 'true' : 'false'" aria-label="Discreet view" :title="discreet ? 'Discreet view is on: amounts hidden (press D)' : 'Discreet view: hide amounts (press D)'">
             <svg class="size-[18px]" x-show="!discreet" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>
             <svg class="size-[18px]" x-show="discreet" x-cloak viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M10.6 5.1A10.8 10.8 0 0 1 12 5c6.5 0 10 7 10 7a17.6 17.6 0 0 1-2.6 3.6M6.6 6.6A17.4 17.4 0 0 0 2 12s3.5 7 10 7a10.6 10.6 0 0 0 5.4-1.5"/><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2"/><path d="m3 3 18 18"/></svg>
@@ -64,7 +69,13 @@
             <a class="ent-foot" href="/#settings/ownership" x-show="entities.length < 2">Add a business in Settings →</a>
           </div>
         </div>
-        <div class="seg sp-periods" role="group" aria-label="Period" @click.outside="perMenu = false" @keydown.escape="perMenu = false">
+        <div class="bd-month" x-show="tab === 'budgets'" x-cloak role="group" aria-label="Month">
+          <button type="button" class="btn btn-ghost bd-step" @click="stepMonth(-1)" :disabled="!b" aria-label="Month before"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m15 6-6 6 6 6"/></svg></button>
+          <span class="bd-month-n" x-text="b ? b.label : monthName(bMonth)" aria-live="polite"></span>
+          <button type="button" class="btn btn-ghost bd-step" @click="stepMonth(1)" :disabled="!b" aria-label="Month after"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m9 6 6 6-6 6"/></svg></button>
+          <button type="button" class="btn btn-ghost bd-now" x-show="b && !b.current" @click="stepMonth(0)">This month</button>
+        </div>
+        <div class="seg sp-periods" x-show="tab === 'report'" role="group" aria-label="Period" @click.outside="perMenu = false" @keydown.escape="perMenu = false">
           <template x-for="p in QUICK" :key="p.id">
             <button type="button" :aria-pressed="period === p.id ? 'true' : 'false'" @click="setPeriod(p.id)" :title="p.title" x-text="p.short"></button>
           </template>
@@ -89,7 +100,7 @@
           </div>
         </div>
       </div>
-      <div class="sp-bar2 enter" style="--i:3" x-show="r && !blank" x-cloak>
+      <div class="sp-bar2 enter" style="--i:3" x-show="tab === 'report' && r && !blank" x-cloak>
         <div class="sp-cmp">
           <span class="sp-cmp-k" id="sp-cmp-k">Compare with</span>
           <div class="seg" role="group" aria-labelledby="sp-cmp-k">
@@ -157,7 +168,7 @@
           </div>
         </div>
       </div>
-      <div class="sp-chips" x-show="hasFilters" x-cloak>
+      <div class="sp-chips" x-show="tab === 'report' && hasFilters" x-cloak>
         <template x-for="c in chips" :key="c.which + ':' + c.v">
           <span class="sp-chip"><span x-text="chipName(c.which, c.v)"></span>
             <button type="button" class="sp-chip-x" @click="togglePick(c.which, c.v)" :aria-label="'Remove filter ' + chipName(c.which, c.v)">×</button></span>
@@ -166,6 +177,9 @@
       </div>
     </header>
 
+    {% include "_budgets.html" %}
+
+    <div x-show="tab === 'report'">
     <template x-if="error">
       <div class="card p-6 mb-5 text-[14px] text-danger" x-text="error"></div>
     </template>
@@ -418,6 +432,7 @@
     <ul class="pf-notes sp-notes" x-show="d && notes.length" x-cloak>
       <template x-for="n in notes" :key="n"><li x-text="n"></li></template>
     </ul>
+    </div>
 
     <footer class="app-foot">
       <span>Worked out on {{ P.this_machine }} from <a class="help-link" href="/accounts#transactions">your transactions</a><span x-show="r && r.today" x-text="r && r.today ? ' · up to ' + date(r.today) : ''"></span></span>
