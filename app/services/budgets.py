@@ -11,8 +11,9 @@ against its category, transfers and trades are left out, the same accounts and t
                             otherwise the sum of its subcategories' budgets.
   A subcategory             is shown under its parent with its own spending and budget, when it has a budget.
   Rollover (per category)   what was left at the end of each earlier month (negative when overspent) is added to
-                            this month's budget, counted from the category's first budget month (or the month of
-                            the first transaction, if that is later).
+                            this month's budget, counted from the month you choose (`rollover_from`), else from
+                            the category's first budget month; never before its first budget month or the month
+                            of the first transaction.
   Pace (the current month)  the budget times the share of the month gone by. Spent above that: "ahead" of pace;
                             above the whole budget: "over".
   Average                   the monthly spending of the 6 full months before, counting only months the
@@ -47,6 +48,10 @@ def add_months(d: date, n: int) -> date:
 
 def month_end(d: date) -> date:
     return d.replace(day=calendar.monthrange(d.year, d.month)[1])
+
+
+def _ym(d: date | None) -> str | None:
+    return d.isoformat()[:7] if d else None
 
 
 def parse_month(v: str | None, today: date) -> date:
@@ -90,6 +95,10 @@ class Plan:
         b = self.row(cid, month)
         return bool(b and b.rollover and b.amount > 0)
 
+    def rollover_from(self, cid: int, month: date) -> date | None:
+        b = self.row(cid, month)
+        return b.rollover_from if b and b.rollover and b.amount > 0 else None
+
     def first_month(self, cid: int) -> date | None:
         rows = [b for b in self.by_cat.get(cid, ()) if b.amount > 0]
         return rows[0].month if rows else None
@@ -108,9 +117,14 @@ def _expense_category(s: Session, cid: int) -> Category:
     return c
 
 
-def set_budget(s: Session, cid: int, amount: float, rollover: bool | None = None, start: date | None = None) -> Budget:
+_KEEP = object()
+
+
+def set_budget(s: Session, cid: int, amount: float, rollover: bool | None = None, start: date | None = None,
+               rollover_from=_KEEP) -> Budget:
     """The budget of category `cid` from month `start` (default this month) on. Months before keep theirs; a row
-    already set for a later month stays and takes over from its month."""
+    already set for a later month stays and takes over from its month. `rollover_from`: the first month whose
+    leftover carries over (None: from the first budget month); left out, the category keeps what it had."""
     _expense_category(s, cid)
     amount = book._money(amount, "budget")
     if amount < 0:
@@ -129,11 +143,24 @@ def set_budget(s: Session, cid: int, amount: float, rollover: bool | None = None
         b = Budget(category_id=cid, month=start)
     b.amount = round(amount, 2)
     b.rollover = bool(rollover) if rollover is not None else bool(before and before.rollover)
+    if rollover_from is _KEEP:
+        rollover_from = before.rollover_from if before else b.rollover_from
+    elif rollover_from is not None:
+        rollover_from = month_start(rollover_from)
+        if rollover_from > start:
+            raise ValueError("Carry over can't start after the month the budget applies from")
+    b.rollover_from = rollover_from if b.rollover else None
     b.source = "manual"
     b.updated_at = utcnow()
     s.add(b)
     s.commit()
     s.refresh(b)
+    if b.rollover:  # one carry-over start for the category, whatever row it is read from
+        for other in s.exec(select(Budget).where(Budget.category_id == cid, Budget.id != b.id)).all():
+            if other.rollover:
+                other.rollover_from = b.rollover_from
+                s.add(other)
+        s.commit()
     _tidy(s, cid)
     return b
 
@@ -144,7 +171,8 @@ def _tidy(s: Session, cid: int) -> None:
     prev = None
     for b in rows:
         if (prev is None and b.amount == 0) or (prev is not None and prev.amount == b.amount
-                                                 and prev.rollover == b.rollover):
+                                                 and prev.rollover == b.rollover
+                                                 and prev.rollover_from == b.rollover_from):
             s.delete(b)
             continue
         prev = b
@@ -219,6 +247,9 @@ def month_view(s: Session, month: date | None = None, view: str = "all", today: 
         if not plan.rollover(cid, month):
             return 0.0
         m, total = plan.first_month(cid), 0.0
+        chosen = plan.rollover_from(cid, month)
+        if m is not None and chosen is not None and chosen > m:
+            m = chosen
         if m is not None and first_day is not None and m < month_start(first_day):
             m = month_start(first_day)  # nothing to carry from months before any transaction
         while m is not None and m < month:
@@ -250,6 +281,7 @@ def month_view(s: Session, month: date | None = None, view: str = "all", today: 
                 "emoji": spending.emoji_of(cats, c.id), "color": spending.color_of(cats, (parent or c).id),
                 "budget": spending._r(b), "own_budget": spending._r(own),
                 "from_subcategories": own <= 0 and b > 0, "rollover": plan.rollover(c.id, month),
+                "rollover_from": _ym(plan.rollover_from(c.id, month)), "first_budget": _ym(plan.first_month(c.id)),
                 "carried": cv, "available": spending._r(avail), "spent": sp, "left": spending._r(avail - sp),
                 "used_pct": round(sp / avail * 100, 1) if avail > 0.005 else None,
                 "pace": _pace(sp, avail, share), "average": avg(c.id), "history": hist,
@@ -295,6 +327,7 @@ def month_view(s: Session, month: date | None = None, view: str = "all", today: 
         "categories": [{"id": c.id, "name": c.name, "parent_id": c.parent_id,
                         "emoji": spending.emoji_of(cats, c.id), "color": spending.color_of(cats, c.parent_id or c.id),
                         "budget": spending._r(plan.amount(c.id, month)), "rollover": plan.rollover(c.id, month),
+                        "rollover_from": _ym(plan.rollover_from(c.id, month)), "first_budget": _ym(plan.first_month(c.id)),
                         "average": avg(c.id)}
                        for c in sorted(cats.values(), key=lambda c: ((cats[c.parent_id].name if c.parent_id and c.parent_id in cats else c.name).casefold(), c.parent_id is not None, c.name.casefold()))
                        if c.kind == "expense" and not c.archived and c.id in offered],

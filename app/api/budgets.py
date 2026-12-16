@@ -31,6 +31,7 @@ class BudgetIn(BaseModel):
     amount: float
     rollover: bool | None = None  # None: keep what the category had
     start: str | None = None  # "YYYY-MM": from this month on (default: the month shown, else this month)
+    rollover_from: str | None = None  # "YYYY-MM": first month carried over; "" = from the first budget month
 
 
 @router.get("/api/budgets")
@@ -56,8 +57,15 @@ def save_budget(cid: int, body: BudgetIn, s: Session = Depends(get_session)):
         start = budgets.parse_month(body.start, today)
     except ValueError as e:
         raise HTTPException(400, str(e)) from None
-    b = _run(budgets.set_budget, s, cid, body.amount, body.rollover, start)
-    return {"ok": True, "category_id": cid, "amount": b.amount, "rollover": b.rollover, "start": start.isoformat()[:7]}
+    extra = {}
+    if "rollover_from" in body.model_fields_set:
+        try:
+            extra["rollover_from"] = budgets.parse_month(body.rollover_from, today) if body.rollover_from else None
+        except ValueError as e:
+            raise HTTPException(400, str(e)) from None
+    b = _run(budgets.set_budget, s, cid, body.amount, body.rollover, start, **extra)
+    return {"ok": True, "category_id": cid, "amount": b.amount, "rollover": b.rollover,
+            "rollover_from": b.rollover_from.isoformat()[:7] if b.rollover_from else None, "start": start.isoformat()[:7]}
 
 
 @router.delete("/api/book/budgets/{cid}")

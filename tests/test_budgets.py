@@ -195,3 +195,37 @@ def test_demo_mode_shows_budgets_and_blocks_changes(monkeypatch):
     assert demo.blocked_reason("GET", "/api/budgets") is None
     assert demo.blocked_reason("PUT", "/api/book/budgets/3")
     assert demo.blocked_reason("POST", "/api/book/budgets/from-copilot")
+
+
+def test_rollover_from_a_chosen_month(client):  # noqa: F811
+    with _session() as s:
+        c = _cats(s)
+        a = _acct(s)
+        bd.set_budget(s, c["Shopping"], 100, rollover=True, start=date(2026, 3, 1))
+        _tx(s, a, date(2026, 3, 9), -300, c["Shopping"])  # 200 over, before the chosen start
+        _tx(s, a, date(2026, 4, 9), -60, c["Shopping"])  # 40 left
+        _tx(s, a, date(2026, 5, 9), -70, c["Shopping"])  # 30 left
+        assert _line(bd.month_view(s, JUNE, today=TODAY), "Shopping")["carried"] == -130
+        bd.set_budget(s, c["Shopping"], 100, rollover=True, start=JUNE, rollover_from=date(2026, 4, 1))
+        v = _line(bd.month_view(s, JUNE, today=TODAY), "Shopping")
+        assert v["carried"] == 70 and v["rollover_from"] == "2026-04"
+        # one start for the category: the earlier row carries it too, and a same-amount row is merged away
+        assert len(s.exec(select(Budget).where(Budget.category_id == c["Shopping"])).all()) == 1
+        bd.set_budget(s, c["Shopping"], 150, start=JUNE)  # left out: kept
+        assert _line(bd.month_view(s, JUNE, today=TODAY), "Shopping")["rollover_from"] == "2026-04"
+        try:
+            bd.set_budget(s, c["Shopping"], 150, rollover=True, start=MAY, rollover_from=JUNE)
+            raise AssertionError("after start")
+        except ValueError:
+            pass
+
+
+def test_api_rollover_from(client):  # noqa: F811
+    with _session() as s:
+        c = _cats(s)
+    r = client.put(f"/api/book/budgets/{c['Shopping']}", json={"amount": 100, "rollover": True, "start": "2026-03"}, headers=H)
+    assert r.status_code == 200
+    r = client.put(f"/api/book/budgets/{c['Shopping']}", json={"amount": 100, "rollover": True, "start": "2026-05", "rollover_from": "2026-04"}, headers=H)
+    assert r.json()["rollover_from"] == "2026-04"
+    r = client.put(f"/api/book/budgets/{c['Shopping']}", json={"amount": 100, "rollover": True, "start": "2026-05", "rollover_from": ""}, headers=H)
+    assert r.json()["rollover_from"] is None

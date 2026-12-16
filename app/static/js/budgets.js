@@ -86,6 +86,7 @@
     },
     rowSub(r) {
       const bits = [this.usd(r.spent) + " of " + this.usd(r.available)];
+      if (r.rollover && r.rollover_from) bits.push("carried over since " + this.monShort(r.rollover_from) + " " + r.rollover_from.slice(0, 4));
       if (r.carried) bits.push((r.carried > 0 ? "includes " + this.usd(r.carried) + " carried over" : this.usd(-r.carried) + " overspent before"));
       else if (r.from_subcategories) bits.push("from its subcategories");
       return bits.join(" · ");
@@ -147,7 +148,7 @@
     openBudget(id) {
       const c = id ? this.catOf(id) : null;
       this.bForm = { id: c ? c.id : "", fixed: !!c, amount: c && c.budget ? String(c.budget) : "",
-                     rollover: c ? c.rollover : false, had: !!(c && c.budget), err: "" };
+                     rollover: c ? c.rollover : false, rollover_from: (c && c.rollover_from) || "", had: !!(c && c.budget), err: "" };
       if (c && !c.budget && this.suggest(c.average)) this.bForm.amount = String(this.suggest(c.average));
     },
     pickCat(id) {
@@ -156,9 +157,25 @@
       this.bForm.id = c.id;
       this.bForm.had = !!c.budget;
       this.bForm.rollover = c.rollover;
+      this.bForm.rollover_from = c.rollover_from || "";
       this.bForm.amount = c.budget ? String(c.budget) : (this.suggest(c.average) ? String(this.suggest(c.average)) : "");
     },
     get formCat() { return this.bForm ? this.catOf(this.bForm.id) : null; },
+    // Months the carry-over can start from: the category's first budget month up to the month shown.
+    get fromMonths() {
+      const c = this.formCat, b = this.b;
+      if (!b) return [];
+      const first = c && c.first_budget && c.first_budget < b.month ? c.first_budget : b.month;
+      const out = [{ id: "", label: "Its first budget month" + (c && c.first_budget ? " (" + this.monthName(c.first_budget) + ")" : "") }];
+      let [y, m] = first.split("-").map(Number);
+      for (let i = 0; i < 120; i++) {
+        const id = `${y}-${String(m).padStart(2, "0")}`;
+        if (id > b.month) break;
+        if (id !== first || !(c && c.first_budget)) out.push({ id, label: this.monthName(id) });
+        m += 1; if (m > 12) { m = 1; y += 1; }
+      }
+      return out;
+    },
     async saveBudget(amount) {
       const f = this.bForm;
       if (!f || this.bBusy) return;
@@ -167,7 +184,8 @@
       if (!Number.isFinite(v) || v < 0) { f.err = "Enter the budget as a number, like 400"; return; }
       this.bBusy = true; f.err = "";
       try {
-        await call("PUT", "/api/book/budgets/" + f.id, { amount: v, rollover: !!f.rollover, start: this.b.month });
+        await call("PUT", "/api/book/budgets/" + f.id, { amount: v, rollover: !!f.rollover, start: this.b.month,
+                                                          rollover_from: f.rollover ? (f.rollover_from || "") : "" });
         this.bForm = null;
         await this.loadBudgets();
       } catch (e) { f.err = e.message; }

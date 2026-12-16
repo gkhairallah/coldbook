@@ -682,6 +682,8 @@ class Budget(SQLModel, table=True):
     month: _dt.date = Field(index=True)
     amount: float = 0.0
     rollover: bool = False
+    rollover_from: _dt.date | None = None  # with rollover: the first month whose leftover is carried (None: from
+    #                                         the first month the category has a budget)
     source: str = "manual"  # manual | copilot (copied once from Copilot Money; editable like your own)
     source_ref: str | None = None
     updated_at: datetime = Field(default_factory=utcnow)

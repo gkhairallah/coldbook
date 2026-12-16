@@ -172,6 +172,11 @@
         </div>
         <div class="ac-hint" x-show="formCat && !formCat.parent_id && b.categories.some((c) => c.parent_id === formCat.id)">It takes in the spending of its subcategories. Leave it empty and give subcategories their own budgets to have it add them up.</div>
         <label class="ac-check"><input type="checkbox" x-model="bForm.rollover"> Carry what's left (or overspent) into the next month</label>
+        <label class="ac-field bd-from" x-show="bForm.rollover && fromMonths.length > 1"><span class="ac-label">Start carrying over from</span>
+          <select class="input ac-input" x-model="bForm.rollover_from">
+            <template x-for="m in fromMonths" :key="m.id"><option :value="m.id" x-text="m.label" :selected="m.id === bForm.rollover_from"></option></template>
+          </select>
+          <span class="ac-hint">What was left in each month from then on carries forward. Earlier months don't count.</span></label>
         <p class="ac-hint">This applies from <b x-text="b.label"></b> on. Earlier months keep the budget they had.</p>
         <div class="ac-err" x-show="bForm.err" x-text="bForm.err" role="alert"></div>
         <div class="ac-form-foot">
