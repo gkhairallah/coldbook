@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Coldbook: your crypto and net worth, kept on your own computer</title>
-<meta name="description" content="Coldbook is a free, open-source app that tracks your hardware wallets, Coinbase, net worth, spending and crypto taxes on your own computer. No account, no cloud, keys stay in your system keychain.">
+<meta name="description" content="Coldbook is a free, open-source app that tracks your hardware wallets, Coinbase, net worth, spending, budgets and crypto taxes on your own computer. No account, no cloud, keys stay in your system keychain.">
 <meta name="theme-color" content="#1d4630">
 <link rel="icon" href="/icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
@@ -49,7 +49,7 @@
       <a class="btn btn-ink" href="/download">Download Coldbook</a>
       <a class="btn btn-line" href="https://github.com/gkhairallah/coldbook">Read the source</a>
     </div>
-    <p class="terms">Version 0.8.5 for macOS and Windows 10/11. MIT license, free forever.</p>
+    <p class="terms">Version 0.9.3 for macOS and Windows 10/11. MIT license, free forever.</p>
   </div>
 
   <figure class="book" aria-labelledby="book-cap">
@@ -117,6 +117,11 @@
         <p>Add any account by hand, from a checking account to a brokerage, and record its transactions with categories and tags. Transactions can also come from Copilot Money, where they stay locked so the two never disagree. Filter by several accounts, categories and tags at once, and see money moved between your own accounts as its own Transfers total. An account you only check now and then can be kept by its balance alone, each one dated.</p>
         <figure class="plate inline"><img src="/img/transactions-light.webp" width="1800" height="1421" loading="lazy" alt="The Transactions tab: a form to add a transaction with a searchable category list open, above a list of recent transactions with colored category and tag labels."><figcaption>Add a transaction and pick a category by typing.</figcaption></figure>
       </li>
+      <li class="entry" data-shot="/img/split-light.webp" data-alt="The Split window for a $164.37 grocery payment: Groceries, Shopping and Gifts lines with their share of the total, the last line filled in with what is left." data-cap="The last line is always the rest, so a split adds up.">
+        <h3>One payment, several categories</h3>
+        <p>Split a store run over groceries, household and a gift. Each line gets its own category and note, the last line fills itself in so the lines always add up to the payment, and Spending and budgets count each line where it belongs. Transactions from Copilot Money can be split too, without changing the bank's record.</p>
+        <figure class="plate inline"><img src="/img/split-light.webp" width="1800" height="1421" loading="lazy" alt="The Split window for a $164.37 grocery payment: Groceries, Shopping and Gifts lines with their share of the total, the last line filled in with what is left."><figcaption>The last line is always the rest, so a split adds up.</figcaption></figure>
+      </li>
       <li class="entry" data-shot="/img/excel-light.webp" data-alt="The Excel window on the Accounts page with three choices: download the template, import a file once, or link a workbook, plus Export to Excel." data-cap="Template, one-time import, or a linked workbook.">
         <h3>Excel, both ways</h3>
         <p>Start from the Coldbook template, bring in the spreadsheet you already have with a guided import, or link a workbook that stays the source of truth. An optional helper can use your own Anthropic key to map unusual sheets, and shows you exactly what it would send first.</p>
@@ -127,20 +132,30 @@
         <p>Income and spending by month, by category and by payee, compared with the period before or a year ago. Filter by several accounts, categories and tags at once, then save or print the report.</p>
         <figure class="plate inline"><img src="/img/spending-filters-light.webp" width="1800" height="1421" loading="lazy" alt="The Spending page for this year filtered to Food and Drink, Shopping and Entertainment, with a month-by-month chart and spending by category compared with last year."><figcaption>Several categories at once, compared with last year.</figcaption></figure>
       </li>
+      <li class="entry" data-shot="/img/budgets-light.webp" data-alt="Budgets for November 2026: $301 left to spend overall, with Food and Drink and Food over budget and Housing, Transport, Shopping, Utilities and Travel within budget, each with a six-month bar chart." data-cap="Each budget against what was spent that month.">
+        <h3>Budgets</h3>
+        <p>Set a monthly amount per category and see what is left, what is on pace and what went over, month by month. A budget can carry unspent money into the next month from a start month you choose. If you use Copilot Money, your budgets there can be copied in with one click.</p>
+        <figure class="plate inline"><img src="/img/budgets-light.webp" width="1800" height="1421" loading="lazy" alt="Budgets for November 2026: $301 left to spend overall, with Food and Drink and Food over budget and Housing, Transport, Shopping, Utilities and Travel within budget, each with a six-month bar chart."><figcaption>Each budget against what was spent that month.</figcaption></figure>
+      </li>
       <li class="entry" data-shot="/img/performance-light.webp" data-alt="The Performance page over three months: net worth of $1,647,159, up 2.11 percent, with a daily chart and cards for one week, one month, three months, year to date, one year and all time." data-cap="Net worth over time, compared like for like.">
         <h3>Performance</h3>
         <p>A daily record of your net worth and what moved it, over a week, a month, a year or all time. Changes are compared like for like, so a new account or coins moved between your own wallets never show up as a gain or a loss. Biggest gains and drops show one line per coin, across all your wallets: what the price did to the coins you held.</p>
         <figure class="plate inline"><img src="/img/performance-light.webp" width="1800" height="1421" loading="lazy" alt="The Performance page over three months: net worth of $1,647,159, up 2.11 percent, with a daily chart and cards for one week, one month, three months, year to date, one year and all time."><figcaption>Net worth over time, compared like for like.</figcaption></figure>
+      </li>
+      <li class="entry" data-shot="/img/holdings-light.webp" data-alt="An Acme 401(k) account from Copilot Money: a value of $156,480, with holdings for a 500 Index Fund, a stable value fund and a 2045 target fund, each with quantity, price, value, cost and gain." data-cap="Each fund and stock in an account, with cost and gain.">
+        <h3>Funds and stocks</h3>
+        <p>Brokerage and retirement accounts from Copilot Money show each holding with shares, price, value, cost and gain. Performance then adds a Funds and stocks list: what each price did to the shares you held, so buying more never looks like a gain.</p>
+        <figure class="plate inline"><img src="/img/holdings-light.webp" width="1800" height="1421" loading="lazy" alt="An Acme 401(k) account from Copilot Money: a value of $156,480, with holdings for a 500 Index Fund, a stable value fund and a 2045 target fund, each with quantity, price, value, cost and gain."><figcaption>Each fund and stock in an account, with cost and gain.</figcaption></figure>
       </li>
       <li class="entry" data-shot="/img/phone.webp" data-alt="Three phone screens on sample data: the Coldbook dashboard with $217,100 in crypto, the Spending page for this month, and Performance with a net worth of $1,647,159, each with a labeled tab bar at the bottom." data-cap="Made for phones, with a tab bar at the bottom.">
         <h3>On your phone, privately</h3>
         <p>Open your book from your iPhone or Android phone, at home or away, through <a href="https://tailscale.com">Tailscale</a>, a free private network between your own devices. Coldbook still runs only on your computer; the installer or one switch in Settings sets it up and shows QR codes for the phone. Only your own devices can reach it, it still asks for your password, and it never goes on the public internet.</p>
         <figure class="plate inline"><img src="/img/phone.webp" width="1800" height="1421" loading="lazy" alt="Three phone screens on sample data: the Coldbook dashboard with $217,100 in crypto, the Spending page for this month, and Performance with a net worth of $1,647,159, each with a labeled tab bar at the bottom."><figcaption>Made for phones, with a tab bar at the bottom.</figcaption></figure>
       </li>
-      <li class="entry" data-shot="/img/mine.webp" data-alt="The dashboard in Mine view: $153,635 in crypto and a net worth of $1,314,100, with Acme LLC counted at 50 percent." data-cap="Mine view counts a half-owned company at half.">
+      <li class="entry" data-shot="/img/mine.webp" data-alt="The dashboard in Mine view: $152,086 in crypto and a net worth of $1,387,905, with Acme LLC counted at 50 percent." data-cap="Mine view counts a half-owned company at half.">
         <h3>Ownership</h3>
         <p>Own half of a business? Mark which accounts are yours, the company's or someone else's, then view everything, only your share, or one owner at a time.</p>
-        <figure class="plate inline"><img src="/img/mine.webp" width="1800" height="1421" loading="lazy" alt="The dashboard in Mine view: $153,635 in crypto and a net worth of $1,314,100, with Acme LLC counted at 50 percent."><figcaption>Mine view counts a half-owned company at half.</figcaption></figure>
+        <figure class="plate inline"><img src="/img/mine.webp" width="1800" height="1421" loading="lazy" alt="The dashboard in Mine view: $152,086 in crypto and a net worth of $1,387,905, with Acme LLC counted at 50 percent."><figcaption>Mine view counts a half-owned company at half.</figcaption></figure>
       </li>
       <li class="entry" data-shot="/img/taxes.webp" data-alt="Taxes page for 2026 with short-term and long-term gains, rewards income and proceeds above a table of sales with cost basis and gain per lot." data-cap="Every sale matched to the lots it came from.">
         <h3>Cost basis and taxes</h3>
@@ -149,7 +164,7 @@
       </li>
       <li class="entry" data-shot="/img/security.webp" data-alt="Security settings: lock when away, lock after 15 minutes, lock when the computer sleeps, passkeys, and change password." data-cap="Auto-lock, passkeys and password in Security settings.">
         <h3>A lock on the book</h3>
-        <p>Password or passkey, auto-lock when you step away, and a discreet mode that hides every amount when someone is looking over your shoulder.</p>
+        <p>Password or passkey, auto-lock when you step away, and a discreet mode that hides every amount when someone is looking over your shoulder. Downloading a backup asks for your password or passkey first, an optional weekly backup keeps the last eight copies, and a warning shows when a sync has failed three times in a row.</p>
         <figure class="plate inline"><img src="/img/security.webp" width="1800" height="1421" loading="lazy" alt="Security settings: lock when away, lock after 15 minutes, lock when the computer sleeps, passkeys, and change password."><figcaption>Auto-lock, passkeys and password in Security settings.</figcaption></figure>
       </li>
     </ol>
@@ -175,6 +190,7 @@
         <li>Balances, transactions, history, cost basis and tax records</li>
         <li>Spreadsheets you import or link, which are read where they sit</li>
         <li>Your password and passkeys</li>
+        <li>Backups, in the app's own backups folder</li>
       </ul>
     </div>
     <div class="tside">
@@ -205,7 +221,7 @@
     <p class="redink"><strong>Taxes follow US federal rules only.</strong> Coldbook keeps records; it doesn't give tax, financial or legal advice. Have a CPA review anything you file.</p>
   </div>
   <figure class="plate">
-    <img src="/img/send.webp" width="1320" height="1460" loading="lazy" alt="The Send form: coins can only be sent from Coinbase to the user's own Ledger receive address, with the daily send limit shown under the amount.">
+    <img src="/img/send.webp" width="920" height="1460" loading="lazy" alt="The Send form: coins can only be sent from Coinbase to the user's own Ledger receive address, with the daily send limit shown under the amount.">
     <figcaption>Sending goes to your own Ledger address, inside your limits.</figcaption>
   </figure>
 </section>

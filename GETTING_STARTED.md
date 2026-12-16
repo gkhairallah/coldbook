@@ -161,6 +161,8 @@ limits how fast it can be queried. After that, **Settings → Sync and data** se
 ## 5. Backups and starting over
 
 - **Settings → Sync and data → Danger zone → Download backup** saves a copy of everything the app stores.
+  It asks for your password or passkey first.
+- **Automatic backups** (same place) saves a copy to `data/backups/` once a week and keeps the last eight.
 - **Reset database** erases everything (after saving a backup to `data/backups/`) but keeps your password.
   Tick the box to also remove your keys from the Keychain (or Credential Manager) and the app's password
   and passkeys.
