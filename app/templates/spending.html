@@ -363,7 +363,7 @@
         <div class="text-[15px] font-semibold tracking-tight mb-1">Largest transactions</div>
         <div class="text-[12.5px] text-fg-3 mb-4">The biggest single amounts spent</div>
         <div class="text-[13px] text-fg-3" x-show="d && !d.largest.length">No spending in this period.</div>
-        <template x-for="t in (d ? d.largest : [])" :key="t.id">
+        <template x-for="t in (d ? d.largest : [])" :key="t.key">
           <a class="pf-mover sp-item" :href="txUrl({ q: t.payee, account_id: t.account_id })">
             <span class="pf-mover-bar" :style="`width:${barW(t.amount, d.largest[0].amount)}`"></span>
             <span class="pf-name">

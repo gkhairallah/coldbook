@@ -60,7 +60,7 @@
         balForm: null, holdForm: null,
 
         // transactions
-        cats: [], tags: [],
+        cats: [], tags: [], split: null,
         showSpare: localStorage.getItem("coldbook:show-spare-cats") === "1",  // see shownCats
         filter: blankFilter(), periods: PERIODS, fMenu: "", fq: "",
         tx: [], txCount: 0, txTotals: null, txMore: false, txLoading: false, txLoaded: false, txSeq: 0,
@@ -722,6 +722,72 @@
           } catch (e) { this.formErr = e.message; }
           this.busy = false;
         },
+        // ---- splitting a transaction over several categories ----------------------------------
+        // The last line is always "the rest": the total minus the other lines, so together they make exactly 100%.
+        openSplit(t) {
+          if (!t || !t.can_split) return;
+          const total = Math.abs(t.amount);
+          const lines = t.split && t.split.length
+            ? t.split.map((x) => ({ category_id: x.category_id ? String(x.category_id) : "", amount: String(Math.abs(x.amount)), memo: x.memo || "" }))
+            : [{ category_id: t.category_id ? String(t.category_id) : "", amount: "", memo: "" }, { category_id: "", amount: "", memo: "" }];
+          this.formOpen = false; this.locked = null;
+          this.split = { tx: t, total, lines, err: "", had: !!(t.split && t.split.length) };
+          this.$nextTick(() => { const el = document.querySelector(".ac-split-amt"); if (el) el.focus(); });
+        },
+        splitAmt(i) {
+          const sp = this.split;
+          if (!sp) return 0;
+          if (i < sp.lines.length - 1) return num(sp.lines[i].amount) || 0;
+          const others = sp.lines.slice(0, -1).reduce((a, l) => a + Math.abs(num(l.amount) || 0), 0);
+          return Math.round((sp.total - others) * 100) / 100;
+        },
+        splitPct(i) {
+          const sp = this.split;
+          if (!sp || !sp.total) return "";
+          const p = (this.splitAmt(i) / sp.total) * 100;
+          return (Math.abs(p) >= 10 || p === 0 ? Math.round(p) : p.toFixed(1)) + "%";
+        },
+        get splitOver() { return !!this.split && this.splitAmt(this.split.lines.length - 1) < 0.005; },
+        addSplitLine() {
+          const sp = this.split;
+          if (!sp || sp.lines.length >= 30) return;
+          sp.lines.splice(sp.lines.length - 1, 0, { category_id: "", amount: "", memo: "" });
+          this.$nextTick(() => { const els = document.querySelectorAll(".ac-split-amt"); if (els.length) els[sp.lines.length - 2].focus(); });
+        },
+        removeSplitLine(i) {
+          const sp = this.split;
+          if (!sp || sp.lines.length <= 2) return;
+          sp.lines.splice(i, 1);
+        },
+        async saveSplit() {
+          const sp = this.split;
+          if (!sp) return;
+          const lines = sp.lines.map((l, i) => ({ category_id: l.category_id ? +l.category_id : null, amount: Math.abs(this.splitAmt(i)), memo: l.memo }));
+          if (lines.slice(0, -1).some((l) => !(l.amount > 0))) { sp.err = "Give every line except the last an amount above zero."; return; }
+          if (this.splitOver) { sp.err = "The lines already make up the whole amount, so the last line would be empty or below zero. Lower one of them, or remove a line."; return; }
+          this.busy = true; sp.err = "";
+          try {
+            await api("/api/book/transactions/" + sp.tx.id + "/split", "PUT", { lines });
+            this.split = null;
+            this.say("Split saved");
+            await Promise.all([this.loadTx(), this.loadCats()]);
+          } catch (e) { sp.err = e.message; }
+          this.busy = false;
+        },
+        async unsplit() {
+          const sp = this.split;
+          if (!sp) return;
+          this.busy = true; sp.err = "";
+          try {
+            await api("/api/book/transactions/" + sp.tx.id + "/split", "DELETE");
+            this.split = null;
+            this.say("Split removed: it's one category again");
+            await Promise.all([this.loadTx(), this.loadCats()]);
+          } catch (e) { sp.err = e.message; }
+          this.busy = false;
+        },
+        txRow(id) { return this.tx.find((t) => t.id === id) || null; },
+
         async deleteTx() {
           const f = this.form;
           if (!f.id || !confirm(f.paired ? "Delete this transfer? Both sides are removed." : "Delete this transaction?")) return;

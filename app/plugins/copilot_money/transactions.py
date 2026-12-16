@@ -536,6 +536,7 @@ class Mirror:
             ids = [t.id for t in gone]
             for link in s.exec(select(LedgerTxTag).where(LedgerTxTag.tx_id.in_(ids))).all():
                 s.delete(link)
+            _drop_splits(s, ids)
             for t in s.exec(select(LedgerTx).where(LedgerTx.transfer_pair_id.in_(ids))).all():
                 t.transfer_pair_id = None
                 s.add(t)
@@ -663,6 +664,12 @@ class Mirror:
         return rep
 
 
+def _drop_splits(s: Session, ids) -> None:
+    from app.services.ledger import drop_splits
+
+    drop_splits(s, ids)
+
+
 def _made_tags(s: Session) -> list[int]:
     try:
         return [int(x) for x in json.loads(_get(s, TAGS_MADE) or "[]")]
@@ -694,6 +701,7 @@ def remove_all(s: Session) -> dict:
             chunk = ids[i:i + 500]
             for link in s.exec(select(LedgerTxTag).where(LedgerTxTag.tx_id.in_(chunk))).all():
                 s.delete(link)
+            _drop_splits(s, chunk)
             for t in s.exec(select(LedgerTx).where(LedgerTx.transfer_pair_id.in_(chunk),
                                                    LedgerTx.source != SOURCE)).all():
                 t.transfer_pair_id = None

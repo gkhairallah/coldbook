@@ -852,7 +852,8 @@ def test_demo_mode_blocks_every_write_and_allows_reads(client, monkeypatch):  # 
     writes = [("POST", "/accounts"), ("PUT", "/accounts/1"), ("DELETE", "/accounts/1"), ("POST", "/accounts/1/balances"),
               ("DELETE", "/balances/1"), ("POST", "/accounts/1/holdings"), ("PUT", "/holdings/1"), ("DELETE", "/holdings/1"),
               ("POST", "/transactions"), ("PUT", "/transactions/1"), ("DELETE", "/transactions/1"),
-              ("POST", "/transactions/bulk"), ("PUT", "/transactions/1/note"), ("POST", "/categories"),
+              ("POST", "/transactions/bulk"), ("PUT", "/transactions/1/note"), ("PUT", "/transactions/1/split"),
+              ("DELETE", "/transactions/1/split"), ("POST", "/categories"),
               ("PUT", "/categories/1"), ("DELETE", "/categories/1"), ("POST", "/tags"), ("PUT", "/tags/1"), ("DELETE", "/tags/1")]
     for method, path in writes:
         assert demo.blocked_reason(method, B + path), (method, path)

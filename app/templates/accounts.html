@@ -358,6 +358,7 @@
               <label class="ac-check"><input type="checkbox" x-model="form.pending"> Not cleared yet</label>
               <div class="ac-err" x-show="formErr" x-text="formErr" role="alert"></div>
               <button type="button" class="btn btn-ghost !text-danger" x-show="form.id" @click="deleteTx()" :disabled="busy">Delete</button>
+              <button type="button" class="btn btn-ghost" x-show="form.id && form.mode !== 'transfer' && txRow(form.id) && txRow(form.id).can_split" @click="openSplit(txRow(form.id))" :disabled="busy" title="Spread this transaction over several categories">Split</button>
               <button type="button" class="btn btn-ghost" x-show="formOpen" @click="closeForm()">Cancel</button>
               <button type="submit" class="btn btn-primary" :disabled="busy" x-text="form.id ? 'Save' : form.mode === 'transfer' ? 'Add transfer' : 'Add'">Add</button>
             </div>
@@ -475,9 +476,11 @@
                   <span class="ac-tx-mcat" x-show="t.category_id"><template x-if="t.category_id">{{ catpill('t.category_id', 'is-sm') }}</template></span>
                 </button>
                 <span class="ac-c-acct" role="cell" x-text="t.account"></span>
-                <span class="ac-c-cat" role="cell" :class="!t.category_id && 'is-none'">
-                  <template x-if="t.category_id">{{ catpill('t.category_id') }}</template>
-                  <template x-if="!t.category_id"><span x-text="t.type === 'transfer' ? 'Transfer' : 'No category'"></span></template>
+                <span class="ac-c-cat" role="cell" :class="!t.category_id && !t.split && 'is-none'">
+                  <template x-if="t.split"><button type="button" class="ac-split-chip" @click="openSplit(t)" :title="t.split.map((x) => (x.category || 'No category') + ': ' + signed(x.amount, t.currency)).join('\n')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3v6a6 6 0 0 0 6 6h0a6 6 0 0 1 6 6"/><path d="M18 3v6a6 6 0 0 1-3 5.2"/></svg><span x-text="'Split · ' + t.split.length"></span></button></template>
+                  <template x-if="!t.split && t.category_id">{{ catpill('t.category_id') }}</template>
+                  <template x-if="!t.split && !t.category_id"><span x-text="t.type === 'transfer' ? 'Transfer' : 'No category'"></span></template>
+                  <span class="ac-split-stale" x-show="t.split_stale" title="Its amount changed, so the split no longer adds up. Open it to fix the lines.">Split needs a look</span>
                 </span>
                 <span class="ac-c-amt num" role="cell" :class="txAmountClass(t)" x-text="signed(t.amount, t.currency)"></span>
               </div>
@@ -723,6 +726,48 @@
     </template>
   </div>
 
+  <!-- Split a transaction over several categories: the last line is always the rest, so they make 100% -->
+  <div class="ac-modal-wrap" x-show="split" x-cloak @click.self="split = null" @keydown.escape.window="split && !pk && (split = null)"
+       x-transition:enter="transition-opacity duration-200" x-transition:enter-start="opacity-0" x-transition:enter-end="opacity-100">
+    <template x-if="split">
+      <form class="ac-modal is-wide" role="dialog" aria-modal="true" aria-labelledby="ac-split-h" @submit.prevent="saveSplit()">
+        <div class="ac-modal-h" id="ac-split-h" x-text="'Split ' + (split.tx.payee || 'this transaction')"></div>
+        <p class="ac-hint"><span class="num" x-text="signed(split.tx.amount, split.tx.currency)"></span> on <span x-text="date(split.tx.date)"></span> · <span x-text="split.tx.account"></span>. Give each part its category. The last line takes whatever is left, so the lines always add up to the whole amount.</p>
+        <div class="ac-split" role="list">
+          <template x-for="(l, i) in split.lines" :key="i">
+            <div class="ac-split-row" role="listitem" :class="i === split.lines.length - 1 && 'is-rest'">
+              <button type="button" class="input ac-input ac-pk-btn" @click="pkOpen('cat', 'split:' + i, $event)" @keydown="pkKeyOpen('cat', 'split:' + i, $event)"
+                      aria-haspopup="dialog" :aria-expanded="pkIs('cat', 'split:' + i) ? 'true' : 'false'" :aria-label="'Category of line ' + (i + 1)">
+                <template x-if="l.category_id">{{ catpill('l.category_id') }}</template>
+                <template x-if="!l.category_id"><span class="ac-pk-ph">No category</span></template>
+                <svg class="ac-pk-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+              </button>
+              <template x-if="i < split.lines.length - 1">
+                <input class="input ac-input num ac-split-amt" inputmode="decimal" x-model="l.amount" placeholder="0.00" autocomplete="off" :aria-label="'Amount of line ' + (i + 1)">
+              </template>
+              <template x-if="i === split.lines.length - 1">
+                <div class="input ac-input num ac-split-rest" :class="splitOver && 'is-bad'" :title="'What is left of ' + signed(split.tx.amount, split.tx.currency)" aria-live="polite"><span x-text="splitAmt(i).toFixed(2)"></span><small>the rest</small></div>
+              </template>
+              <span class="ac-split-pct num" x-text="splitPct(i)"></span>
+              <input class="input ac-input ac-split-memo" x-model="l.memo" maxlength="300" placeholder="Note (optional)" autocomplete="off" :aria-label="'Note for line ' + (i + 1)">
+              <button type="button" class="btn btn-ghost !px-2 ac-split-x" @click="removeSplitLine(i)" :disabled="split.lines.length <= 2" :aria-label="'Remove line ' + (i + 1)" title="Remove this line">
+                <svg class="size-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg>
+              </button>
+            </div>
+          </template>
+        </div>
+        <button type="button" class="ac-more-btn" @click="addSplitLine()" x-show="split.lines.length < 30">+ Add a line</button>
+        <div class="ac-hint" x-show="split.tx.locked">This transaction comes from <span x-text="split.tx.source_label"></span>. The split is yours, kept in Coldbook for Spending and budgets; the transaction itself is unchanged.</div>
+        <div class="ac-err" x-show="split.err" x-text="split.err" role="alert"></div>
+        <div class="ac-form-foot">
+          <button type="button" class="btn btn-ghost !text-danger" x-show="split.had" @click="unsplit()" :disabled="busy" title="Back to one category">Remove the split</button>
+          <button type="button" class="btn btn-ghost" @click="split = null">Cancel</button>
+          <button type="submit" class="btn btn-primary" :disabled="busy || splitOver">Save split</button>
+        </div>
+      </form>
+    </template>
+  </div>
+
   <!-- A locked transaction: read-only, with your own note and tags -->
   <div class="ac-modal-wrap" x-show="locked" x-cloak @click.self="locked = null"
        x-transition:enter="transition-opacity duration-200" x-transition:enter-start="opacity-0" x-transition:enter-end="opacity-100">
@@ -737,7 +782,7 @@
           <div><dt>Amount</dt><dd class="num" :class="txAmountClass(locked)" x-text="signed(locked.amount, locked.currency)"></dd></div>
           <div><dt>Date</dt><dd x-text="date(locked.date)"></dd></div>
           <div><dt>Account</dt><dd x-text="locked.account"></dd></div>
-          <div><dt>Category</dt><dd><template x-if="locked.category_id">{{ catpill('locked.category_id') }}</template><span x-show="!locked.category_id">No category</span></dd></div>
+          <div><dt>Category</dt><dd><template x-if="locked.category_id && !locked.split">{{ catpill('locked.category_id') }}</template><span x-show="!locked.category_id && !locked.split">No category</span><span x-show="locked.split" x-text="locked.split ? 'Split over ' + locked.split.length + ' lines (yours)' : ''"></span></dd></div>
           <div x-show="locked.tags.some((g) => !(locked.own_tags || []).includes(g))"><dt>Tags from the source</dt><dd class="ac-tx-tags"><template x-for="g in locked.tags.filter((g) => !(locked.own_tags || []).includes(g))" :key="g">{{ tagpill('g') }}</template></dd></div>
           <div x-show="locked.memo"><dt>Note from the source</dt><dd x-text="locked.memo"></dd></div>
         </dl>
@@ -750,6 +795,7 @@
         <div class="ac-hint" x-show="!locked.can_annotate">Its account is read-only here, so this transaction can't be changed.</div>
         <div class="ac-err" x-show="lockedErr" x-text="lockedErr" role="alert"></div>
         <div class="ac-form-foot">
+          <button type="button" class="btn btn-ghost" x-show="locked.can_split" @click="openSplit(locked)" title="Spread this transaction over several categories, for your own reports and budgets">Split</button>
           <button type="button" class="btn btn-ghost" @click="locked = null" x-text="locked.can_annotate ? 'Cancel' : 'Close'"></button>
           <button type="submit" class="btn btn-primary" x-show="locked.can_annotate" :disabled="busy">Save note</button>
         </div>

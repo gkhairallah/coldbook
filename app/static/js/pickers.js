@@ -54,7 +54,12 @@
           case "tag:form": return { create: true, multi: true, list: () => self.form.tags };
           case "tag:locked": return { create: true, multi: true, list: () => self.locked.tagList };
           case "tag:bulk": return { create: true, specials: [], get: () => self.bulkTag, set: (v) => { self.bulkTag = v; self.bulkMsg = ""; } };
-          default: return { specials: [], get: () => "", set: () => {} };
+          default:
+            if (t && t.startsWith("cat:split:") && self.split) {  // one line of a split transaction (accounts.js)
+              const line = self.split.lines[+t.slice(10)];
+              if (line) return { create: true, specials: [["", "No category"]], get: () => line.category_id, set: (v) => { line.category_id = v; } };
+            }
+            return { specials: [], get: () => "", set: () => {} };
         }
       },
       pkIs(type, target) { return !!this.pk && this.pk.type === type && this.pk.target === target; },

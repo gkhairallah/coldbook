@@ -687,3 +687,18 @@ class Budget(SQLModel, table=True):
     source: str = "manual"  # manual | copilot (copied once from Copilot Money; editable like your own)
     source_ref: str | None = None
     updated_at: datetime = Field(default_factory=utcnow)
+
+
+class TxSplit(SQLModel, table=True):
+    """One line of a split transaction: part of LedgerTx `tx_id`'s amount in its own category. The lines of a
+    transaction add up to its amount exactly, and each has the transaction's sign; the transaction keeps its
+    own amount (and balance). Spending and budgets count the lines instead of the transaction's category.
+    Your own, also on a locked transaction (like TxOverlay). Lines that no longer add up to the transaction's
+    amount (its source changed it) are ignored until you fix them."""
+
+    id: int | None = Field(default=None, primary_key=True)
+    tx_id: int = Field(index=True)  # LedgerTx.id (no foreign key: deleting a transaction removes its lines)
+    position: int = 0
+    category_id: int | None = Field(default=None, index=True)
+    amount: float = 0.0  # same sign as the transaction
+    memo: str | None = None
