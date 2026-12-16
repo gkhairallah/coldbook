@@ -2613,3 +2613,14 @@ html.light .ac-split-stale { color: #b45309; }
 /* Performance: funds and stocks (Copilot holdings) */
 .pf-fund-sym { flex: none; min-width: 3.4rem; max-width: 5.5rem; padding: 2px 7px; border-radius: 7px; font-size: 11.5px; font-weight: 600; letter-spacing: .02em; text-align: center; background: var(--color-bg-3, rgba(148,163,184,.14)); color: var(--color-fg-2); overflow-wrap: anywhere; position: relative; }
 html.light .pf-fund-sym { background: rgba(15,23,42,.06); }
+
+/* Sync: a source that keeps failing (app/services/sync.py failure_alerts) */
+.sync-alert { display: inline-flex; align-items: center; gap: 5px; padding: 3px 9px; border-radius: 999px; font-size: 11.5px; line-height: 1.35; white-space: nowrap; cursor: help; color: #fbbf24; background: rgba(251,191,36,.10); border: 1px solid rgba(251,191,36,.25); overflow-wrap: anywhere; }
+.sync-alert svg { flex: none; width: 13px; height: 13px; }
+html.light .sync-alert { color: #92400e; background: rgba(245,158,11,.12); border-color: rgba(217,119,6,.3); }
+
+/* Holdings chart: the coin switch scrolls sideways instead of widening a narrow phone screen */
+.hc-coins { min-width: 0; max-width: 100%; }
+.hc-seg { max-width: 100%; overflow-x: auto; scrollbar-width: none; }
+.hc-seg::-webkit-scrollbar { display: none; }
+.hc-seg > button { flex: none; }

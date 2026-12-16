@@ -108,7 +108,7 @@
       ],
       theme: window.CDTheme ? window.CDTheme.get() : "dark",
       stopAsk: null, stopBusy: false, stopErr: "", srvLaunchd: false, serverStopped: false,
-      resetOpen: false, resetWord: "", resetKeys: false, resetBusy: false, resetErr: "", resetDone: "",
+      resetOpen: false, resetWord: "", resetKeys: false, resetBusy: false, resetErr: "", resetDone: "", backupErr: "", autoBk: null,
       settingsOpen: false, cfg: null, adding: false, newLabel: "", newType: "auto", newAsset: "auto", formError: "", busy: false,
       editing: null, editLabel: "", confirmRemove: null, cbEditing: false, cbError: "",
       syncPrefs: { interval_minutes: 60, indexer: "mempool", indexer_url: "" }, syncError: "", toast: "",
@@ -286,6 +286,29 @@
       },
 
       // ---- reset database (Settings → Sync and data → Danger zone) ---------
+      // A backup holds everything: confirm it's you first (the fetch wrapper asks), then download.
+      async downloadBackup() {
+        this.backupErr = "";
+        try {
+          await this.send("POST", "/api/data/backup/confirm", {});
+          const a = document.createElement("a");
+          a.href = "/api/data/backup"; a.download = "";
+          document.body.appendChild(a); a.click(); a.remove();
+        } catch (e) { this.backupErr = e.message; }
+      },
+      async toggleAutoBackup() {
+        if (!this.autoBk) return;
+        this.backupErr = "";
+        try { this.autoBk = await this.send("PUT", "/api/data/auto-backup", { on: !this.autoBk.on }); }
+        catch (e) { this.backupErr = e.message; }
+      },
+      autoBkText() {
+        const b = this.autoBk;
+        if (!b) return "";
+        if (!b.on) return `Off. Turn it on to save a copy to data/backups/ once a week, keeping the last ${b.keep}.`;
+        const d = (iso) => new Date(iso).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
+        return `Once a week to data/backups/, the last ${b.keep} kept.` + (b.latest ? ` Latest ${d(b.latest)}, next around ${d(b.next)}.` : " The first one is made shortly.");
+      },
       openReset() {
         this.resetOpen = true; this.resetWord = ""; this.resetKeys = false; this.resetErr = ""; this.resetDone = "";
       },
@@ -342,6 +365,7 @@
           if (this.loadAssets) this.loadAssets();
           if (this.loadOwnership) this.loadOwnership();
           if (this.loadSecurity) this.loadSecurity();
+          this.getJSON("/api/data/auto-backup").then((b) => (this.autoBk = b)).catch(() => {});
           this.cfg = await this.getJSON("/api/settings");
           this.syncPrefs = { ...this.cfg.sync, indexer_url: this.cfg.sync.indexer_url || "" };
         } catch (e) { this.notify("Couldn't load settings"); }

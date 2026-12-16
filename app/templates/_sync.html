@@ -20,4 +20,10 @@
   {% else %}
     <div class="text-[12.5px] text-fg-3">Never synced</div>
   {% endif %}
+  {% for a in (alerts or []) if not running %}
+    <div class="sync-alert" role="status" title="{{ a.name }} has failed the last {{ a.count }} syncs{% if a.since %} (since {{ a.since[:16].replace('T', ' ') }} UTC){% endif %}. {{ a.error }}">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 9v4M12 17h.01"/><path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/></svg>
+      <span>{{ a.name }} failed {{ a.count }} syncs in a row</span>
+    </div>
+  {% endfor %}
 </div>

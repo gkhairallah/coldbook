@@ -313,6 +313,45 @@ def _copilot_enabled(s: Session) -> bool:
     return kv_get(s, "copilot_enabled") == "1"
 
 
+ALERT_AFTER = 3  # failed syncs in a row before the dashboard says so out loud
+STREAKS = "sync_fail_streaks"  # JSON {code: {"count", "since", "error"}}; "SYNC" = the whole sync failed
+
+
+def _record_streaks(s: Session, errors: dict[str, str], whole: str | None) -> None:
+    """Count failed syncs in a row per source (a coin, COINBASE, COPILOT, WORKBOOK, or SYNC for the whole run).
+    A source that syncs without an error starts again from zero."""
+    try:
+        old = json.loads(kv_get(s, STREAKS) or "{}")
+    except ValueError:
+        old = {}
+    now = utcnow().isoformat()
+    failed = dict(errors)
+    if whole:
+        failed["SYNC"] = whole
+    out = {}
+    for code, err in failed.items():
+        prev = old.get(code) or {}
+        out[code] = {"count": int(prev.get("count", 0)) + 1, "since": prev.get("since") or now,
+                     "error": str(err)[:200]}
+    kv_set(s, STREAKS, json.dumps(out))
+
+
+def failure_alerts(s: Session) -> list[dict]:
+    """Sources that failed ALERT_AFTER syncs in a row or more: {code, name, count, since, error}, worst first."""
+    try:
+        streaks = json.loads(kv_get(s, STREAKS) or "{}")
+    except ValueError:
+        return []
+    names = {"COINBASE": "Coinbase", "COPILOT": "Copilot Money", "WORKBOOK": "The Excel workbook", "SYNC": "Sync"}
+    out = []
+    for code, v in streaks.items():
+        if int(v.get("count", 0)) >= ALERT_AFTER:
+            name = names.get(code) or (ASSETS[code].name if code in ASSETS else code)
+            out.append({"code": code, "name": name, "count": int(v["count"]), "since": v.get("since"),
+                        "error": v.get("error") or ""})
+    return sorted(out, key=lambda a: -a["count"])
+
+
 def sync_errors(s: Session) -> dict[str, str]:
     try:
         return json.loads(kv_get(s, "sync_errors") or "{}")
@@ -333,6 +372,7 @@ def run_sync(s: Session, settings: Settings | None = None, *, clients: dict | No
     s.add(st)
     errors: dict[str, str] = {}
     done: list[str] = []
+    whole: str | None = None  # the whole sync failed (not one source)
     try:
         if specs is None:
             specs = [KeySpec(a.key, a.script_type, a.asset) for a in stored_accounts(settings)]
@@ -501,9 +541,11 @@ def run_sync(s: Session, settings: Settings | None = None, *, clients: dict | No
         st = s.get(SyncState, Source.LEDGER) or SyncState(source=Source.LEDGER)
         s.add(st)
         st.status, st.message = "error", (str(exc) or type(exc).__name__)[:300]
+        whole = st.message
     finally:
         try:
             kv_set(s, "sync_errors", json.dumps(errors))
+            _record_streaks(s, errors, whole)
             st.last_finished = utcnow()
             s.commit()
         except Exception:

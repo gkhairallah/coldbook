@@ -30,7 +30,7 @@
   <script src="/static/js/app.js?v={{ v }}" defer></script>
   <script src="/static/vendor/alpine.min.js" defer></script>
 </head>
-<body class="antialiased" x-data="dash" x-init="init()" hx-headers='{"X-Requested-With": "coldbook"}'>
+<body class="antialiased" x-data="dash" hx-headers='{"X-Requested-With": "coldbook"}'>
   <div class="glow-bg"></div>
 
   <div class="relative z-10 mx-auto max-w-[1120px] px-5 sm:px-8 pb-24">
@@ -350,12 +350,12 @@
           <div class="text-[15px] font-semibold tracking-tight">Holdings over time</div>
           <div class="text-[12.5px] text-fg-3" x-text="coin ? coinName(coin) + ' balance after each transaction' : 'Balance after each transaction'"></div>
         </div>
-        <div class="flex items-center gap-4">
+        <div class="flex items-center gap-4 hc-coins">
           <div class="text-right" x-show="hover" x-cloak>
             <div class="num text-[15px] font-semibold" x-text="hover && coinAmt(hover.v, coin) + ' ' + coin"></div>
             <div class="text-[12px] text-fg-3" x-text="hover && fmtDate(hover.t)"></div>
           </div>
-          <div class="seg" x-show="chartCoins.length > 1" x-cloak>
+          <div class="seg hc-seg" x-show="chartCoins.length > 1" x-cloak>
             <template x-for="c in chartCoins" :key="c">
               <button type="button" class="!px-3 flex items-center gap-1.5 rounded-[9px]" :class="coin === c && '!text-fg bg-ink-3 shadow'" :aria-pressed="coin === c" @click="setChartCoin(c)">
                 <span class="size-2 rounded-full" :style="`background:${colorOf(c)}`"></span><span x-text="c"></span>
@@ -1357,9 +1357,14 @@
               <div class="eyebrow mb-3 !text-danger">Danger zone</div>
               <div class="rounded-2xl danger-zone p-4 space-y-3">
                 <div class="flex items-center justify-between gap-4">
-                  <span><span class="block text-[13.5px] font-semibold">Back up the database</span><span class="block text-[12px] text-fg-3">Downloads a copy of everything this app has stored: history, manual accounts, the accounts and transactions you keep, properties, metals, tax imports.</span></span>
-                  <a class="btn btn-ghost !h-[34px] shrink-0" href="/api/data/backup" download>Download backup</a>
+                  <span><span class="block text-[13.5px] font-semibold">Back up the database</span><span class="block text-[12px] text-fg-3">Downloads a copy of everything this app has stored: history, manual accounts, the accounts and transactions you keep, properties, metals, tax imports. Asks for your password or passkey first.</span></span>
+                  <button type="button" class="btn btn-ghost !h-[34px] shrink-0" @click="downloadBackup()">Download backup</button>
                 </div>
+                <div class="flex items-center justify-between gap-4" x-show="autoBk" x-cloak>
+                  <span><span class="block text-[13.5px] font-semibold">Automatic backups</span><span class="block text-[12px] text-fg-3" x-text="autoBkText()"></span></span>
+                  <button type="button" role="switch" class="switch shrink-0" :aria-checked="autoBk && autoBk.on ? 'true' : 'false'" aria-label="Automatic weekly backups" @click="toggleAutoBackup()"></button>
+                </div>
+                <div class="text-[12.5px] text-danger" x-show="backupErr" x-text="backupErr"></div>
                 <div class="border-t border-line"></div>
                 <div class="flex items-center justify-between gap-4">
                   <span><span class="block text-[13.5px] font-semibold">Reset database</span><span class="block text-[12px] text-fg-3">Erases all data and starts from a clean slate, for example before handing the app to someone else.</span></span>
@@ -1372,7 +1377,7 @@
                     <li>Things only you entered: manual accounts, the accounts and transactions on the Accounts page, properties, metals, cost basis and tax imports. These do not come back.</li>
                     <li>Preferences and the app's logs.</li>
                   </ul>
-                  <p class="text-[12.5px] text-fg-2">A backup is saved to <span class="font-mono text-[12px]">data/backups/</span> first. For a copy outside this folder, <a class="underline" href="/api/data/backup" download>download a backup</a> now.</p>
+                  <p class="text-[12.5px] text-fg-2">A backup is saved to <span class="font-mono text-[12px]">data/backups/</span> first. For a copy outside this folder, <button type="button" class="underline" @click="downloadBackup()">download a backup</button> now.</p>
                   <label class="flex items-start gap-2.5 text-[12.5px] text-fg-2 cursor-pointer">
                     <input type="checkbox" class="mt-0.5" x-model="resetKeys">
                     <span>Also remove saved keys from the {{ P.keystore_short }}: Ledger accounts, Coinbase keys (read, trade, send) and the RentCast key, plus this app's password, passkeys and recovery code (it then asks for a new password). <span class="text-fg-3">Keys aren't in the backup; you'd have to paste them in again.</span></span>

@@ -422,7 +422,9 @@
             </ul>
             <h3>Backups and reset</h3>
             <ul>
-              <li><b>Download backup</b> saves a copy of your data at any time. Keys aren't in the backup; you'd paste them in again.</li>
+              <li><b>Download backup</b> saves a copy of your data at any time. It asks for your password or passkey first, since the file holds everything you've stored. Keys aren't in the backup; you'd paste them in again.</li>
+              <li><b>Automatic backups</b> (on unless you switch them off, in Settings → Sync and data) save a copy to <span class="font-mono text-[12px]">data/backups/</span> once a week and keep the last 8. To restore one, stop the app, copy it over <span class="font-mono text-[12px]">data/crypto.db</span>, and start the app again.</li>
+              <li>If a source (a coin, Coinbase, Copilot Money or the Excel workbook) fails <b>3 syncs in a row</b>, a warning appears next to the sync status on Home. Hover it for the reason. It goes away by itself after the next sync that works.</li>
               <li><b>Reset Database</b> (Danger zone) empties the app. It always saves a backup first and keeps your password. With "Also remove saved keys" it also removes every key from the {{ P.keystore_short }} and the app's password and passkeys, ready to hand the app to someone else.</li>
             </ul>
           </div>

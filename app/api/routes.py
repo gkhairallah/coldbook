@@ -16,7 +16,7 @@ from app.models import CoinbaseAccount, CoinbaseTx, Setting, Source, SyncState, 
 CASH = ("USD", "USDC")  # counted as cash: US dollars and the USDC stablecoin
 from app.scheduler import trigger_ledger_sync_async
 from app.services.prices import PriceService
-from app.services.sync import balances, ledger_accounts, sync_errors, sync_in_progress
+from app.services.sync import balances, failure_alerts, ledger_accounts, sync_errors, sync_in_progress
 from app.services.utxo import signed_delta
 
 router = APIRouter()
@@ -453,7 +453,7 @@ def ui_sync(request: Request, s: Session = Depends(get_session)):
     else:
         st = _state(s, Source.LEDGER)
     return templates.TemplateResponse(
-        request, "_sync.html", {"st": st, "configured": configured, "poll": configured}
+        request, "_sync.html", {"st": st, "configured": configured, "poll": configured, "alerts": failure_alerts(s)}
     )
 
 
@@ -462,7 +462,7 @@ def ui_sync_status(request: Request, s: Session = Depends(get_session)):
     st = _state(s, Source.LEDGER)
     running = st.status == "running"
     resp = templates.TemplateResponse(
-        request, "_sync.html", {"st": st, "configured": _has_any(), "poll": running}
+        request, "_sync.html", {"st": st, "configured": _has_any(), "poll": running, "alerts": [] if running else failure_alerts(s)}
     )
     if not running:
         resp.headers["HX-Trigger"] = "synced"
@@ -481,6 +481,6 @@ def _asset_version() -> str:
 def index(request: Request, s: Session = Depends(get_session)):
     st = _state(s, Source.LEDGER)
     return templates.TemplateResponse(
-        request, "index.html", {"st": st, "configured": _has_any(), "poll": st.status == "running",
+        request, "index.html", {"st": st, "configured": _has_any(), "poll": st.status == "running", "alerts": failure_alerts(s),
                                 "v": _asset_version()}
     )
