@@ -286,6 +286,27 @@
       </template>
     </section>
 
+    <!-- Funds and stocks (Copilot Money holdings with a daily history) -->
+    <section class="card p-5 sm:p-6 mb-5 enter" style="--i:8" x-show="d?.funds?.length" x-cloak>
+      <div class="text-[15px] font-semibold tracking-tight mb-1">Funds and stocks</div>
+      <div class="text-[12.5px] text-fg-3 mb-4" x-text="'What each price did to the shares you held at the start, ' + sinceText + '. Buying and selling shares isn\'t a gain or a drop. Already counted in the accounts above.'"></div>
+      <template x-for="i in (d?.funds || [])" :key="i.ref">
+        <div class="pf-mover pf-fund" :data-tone="i.status === 'new' ? 'flat' : tone(i.change_usd)">
+          <span class="pf-mover-bar" x-show="i.status !== 'new'" :style="`width:${barW(i, d.funds.filter((x) => x.status !== 'new'))}`"></span>
+          <span class="pf-fund-sym" x-text="i.symbol"></span>
+          <span class="pf-name">
+            <span class="pf-label"><span x-text="i.name || i.symbol"></span><span class="pf-tag is-new" x-show="i.status === 'new'">New</span><span class="own-tag" x-show="view !== 'all' && i.share_pct < 100" x-text="i.share_pct + '%'"></span></span>
+            <span class="pf-sub" x-text="i.account"></span>
+            <span class="pf-sub num" x-text="fundLine(i)"></span>
+          </span>
+          <span class="pf-mover-n num">
+            <span :class="cls(i.change_usd)" x-text="i.status === 'new' ? usd(i.now_usd) : signed(i.change_usd)"></span>
+            <span class="pf-sub" x-text="i.status === 'new' ? 'since ' + date(i.first_day) : pct(i.change_pct)"></span>
+          </span>
+        </div>
+      </template>
+    </section>
+
     <footer class="app-foot">
       <span>Worked out on {{ P.this_machine }} from the daily history · <span x-show="r && r.as_of" x-text="r && r.as_of ? 'latest values ' + date(r.as_of) : ''"></span></span>
       <a class="ver-link" href="/#help/whatsnew" x-show="about" x-cloak title="What's New in this version" x-text="about ? `Version ${about.version} · build ${about.build}` : ''"></a>

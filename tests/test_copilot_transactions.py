@@ -204,7 +204,8 @@ def test_one_read_for_every_collection(cache, monkeypatch):
     got = cl.read_all(cache, cl.TX_COLLECTIONS + cl.HISTORY_COLLECTIONS)
     assert len(calls) == 1
     assert {k: len(v) for k, v in got.items()} == {"accounts": len(ACCTS), "items": 0, "transactions": len(TXS),
-                                                   "categories": len(CATS), "tags": 2, "balance_history": 4}
+                                                   "categories": len(CATS), "tags": 2, "securities": 0, "history": 0,
+                                                   "balance_history": 4}
     assert "budgets" not in got
 
 

@@ -13,6 +13,17 @@ ROOT = Path(__file__).resolve().parent.parent
 
 RELEASES: list[dict] = [
     {
+        "version": "0.9.2",
+        "build": 36,
+        "date": "2026-12-16",
+        "title": "Holdings from Copilot Money",
+        "highlights": [
+            ("What your investment accounts hold", "With the Copilot Money plugin's transactions on, each brokerage and retirement account from Copilot now lists its funds and stocks on the Accounts page: shares, price, value, and cost and gain where Copilot has them. They're locked and refresh with every sync. The account's balance is still Copilot's, so net worth doesn't change: whatever the holdings don't cover shows as cash."),
+            ("How each fund did", "Performance has a new Funds and stocks list built from Copilot's daily history of each holding. It shows what each price did to the shares you held at the start of the period, so buying more shares isn't counted as a gain. A fund with no history that far back is marked New."),
+        ],
+        "fixes": [],
+    },
+    {
         "version": "0.9.1",
         "build": 35,
         "date": "2026-12-16",

@@ -451,9 +451,9 @@ def read_accounts(root: Path | None = None) -> tuple[list[dict], dict]:
 
 
 # Collections the transactions mirror needs (app/plugins/copilot_money/transactions.py), besides the accounts.
-# Not read: budgets (users/*/budgets: a later phase would plug in here, see transactions.py), recurring, holdings
-# (holdings_history, securities, investment_prices, investment_transactions, user_input_holdings).
-TX_COLLECTIONS = ("transactions", "categories", "tags")
+# Not read: recurring, investment_prices, investment_transactions, user_input_holdings. Holdings come from the
+# account documents themselves, `securities` and holdings_history/<security>/`history` (holdings.py).
+TX_COLLECTIONS = ("transactions", "categories", "tags", "securities", "history")
 HISTORY_COLLECTIONS = ("balance_history",)
 
 

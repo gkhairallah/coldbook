@@ -14,6 +14,8 @@ Balance of an account on a day (`balance_on`, and today's in `account_view`):
   An investment or retirement account with holdings is worth sum(quantity x price) of its priced holdings
   (unpriced ones are left out and reported), plus the cash from the rule above when the account has at least
   one balance point or transaction (otherwise the opening balance is taken to be the holdings themselves).
+  Except an account mirrored from Copilot Money: its balance from Copilot already includes its holdings, so the
+  holdings are only its breakdown and the rest of the balance is shown as cash.
   Debts (credit, loan) store the amount owed as a positive number; see app/models.py LedgerAccount.
 
 Locking: rows whose `source` is `workbook` or `copilot` belong to that source. Every write path here calls
@@ -34,7 +36,7 @@ from sqlmodel import Session, select
 
 from app.models import (LOCKED_SOURCES, BalancePoint, Category, Holding, LedgerAccount, LedgerTx, LedgerTxTag,
                         PayeeMemory, Setting, Tag, TxOverlay, utcnow)
-from app.models import Budget, TxSplit
+from app.models import Budget, HoldingDay, TxSplit
 from app.services import looks
 from app.services.networth import CATEGORIES
 
@@ -217,7 +219,7 @@ def balance_on(s: Session, a: LedgerAccount, day: date) -> float | None:
     valued at the price you last entered (there is no price history)."""
     cash, _, backed = _cash_on(s, a, day)
     hs = holdings_of(s, a)
-    if not hs:
+    if not hs or mirrored(a):  # a Copilot account's balance already includes its holdings
         return None if cash is None else round(cash, 2)
     return round(sum(h.quantity * h.price for h in hs if h.price is not None) + (cash if backed and cash else 0.0), 2)
 
@@ -239,7 +241,14 @@ def account_view(s: Session, a: LedgerAccount, day: date | None = None, detail: 
     cash, as_of, backed = _cash_on(s, a, day)
     hs = holdings_of(s, a)
     label, color, liab = CATEGORIES.get(a.category, CATEGORIES["other"])
-    if hs:
+    if hs and mirrored(a):
+        # Copilot's balance is the account's worth and already includes the holdings, which are shown as its
+        # breakdown; whatever the holdings don't cover is the account's cash.
+        hold_value = round(sum(h.quantity * h.price for h in hs if h.price is not None), 2)
+        value = round(cash or 0.0, 2)
+        cash = round(value - hold_value, 2)
+        cash = 0.0 if abs(cash) < 1 else cash  # cents of rounding between Copilot's figures, not cash
+    elif hs:
         priced = [h for h in hs if h.price is not None]
         hold_value = round(sum(h.quantity * h.price for h in priced), 2)
         cash = round(cash, 2) if backed and cash is not None else 0.0
@@ -339,7 +348,7 @@ def delete_account(s: Session, a: LedgerAccount) -> None:
         s.flush()
         for t in s.exec(select(LedgerTx).where(LedgerTx.account_id == a.id)).all():
             s.delete(t)
-    for model in (Holding, BalancePoint):
+    for model in (Holding, HoldingDay, BalancePoint):
         for r in s.exec(select(model).where(model.account_id == a.id)).all():
             s.delete(r)
     own = s.get(Setting, f"own:acct:{REF}{a.id}")

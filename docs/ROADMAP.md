@@ -10,9 +10,6 @@ Coldbook grows from a crypto dashboard into a private, local-only view of everyt
 
 These are the candidates for the next minor versions, in no fixed order. Each lands as its own pull request with tests and a release-notes entry.
 
-### Holdings from Copilot Money (plugin)
-Bring investment holdings, not just balances, from the Copilot Money plugin into the Accounts page, like transactions today.
-
 ## Later / ideas
 
 - More chains or tokens (ERC-20, SPL) for hardware-wallet accounts. Today ETH, SOL and XRP are tracked as the native coin only.
