@@ -32,8 +32,9 @@ Skipped: deleted rows (user_deleted, plaid_deleted), a pending transaction whose
 parent of a Copilot split whose parts are in the cache (the parts are imported instead), and rows of accounts that
 aren't mirrored. Counts per reason are in the report (Settings → Plugins → Copilot Money).
 
-Budgets (users/*/budgets) and recurring items are not read yet; a budgets phase would read them in
-`reader.TX_COLLECTIONS` and map `category_id` through `Mirror.cat_ids`. Holdings are not read either.
+Holdings of the mirrored investment and retirement accounts, and their daily history, are written by
+app/plugins/copilot_money/holdings.py in the same run. Budgets are copied on request (budgets.py). Recurring items
+are not read.
 """
 from __future__ import annotations
 
@@ -647,6 +648,9 @@ class Mirror:
         self.tags()
         res = self.transactions(txs, convention)
         self.balances(balance_points(self.got.get("balance_history", [])))
+        from app.plugins.copilot_money import holdings
+
+        res.update(holdings.mirror(self.s, self.accts, self.got, self.today))
         names = {a.id: a.name for a in self.accts.values()}
         per = res.pop("per_account")
         spans = res.pop("first_last")

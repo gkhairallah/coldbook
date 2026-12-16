@@ -42,7 +42,7 @@ from datetime import date, timedelta
 
 from sqlmodel import Session, select
 
-from app.models import Setting, Snapshot
+from app.models import Holding, HoldingDay, LedgerAccount, Setting, Snapshot
 from app.services.history import _View, _iso
 from app.services.networth import CATEGORIES
 
@@ -132,6 +132,48 @@ def _coin_movers(items: list[dict]) -> list[dict]:
                     "change_usd": round(change, 2), "change_pct": _pct(change, qty * p_then),
                     "price_effect_usd": None, "quantity_effect_usd": None, "moved": False})
     return out
+
+
+def _funds(session: Session, v: _View, then_day: date, end: date, skip: set) -> list[dict]:
+    """Funds and stocks: each holding with a daily history (Copilot Money's, app/plugins/copilot_money/holdings.py),
+    what its price did to the shares held at the start of the period. Like crypto per coin, buying and selling
+    change how many shares you hold, not what they earned, so they are left out. A holding with no history at the
+    start is listed as new and not compared. Scaled to the view by its account's share; an account left out of
+    Performance leaves its holdings out too. Never part of the totals: the account's own change already counts it."""
+    accts = {a.id: a for a in session.exec(select(LedgerAccount).where(LedgerAccount.source == "copilot")).all()}
+    if not accts:
+        return []
+    held = {(h.account_id, h.source_ref): h for h in session.exec(
+        select(Holding).where(Holding.account_id.in_(list(accts)))).all()}
+    series: dict[tuple[int, str], list[HoldingDay]] = {}
+    for r in session.exec(select(HoldingDay).where(HoldingDay.day <= end)
+                          .order_by(HoldingDay.account_id, HoldingDay.source_ref, HoldingDay.day)).all():
+        series.setdefault((r.account_id, r.source_ref), []).append(r)
+    out = []
+    for key, rows in series.items():
+        a, h = accts.get(key[0]), held.get(key)
+        if a is None or h is None:
+            continue
+        ref = f"copilot:{a.source_ref}"
+        f = v.factor(ref)
+        if ref in skip or not v.shown(f):
+            continue
+        then = next((r for r in reversed(rows) if r.day <= then_day), None)
+        now = rows[-1]
+        base = {"kind": "fund", "ref": f"{a.id}:{h.source_ref}", "symbol": h.symbol, "name": h.name,
+                "account": a.name, "category": a.category, "share_pct": round(f * 100, 2),
+                "price_now": now.price, "quantity_now": now.quantity, "now_day": _iso(now.day),
+                "now_usd": round(now.quantity * now.price * f, 2) if now.price is not None else None}
+        if then is None or then.price is None or now.price is None or not then.quantity:
+            out.append({**base, "status": "new", "first_day": _iso(rows[0].day), "change_usd": None,
+                        "change_pct": None, "price_then": None, "quantity_then": None, "then_usd": None})
+            continue
+        change = then.quantity * (now.price - then.price) * f
+        out.append({**base, "status": "held", "first_day": _iso(rows[0].day), "price_then": then.price,
+                    "quantity_then": then.quantity, "then_usd": round(then.quantity * then.price * f, 2),
+                    "change_usd": round(change, 2), "change_pct": _pct(change, then.quantity * then.price * f)})
+    held_ = sorted((i for i in out if i["status"] == "held"), key=lambda i: -i["change_usd"])
+    return held_ + sorted((i for i in out if i["status"] == "new"), key=lambda i: i["symbol"].lower())
 
 
 def _compare(now: dict, then: dict, first: dict, from_zero: frozenset = frozenset()) -> tuple[list[dict], dict]:
@@ -285,6 +327,7 @@ def performance(session: Session, view: str = "all", period: str = "1M") -> dict
             **p, "categories": cats,
             "gainers": sorted((i for i in moved if i["change_usd"] > 0), key=lambda i: -i["change_usd"])[:TOP],
             "losers": sorted((i for i in moved if i["change_usd"] < 0), key=lambda i: i["change_usd"])[:TOP],
+            "funds": _funds(session, v, then_day, end, skip),
             "new": [i for i in items if i["status"] == "new"],
             "closed": [i for i in items if i["status"] == "closed"],
             "series": {"days": [d.isoformat() for d in span], "net_worth": nw, "like_for_like": like,

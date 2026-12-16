@@ -207,6 +207,12 @@
           const q = Number(i.quantity_then).toLocaleString("en-US", { maximumFractionDigits: i.quantity_then >= 100 ? 2 : 4 });
           return `Price on ${q} ${i.asset} held at the start` + (i.wallets > 1 ? ` · ${i.wallets} wallets` : "");
         },
+        fundLine(i) {
+          const sh = (q) => Number(q).toLocaleString("en-US", { maximumFractionDigits: q >= 100 ? 2 : 4 });
+          const price = (x) => "$" + Number(x).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+          if (i.status === "new") return `${sh(i.quantity_now)} shares at ${price(i.price_now)}`;
+          return `${sh(i.quantity_then)} shares at the start · ${price(i.price_then)} → ${price(i.price_now)}`;
+        },
         itemTag(i) {
           if (i.status === "new") return "New · first recorded " + this.date(i.first_day);
           if (i.status === "closed") return i.moved ? "Emptied · coins moved or sold" : "Closed";

@@ -603,6 +603,7 @@
                 <button type="button" class="btn btn-ghost" x-show="!det.locked && !holdForm" @click="startHolding()">+ Add holding</button>
               </div>
               <p class="ac-hint" x-show="!det.holdings.length && !holdForm">Optional. List what the account holds (a symbol, how many, and the latest price) and its value is worked out from that. Or skip it and just keep the balance.</p>
+              <p class="ac-hint" x-show="det.source === 'copilot' && det.holdings.length">As Copilot lists them, refreshed with every sync. The value above is Copilot's balance and already includes them.</p>
               <div class="ac-hint is-warn" x-show="det.unpriced.length" x-text="'No price entered for ' + det.unpriced.join(', ') + ': left out of the value until you add one.'"></div>
               <div class="ac-hold-table" role="table" aria-label="Holdings" x-show="det.holdings.length">
                 <div class="ac-hold ac-hold-h" role="row">
@@ -641,7 +642,7 @@
 
             <!-- Balance history -->
             <section>
-              <div class="ac-sec-h"><div class="eyebrow" x-text="det.has_holdings ? 'Cash balances you entered' : 'Balances you entered'"></div></div>
+              <div class="ac-sec-h"><div class="eyebrow" x-text="det.locked ? 'Balances from ' + det.source_label : det.has_holdings ? 'Cash balances you entered' : 'Balances you entered'"></div></div>
               <p class="ac-hint" x-show="!det.balances.length" x-text="'Started at ' + cash(det.opening_balance, det.currency) + (det.opening_date ? ' on ' + date(det.opening_date) : '') + '. Each time you update the balance, it is listed here.'"></p>
               <template x-for="p in det.balances" :key="p.id">
                 <div class="ac-bal-row">

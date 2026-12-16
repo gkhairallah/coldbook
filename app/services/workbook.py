@@ -44,7 +44,7 @@ from pathlib import Path
 from sqlalchemy import func
 from sqlmodel import Session, select
 
-from app.models import (LOCKED_SOURCES, BalancePoint, Category, Holding, ImportBatch, LedgerAccount, LedgerTx,
+from app.models import (LOCKED_SOURCES, BalancePoint, Category, Holding, HoldingDay, ImportBatch, LedgerAccount, LedgerTx,
                         LedgerTxTag, PayeeMemory, Setting, Tag, TxOverlay, utcnow)
 from app.services import ledger as book
 
@@ -1095,7 +1095,7 @@ def drop_account(s: Session, a: LedgerAccount) -> None:
         s.flush()
         for t in s.exec(select(LedgerTx).where(LedgerTx.account_id == a.id)).all():
             s.delete(t)
-    for model in (Holding, BalancePoint):
+    for model in (Holding, HoldingDay, BalancePoint):
         for r in s.exec(select(model).where(model.account_id == a.id)).all():
             s.delete(r)
     own = s.get(Setting, f"own:acct:{book.REF}{a.id}")

@@ -961,6 +961,62 @@ def _budgets(s: Session, demo: Demo) -> None:
     s.commit()
 
 
+def _copilot_holdings(docs: dict, as_of: date) -> None:
+    """What the Copilot brokerage and 401(k) hold, Copilot's way: a `holdings` list on each account document, the
+    `securities` they name, and a year of daily holdings_history (app/plugins/copilot_money/holdings.py). The
+    positions add up to the account's balance, and the history ends on today's price. Its own random stream."""
+    from app.plugins.copilot_money.reader import FsDoc
+
+    rng = random.Random("coldbook-demo-copilot-holdings")
+    funds = {  # account: (balance, [(security id, symbol, name, type, price now, share of the account, yearly drift)])
+        "cp-brk": (84_220.60, [("sec-vti", "VTI", "Total US Stock Market ETF", "etf", 291.40, 0.46, 0.14),
+                               ("sec-vxus", "VXUS", "Total International Stock ETF", "etf", 68.15, 0.18, 0.06),
+                               ("sec-bnd", "BND", "Total Bond Market ETF", "etf", 73.20, 0.14, 0.01),
+                               ("sec-aapl", "AAPL", "Apple Inc.", "equity", 248.30, 0.12, 0.22),
+                               ("sec-cash", "", "Cash", "cash", 1.0, 0.10, 0.0)]),
+        "cp-401k": (156_480.33, [("sec-tdf", "TRGTX", "Target Retirement 2045 Fund", "mutual fund", 38.62, 0.58, 0.09),
+                                 ("sec-sp5", "FXAIX", "500 Index Fund", "mutual fund", 214.75, 0.32, 0.16),
+                                 ("sec-stv", "SVFXX", "Stable Value Fund", "mutual fund", 1.0, 0.10, 0.0)]),
+    }
+    docs.setdefault("accounts", [])
+    docs.setdefault("securities", [])
+    docs.setdefault("history", [])
+    seen: set[str] = set()
+    for acct, (bal, rows) in funds.items():
+        held = []
+        for sid, sym, name, typ, price, share, drift in rows:
+            qty = round(bal * share / price, 4 if price > 2 else 2)
+            cost = round(qty * price / (1 + drift * rng.uniform(1.2, 2.4)), 2) if acct == "cp-401k" else None
+            held.append({"security_id": sid, "account_id": acct, "quantity": qty, "institution_price": price,
+                         "institution_value": round(qty * price, 2), "cost_basis": cost,
+                         "institution_price_as_of": as_of.isoformat(), "iso_currency_code": "USD"})
+            if sid not in seen:
+                seen.add(sid)
+                docs["securities"].append(FsDoc(f"securities/{sid}", {
+                    "security_id": sid, "ticker_symbol": sym or None, "name": name, "type": typ,
+                    "is_cash_equivalent": typ == "cash" or price == 1.0, "current_price": price,
+                    "close_price": price, "iso_currency_code": "USD"}, None))
+            if price == 1.0:
+                continue  # cash and stable value: no history worth comparing
+            # A year of daily prices walking back from today's, and the shares: a buy two months ago.
+            days = [as_of - timedelta(days=k) for k in range(0, 380)]
+            p, path = price, {}
+            for d in days:
+                path[d] = p
+                p = max(1.0, p / (1 + drift / 365 + rng.gauss(0, 0.009)))
+            bought = as_of - timedelta(days=61)
+            by_month: dict[str, dict] = {}
+            for d, px in path.items():
+                q = qty if d >= bought or sym not in ("VTI", "TRGTX") else round(qty * 0.9, 4)
+                ms = int(datetime(d.year, d.month, d.day, 5, tzinfo=timezone.utc).timestamp() * 1000)
+                by_month.setdefault(d.strftime("%Y-%m"), {})[str(ms)] = {"price": round(px, 4), "quantity": q}
+            for month, hist in by_month.items():
+                docs["history"].append(FsDoc(
+                    f"items/demo-item-1/accounts/{acct}/holdings_history/{sid}/history/{month}",
+                    {"history": hist, "id": f"{acct}-{sid}"}, None))
+        docs["accounts"].append(FsDoc(f"items/demo-item-1/accounts/{acct}", {"holdings": held}, None))
+
+
 def _copilot_transactions(s: Session, demo: Demo) -> None:
     """The Copilot plugin's "Also bring in transactions", switched on: about four months of Copilot-style documents
     for the Copilot checking account and card, run through the plugin's own mirror
@@ -1051,6 +1107,7 @@ def _copilot_transactions(s: Session, demo: Demo) -> None:
             "plaid_deleted": False, "category_id": cat, "parent_transaction_id": parent}, None))
     tx("cp-chk", as_of - timedelta(days=6), 19.99, "Duplicate charge", "cc-shop", user_deleted=True)
 
+    _copilot_holdings(docs, as_of)
     s.merge(Setting(key=cptx.SETTING, value="1"))
     s.flush()
     cptx.Mirror(s, docs, today=as_of).run()

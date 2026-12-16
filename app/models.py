@@ -621,6 +621,21 @@ class Holding(SQLModel, table=True):
     updated_at: datetime = Field(default_factory=utcnow)
 
 
+class HoldingDay(SQLModel, table=True):
+    """One holding's shares and price on one day, from Copilot Money's per-holding history (the Copilot plugin,
+    app/plugins/copilot_money/holdings.py). Rewritten by every sync. Performance uses it to show what each fund
+    or stock did over a period; it never adds to net worth (the account's balance already counts the holding)."""
+
+    __table_args__ = (UniqueConstraint("account_id", "source_ref", "day", name="uq_holdingday_acct_ref_day"),)
+
+    id: int | None = Field(default=None, primary_key=True)
+    account_id: int = Field(index=True)  # LedgerAccount.id
+    source_ref: str  # the security's id at the source, like Holding.source_ref
+    day: date
+    quantity: float = 0.0
+    price: float | None = None
+
+
 class BalancePoint(SQLModel, table=True):
     """A known balance of a LedgerAccount at the end of one day (see LedgerAccount for the sign of debts)."""
 
