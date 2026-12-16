@@ -88,3 +88,13 @@ def test_api(client):  # noqa: F811
     body["lines"][1]["amount"] = 40
     assert client.put(f"{B}/transactions/{tid}/split", json=body, headers=H).status_code == 400
     assert client.delete(f"{B}/transactions/{tid}/split", headers=H).json()["split"] is None
+
+
+def test_a_category_a_split_line_uses_is_kept_by_source_cleanups(client):  # noqa: F811
+    with _session() as s:
+        c = _cats(s)
+        tx = s.get(LedgerTx, _tx(s, _acct(s), DAY, -100, c["Food/Groceries"]))
+        assert c["Shopping"] not in book.budgeted_category_ids(s)
+        book.set_split(s, tx, [{"category_id": c["Food/Groceries"], "amount": 70},
+                               {"category_id": c["Shopping"], "amount": 30}])
+        assert c["Shopping"] in book.budgeted_category_ids(s)  # Copilot / workbook cleanups keep it as yours

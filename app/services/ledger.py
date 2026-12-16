@@ -99,9 +99,10 @@ def is_locked(row) -> bool:
 
 
 def budgeted_category_ids(s: Session) -> set[int]:
-    """Categories that have (or had) a budget. A source that cleans up categories it no longer has keeps these, as
-    yours, like categories that transactions still use."""
-    return set(s.exec(select(Budget.category_id).distinct()).all())
+    """Categories that have (or had) a budget, or that a split line uses. A source that cleans up categories it no
+    longer has keeps these, as yours, like categories that transactions still use."""
+    split = s.exec(select(TxSplit.category_id).where(TxSplit.category_id.is_not(None)).distinct()).all()
+    return set(s.exec(select(Budget.category_id).distinct()).all()) | set(split)
 
 
 def ensure_editable(row, noun: str | None = None) -> None:

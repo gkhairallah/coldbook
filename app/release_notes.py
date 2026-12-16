@@ -13,6 +13,22 @@ ROOT = Path(__file__).resolve().parent.parent
 
 RELEASES: list[dict] = [
     {
+        "version": "0.9.3",
+        "build": 37,
+        "date": "2026-12-16",
+        "title": "Backups and sync warnings",
+        "highlights": [
+            ("Automatic backups", "Coldbook now saves a copy of your data to the data/backups folder once a week and keeps the last 8, so there is always a recent copy to go back to. It's on by default; switch it off in Settings → Sync and data."),
+            ("Downloading a backup asks who you are", "A backup holds everything you've stored, so Download backup now asks for your password or passkey first, like a buy or a send does."),
+            ("A warning when sync keeps failing", "If a coin, Coinbase, Copilot Money or your Excel workbook fails three syncs in a row, Home shows a warning next to the sync status. Hover it to see why. It clears itself once a sync works again."),
+        ],
+        "fixes": [
+            "Home and Taxes started twice when opened, so a few things ran double: on Taxes, the D key (discreet mode) switched on and straight back off.",
+            "On narrow phones, the coin switch of the Holdings chart pushed Home a few pixels wider than the screen.",
+            "A category that a split line uses is no longer removed when Copilot Money or a linked workbook drops it; it stays, as yours.",
+        ],
+    },
+    {
         "version": "0.9.2",
         "build": 36,
         "date": "2026-12-16",

@@ -189,3 +189,20 @@ def test_rebuilding_synced_data_keeps_accounts_and_transactions(client):
     for table in BOOK_TABLES:
         assert _count(eng.url.database, table) == 1, table
     assert _linked(eng.url.database) == 1
+
+
+def test_download_backup_needs_a_fresh_password_or_passkey(client, monkeypatch):
+    from app.services import auth
+
+    c, _, eng = client
+    _add_row(eng)
+    monkeypatch.setattr(auth, "BYPASS", False)
+    monkeypatch.setattr(auth, "session", lambda token: True)
+    monkeypatch.setattr(auth, "touch", lambda token: None)
+    monkeypatch.setattr(auth, "recently_confirmed", lambda token: False)
+    for r in (c.get("/api/data/backup"), c.post("/api/data/backup/confirm", headers=H)):
+        assert r.status_code == 401 and r.headers.get("X-Auth") == "step-up"
+    monkeypatch.setattr(auth, "recently_confirmed", lambda token: True)
+    assert c.post("/api/data/backup/confirm", headers=H).json() == {"ok": True}
+    r = c.get("/api/data/backup")
+    assert r.status_code == 200 and r.content[:15] == b"SQLite format 3"

@@ -67,6 +67,23 @@ def run_property_refresh() -> None:
         log.exception("Property refresh failed")
 
 
+def run_auto_backup() -> None:
+    """Once a day: the weekly automatic backup when it's due (app/services/backups.py). Never in demo mode."""
+    from app import demo
+    from app.api import data as data_api
+    from app.services import backups
+
+    if demo.ACTIVE:
+        return
+    try:
+        with Session(get_engine()) as s:
+            on = data_api._auto_on(s)
+        if on:
+            backups.run_auto(data_api.BACKUP_DIR)
+    except Exception:
+        log.exception("Automatic backup failed")
+
+
 def trigger_property_refresh_async() -> None:
     threading.Thread(target=run_property_refresh, name="property-refresh", daemon=True).start()
 
@@ -135,6 +152,9 @@ def start() -> None:
                       coalesce=True, replace_existing=True)
     scheduler.add_job(run_trade_tick, "interval", seconds=60, id="trade_tick", max_instances=1, coalesce=True,
                       replace_existing=True)
+    # Weekly backup: checked a few minutes after start, then daily; it only copies when a week has passed.
+    scheduler.add_job(run_auto_backup, "interval", hours=24, id="auto_backup", max_instances=1, coalesce=True,
+                      replace_existing=True, next_run_time=datetime.now(timezone.utc) + timedelta(minutes=3))
     # History: shortly after start (also rebuilds the past once), then every few hours; each run updates the
     # day's rows in place, so the last one before midnight is what the day keeps.
     scheduler.add_job(run_history_snapshot, "interval", hours=3, id="history_snapshot", max_instances=1,

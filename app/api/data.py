@@ -14,9 +14,7 @@ data/crypto.db-wal and data/crypto.db-shm if present, and start the app again.
 from __future__ import annotations
 
 import logging
-import sqlite3
 import tempfile
-from datetime import datetime
 from pathlib import Path
 
 from app.api.auth import require_recent_auth
@@ -26,10 +24,11 @@ from pydantic import BaseModel
 from sqlalchemy import inspect, text
 from sqlmodel import Session, select
 
-from app.config import ROOT, get_settings
+from app.config import ROOT
 from app.db import get_engine, init_db
-from app.models import SendRequest, TradeOrder
+from app.models import SendRequest, Setting, TradeOrder
 from app.services import accounts as acc
+from app.services import backups
 from app.services import sync as sync_mod
 
 log = logging.getLogger(__name__)
@@ -55,24 +54,16 @@ def keychain_items() -> list[str]:
 
 
 def _backup_to(dest: Path) -> Path:
-    """Consistent copy of the live database (includes anything still in the WAL)."""
-    src_path = get_settings().DATABASE_PATH
-    dest.parent.mkdir(parents=True, exist_ok=True)
-    src = sqlite3.connect(src_path)
-    try:
-        dst = sqlite3.connect(dest)
-        try:
-            src.backup(dst)
-        finally:
-            dst.close()
-    finally:
-        src.close()
-    dest.chmod(0o600)
-    return dest
+    return backups.copy_database(dest)
 
 
 def _stamp() -> str:
-    return datetime.now().strftime("%Y-%m-%d-%H%M%S")
+    return backups.stamp()
+
+
+def _auto_on(s: Session) -> bool:
+    row = s.get(Setting, backups.SETTING)
+    return not (row and row.value == "0")
 
 
 @router.get("/backups")
@@ -81,13 +72,45 @@ def list_backups():
     return {"folder": "data/backups", "backups": [{"name": f.name, "bytes": f.stat().st_size} for f in files[:10]]}
 
 
-@router.get("/backup")
+@router.post("/backup/confirm", dependencies=[STEP_UP])
+def confirm_backup():
+    """Asks for your password or passkey (step-up) before a download: a backup holds everything you've stored.
+    The page calls this first, then downloads, within the 5 minutes a confirmation lasts."""
+    return {"ok": True}
+
+
+@router.get("/backup", dependencies=[STEP_UP])
 def download_backup(background: BackgroundTasks):
-    """A fresh backup as a download. Not kept on disk; use it to keep a copy somewhere safe."""
+    """A fresh backup as a download. Not kept on disk; use it to keep a copy somewhere safe. Needs a fresh
+    password or passkey (step-up): the file holds everything you've stored, so a session left open on this
+    computer isn't enough to carry it away."""
     tmp = Path(tempfile.mkdtemp()) / f"crypto-backup-{_stamp()}.db"
     _backup_to(tmp)
     background.add_task(lambda: (tmp.unlink(missing_ok=True), tmp.parent.rmdir()))
     return FileResponse(tmp, media_type="application/x-sqlite3", filename=tmp.name)
+
+
+@router.get("/auto-backup")
+def auto_backup_status():
+    with Session(get_engine()) as s:
+        return backups.status(BACKUP_DIR, _auto_on(s))
+
+
+class AutoBackupBody(BaseModel):
+    on: bool
+
+
+@router.put("/auto-backup")
+def set_auto_backup(body: AutoBackupBody):
+    """Weekly automatic backups on or off. Turning them on makes the first one right away when none is recent."""
+    with Session(get_engine()) as s:
+        row = s.get(Setting, backups.SETTING) or Setting(key=backups.SETTING, value="1")
+        row.value = "1" if body.on else "0"
+        s.add(row)
+        s.commit()
+    if body.on:
+        backups.run_auto(BACKUP_DIR)
+    return backups.status(BACKUP_DIR, body.on)
 
 
 class ResetBody(BaseModel):

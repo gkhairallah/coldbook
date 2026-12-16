@@ -29,6 +29,7 @@ FastAPI app (app/main.py)
    ├─ app/scheduler.py     APScheduler jobs in the same process
    ▼
 data/crypto.db (SQLite)   OS keychain (service "coldbook")   data/*.json, data/*.log
+data/backups/            Reset backups and weekly automatic backups (app/services/backups.py, last 8 kept)
 ```
 
 ## Component Architecture
