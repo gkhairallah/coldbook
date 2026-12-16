@@ -34,7 +34,7 @@ from sqlmodel import Session, select
 
 from app.models import (LOCKED_SOURCES, BalancePoint, Category, Holding, LedgerAccount, LedgerTx, LedgerTxTag,
                         PayeeMemory, Setting, Tag, TxOverlay, utcnow)
-from app.models import Budget
+from app.models import Budget, TxSplit
 from app.services import looks
 from app.services.networth import CATEGORIES
 
@@ -335,6 +335,7 @@ def delete_account(s: Session, a: LedgerAccount) -> None:
             s.add(other)
         for link in s.exec(select(LedgerTxTag).where(LedgerTxTag.tx_id.in_(ids))).all():
             s.delete(link)
+        drop_splits(s, ids)
         s.flush()
         for t in s.exec(select(LedgerTx).where(LedgerTx.account_id == a.id)).all():
             s.delete(t)
@@ -523,6 +524,9 @@ def categories(s: Session) -> list[dict]:
     rows = s.exec(select(Category).order_by(Category.name)).all()
     counts = dict(s.exec(select(LedgerTx.category_id, func.count(LedgerTx.id))
                          .where(LedgerTx.category_id.is_not(None)).group_by(LedgerTx.category_id)).all())
+    for cid, n in s.exec(select(TxSplit.category_id, func.count(TxSplit.id)).where(TxSplit.category_id.is_not(None))
+                         .group_by(TxSplit.category_id)).all():
+        counts[cid] = counts.get(cid, 0) + n  # a split line uses its category too
 
     shown = _looks(s)
 
@@ -644,6 +648,9 @@ def delete_category(s: Session, c: Category, reassign_to: int | None = None) -> 
         else:
             m.category_id = reassign_to
             s.add(m)
+    for line in s.exec(select(TxSplit).where(TxSplit.category_id == c.id)).all():
+        line.category_id = reassign_to
+        s.add(line)
     for b in s.exec(select(Budget).where(Budget.category_id == c.id)).all():
         s.delete(b)  # a budget belongs to its category; it doesn't move with the transactions
     s.flush()
@@ -905,6 +912,7 @@ def _delete_rows(s: Session, rows: list[LedgerTx]) -> None:
     ids = [r.id for r in rows]
     for link in s.exec(select(LedgerTxTag).where(LedgerTxTag.tx_id.in_(ids))).all():
         s.delete(link)
+    drop_splits(s, ids)
     s.flush()  # the tag links go first: the rows they point at can't be deleted before them (foreign keys)
     for r in rows:
         s.delete(r)
@@ -920,6 +928,81 @@ def _deletable(s: Session, tx: LedgerTx) -> list[LedgerTx]:
         ensure_editable(r)
         ensure_editable(_account(s, r.account_id))
     return rows
+
+
+# ---------------------------------------------------------------------------
+# Split transactions (TxSplit): one transaction spread over several categories
+# ---------------------------------------------------------------------------
+
+MAX_SPLIT_LINES = 30
+
+
+def split_lines(s: Session, ids) -> dict[int, list[TxSplit]]:
+    ids = list(ids)
+    out: dict[int, list[TxSplit]] = {}
+    if not ids:
+        return out
+    for x in s.exec(select(TxSplit).where(TxSplit.tx_id.in_(ids)).order_by(TxSplit.tx_id, TxSplit.position, TxSplit.id)).all():
+        out.setdefault(x.tx_id, []).append(x)
+    return out
+
+
+def split_ok(tx: LedgerTx, lines: list[TxSplit] | None) -> bool:
+    """The lines count only while they add up to the transaction's amount (to the cent) and it is income or
+    spending: a source that later changes the amount, or a row turned into a transfer, sets them aside."""
+    return bool(lines) and tx.type in ("income", "expense") and abs(sum(x.amount for x in lines) - tx.amount) < 0.005
+
+
+def drop_splits(s: Session, ids) -> None:
+    ids = list(ids)
+    if ids:
+        for x in s.exec(select(TxSplit).where(TxSplit.tx_id.in_(ids))).all():
+            s.delete(x)
+
+
+def set_split(s: Session, tx: LedgerTx, lines: list[dict]) -> list[TxSplit]:
+    """Replace the transaction's split with `lines` ({category_id, amount, memo}). Amounts are entered as plain
+    numbers (the transaction's sign is applied); together they must make exactly 100% of the amount. Allowed on
+    a locked transaction too: the lines are your own, like a note, and the row itself is not changed."""
+    if tx.type not in ("income", "expense") or tx.transfer_pair_id:
+        raise ValueError("Only money in or money out can be split, not a transfer or a trade")
+    if not tx.amount:
+        raise ValueError("This transaction has no amount to split")
+    if len(lines) < 2:
+        raise ValueError("A split needs at least two lines")
+    if len(lines) > MAX_SPLIT_LINES:
+        raise ValueError(f"A split can have up to {MAX_SPLIT_LINES} lines")
+    sign = 1 if tx.amount > 0 else -1
+    rows = []
+    for i, ln in enumerate(lines):
+        amt = abs(_money(ln.get("amount"), "amount of each line"))
+        if amt < 0.005:
+            raise ValueError("Every line needs an amount above zero")
+        cid = ln.get("category_id") or None
+        if cid is not None:
+            c = _category(s, int(cid))
+            if c.archived:
+                raise ValueError(f"{c.name} is archived. Pick another category, or bring it back first.")
+            cid = c.id
+        rows.append(TxSplit(tx_id=tx.id, position=i, category_id=cid, amount=round(sign * amt, 2),
+                            memo=_text(ln.get("memo"), 300) or None))
+    total = round(sum(abs(x.amount) for x in rows), 2)
+    whole = round(abs(tx.amount), 2)
+    if abs(total - whole) >= 0.005:
+        more = total > whole
+        raise ValueError(f"The lines add up to {total:,.2f}, {'more' if more else 'less'} than the transaction's "
+                         f"{whole:,.2f}. Together they have to make exactly 100%.")
+    drop_splits(s, [tx.id])
+    s.flush()
+    for x in rows:
+        s.add(x)
+    s.commit()
+    return rows
+
+
+def clear_split(s: Session, tx: LedgerTx) -> None:
+    drop_splits(s, [tx.id])
+    s.commit()
 
 
 def delete_tx(s: Session, tx: LedgerTx) -> int:
@@ -1020,6 +1103,7 @@ def _views(s: Session, rows: list[LedgerTx]) -> list[dict]:
     pairs = {p.id: p for p in s.exec(select(LedgerTx).where(LedgerTx.id.in_(pair_ids))).all()} if pair_ids else {}
     overlays = {(o.source, o.source_ref): (o, names) for o, names in _overlays(s)} \
         if any(is_locked(t) for t in rows) else {}
+    lines = split_lines(s, ids)
     out = []
     for t in rows:
         a = accts.get(t.account_id)
@@ -1039,6 +1123,11 @@ def _views(s: Session, rows: list[LedgerTx]) -> list[dict]:
             "tags": tag_of.get(t.id, []) + [n for n in o_tags if n.casefold() not in {x.casefold() for x in tag_of.get(t.id, [])}],
             "own_tags": o_tags if is_locked(t) else None, "note": o.note if o else None,
             "import_batch_id": t.import_batch_id,
+            # Split: the lines, when they add up to the amount; split_stale: there are lines, but they don't.
+            "split": [{"category_id": x.category_id, "category": cats.get(x.category_id), "amount": x.amount,
+                       "memo": x.memo} for x in lines.get(t.id, [])] if split_ok(t, lines.get(t.id)) else None,
+            "split_stale": bool(lines.get(t.id)) and not split_ok(t, lines.get(t.id)),
+            "can_split": t.type in ("income", "expense") and not t.transfer_pair_id,
         })
     return out
 
@@ -1076,7 +1165,8 @@ def list_tx(s: Session, *, account_id: int | list[int] | None = None, start: dat
     if cats:
         real = cats - {0}
         kids = list(s.exec(select(Category.id).where(Category.parent_id.in_(real))).all()) if real else []
-        any_of = [LedgerTx.category_id.in_([*real, *kids])] if real else []
+        any_of = [LedgerTx.category_id.in_([*real, *kids]),
+                  LedgerTx.id.in_(select(TxSplit.tx_id).where(TxSplit.category_id.in_([*real, *kids])))] if real else []
         if 0 in cats:
             any_of.append(and_(LedgerTx.category_id.is_(None), LedgerTx.type != "transfer"))
         cond.append(or_(*any_of))

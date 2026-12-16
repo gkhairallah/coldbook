@@ -913,6 +913,17 @@ def _book(s: Session, demo: Demo) -> None:
         s.add(Holding(account_id=brk.id, symbol=symbol, name=name, quantity=qty, price=price, price_as_of=priced,
                       cost_basis=cost, updated_at=_utc(priced, 12)))
     s.commit()
+    # A big grocery run split by hand: mostly food, some household things and a gift card.
+    from app.models import TxSplit
+    run = s.exec(select(LedgerTx).where(LedgerTx.account_id == chk.id, LedgerTx.category_id == cats["Food/Groceries"],
+                                        LedgerTx.date <= as_of).order_by(LedgerTx.date.desc())).first()
+    if run is not None:
+        run.amount = -164.37
+        s.add(run)
+        for n, (cat, amt, memo) in enumerate((("Food/Groceries", -96.12, None), ("Shopping", -43.25, "Kitchen things"),
+                                              ("Gifts & donations", -25.00, "Gift card for Jane's niece"))):
+            s.add(TxSplit(tx_id=run.id, position=n, category_id=cats.get(cat), amount=amt, memo=memo))
+        s.commit()
 
 
 def _budgets(s: Session, demo: Demo) -> None:

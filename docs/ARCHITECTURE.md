@@ -71,6 +71,7 @@ data/crypto.db (SQLite)   OS keychain (service "coldbook")   data/*.json, data/*
 - **transaction / walletaddress / taxlot / lotdisposal** — on-chain and Coinbase history in integer base units, derived by sync (rebuildable)
 - **coinbaseaccount / coinbasetx / tradeorder / dcaplan / sendrequest / portfoliomove** — Coinbase mirror and the app's own buy, send and move records
 - **ledgeraccount / ledgertx / category / tag / balancepoint / holding / importbatch / importrecipe** — the Accounts page (user data)
+- **txsplit** — the lines of a split transaction (category, amount, note), adding up to its amount; Spending and budgets count them instead of its category (user data)
 - **budget** — monthly budgets per spending category, each row valid from its month on (user data; `app/services/budgets.py`, Budgets tab of the Spending page)
 - **snapshot** — one row per item per day: the net worth history (user data)
 - **setting** — key/value preferences, ownership, plugin switches, schema version

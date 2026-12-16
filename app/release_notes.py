@@ -13,6 +13,17 @@ ROOT = Path(__file__).resolve().parent.parent
 
 RELEASES: list[dict] = [
     {
+        "version": "0.9.1",
+        "build": 35,
+        "date": "2026-12-16",
+        "title": "Split transactions",
+        "highlights": [
+            ("Split a transaction", "One payment can now be spread over several categories, like a store run that's partly groceries and partly household things. Open a transaction and choose Split, give each line a category and an amount, and the last line takes whatever is left, so the lines always add up to exactly the whole amount. The transaction itself, and your account balance, stay as they were."),
+            ("Counted where it belongs", "Spending, budgets and the CSV files count each line in its own category, and filtering the Transactions list by a category finds the split transactions that have a line in it. Transactions from Copilot or a linked workbook can be split too: the split is yours, kept in Coldbook."),
+        ],
+        "fixes": [],
+    },
+    {
         "version": "0.9.0",
         "build": 34,
         "date": "2026-12-15",

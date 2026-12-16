@@ -165,6 +165,7 @@ class Row:
     memo: str | None
     account_id: int
     pending: bool
+    part: int = 0  # a split transaction gives one Row per line: 1, 2, ... (0: not split)
 
 
 @dataclass
@@ -219,6 +220,7 @@ def load(s: Session, view: str = "all", since: date | None = None, until: date |
         if any(book.is_locked(t) for t in txs) else {}
     want = _tags(tag)
     cat_ids = _ids(category)
+    lines = book.split_lines(s, [t.id for t in txs]) if txs else {}
     factors: dict[int, float] = {}
     rows, foreign = [], []
     for t in txs:
@@ -239,14 +241,19 @@ def load(s: Session, view: str = "all", since: date | None = None, until: date |
         if a.currency != "USD":
             foreign.append((a.id, t.date))
             continue
-        c = cats.get(t.category_id)
-        parent = cats.get(c.parent_id) if c is not None and c.parent_id else None
-        if cat_ids and not ((c is None and 0 in cat_ids) or (c is not None and c.id in cat_ids)
-                            or (parent is not None and parent.id in cat_ids)):
-            continue
-        rows.append(Row(id=t.id, day=t.date, amount=t.amount * f, type=t.type,
-                        top=parent.id if parent else c.id if c else None, sub=c.id if parent else None,
-                        tags=tuple(names), payee=t.payee, memo=t.memo, account_id=a.id, pending=t.pending))
+        # A split transaction counts as its lines, each in its own category (see app/models.py TxSplit).
+        parts = [(n, x.category_id, x.amount, x.memo or t.memo) for n, x in enumerate(lines[t.id], 1)] \
+            if book.split_ok(t, lines.get(t.id)) else [(0, t.category_id, t.amount, t.memo)]
+        for part, cid, amount, memo in parts:
+            c = cats.get(cid)
+            parent = cats.get(c.parent_id) if c is not None and c.parent_id else None
+            if cat_ids and not ((c is None and 0 in cat_ids) or (c is not None and c.id in cat_ids)
+                                or (parent is not None and parent.id in cat_ids)):
+                continue
+            typ = t.type if not part else book.default_type(amount, c)
+            rows.append(Row(id=t.id, day=t.date, amount=amount * f, type=typ,
+                            top=parent.id if parent else c.id if c else None, sub=c.id if parent else None,
+                            tags=tuple(names), payee=t.payee, memo=memo, account_id=a.id, pending=t.pending, part=part))
     return Loaded(rows=rows, accounts=accts, factors=factors, cats=cats, foreign=foreign, first_day=first)
 
 
@@ -395,7 +402,7 @@ def top_payees(cur: list[Row], prev: list[Row] | None, limit: int = TOP) -> list
             if r.type == "expense":
                 key = book.normalize_payee(r.payee)
                 total[key] -= r.amount
-                n[key] += 1
+                n[key] += 0 if r.part > 1 else 1  # a split transaction is one payment
                 names[key][r.payee] += 1
         return total, n, names
 
@@ -416,7 +423,7 @@ def cat_name(cats: dict[int, Category], r: Row) -> str | None:
 
 def largest(cur: list[Row], loaded: Loaded, limit: int = TOP) -> list[dict]:
     rows = sorted((r for r in cur if r.type == "expense" and r.amount < 0), key=lambda r: (r.amount, r.day, r.id))
-    return [{"id": r.id, "date": r.day.isoformat(), "payee": r.payee, "amount": _r(-r.amount),
+    return [{"id": r.id, "key": f"{r.id}-{r.part}", "split": r.part > 0, "date": r.day.isoformat(), "payee": r.payee, "amount": _r(-r.amount),
              "category": cat_name(loaded.cats, r), "category_id": r.sub or r.top,
              "category_emoji": emoji_of(loaded.cats, r.sub or r.top),
              "category_color": color_of(loaded.cats, r.top) if r.top is not None else None,
@@ -541,7 +548,7 @@ def report(s: Session, view: str = "all", period: str = "this_month", compare: s
                                     if t and t.strip().lstrip("#")}, key=str.casefold)},
         "has_transactions": n_tx > 0, "has_accounts": bool(L.accounts),
         "first_day": L.first_day.isoformat() if L.first_day else None,
-        "count": sum(1 for r in cur if r.type in ("income", "expense")),
+        "count": len({r.id for r in cur if r.type in ("income", "expense")}),
         "headline": headline(cur, prev),
         "pending_usd": {"count": len(pending), "income": _r(income_of(pending)), "spending": _r(spending_of(pending))},
         "spending": sp, "income": breakdown(cur, prev, L.cats, "income"),

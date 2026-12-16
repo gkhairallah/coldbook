@@ -883,6 +883,7 @@ class _Apply:
                 ids = [t.id for t in gone]
                 for link in s.exec(select(LedgerTxTag).where(LedgerTxTag.tx_id.in_(ids))).all():
                     s.delete(link)
+                book.drop_splits(s, ids)
                 s.flush()
                 for t in gone:
                     s.delete(t)
@@ -1090,6 +1091,7 @@ def drop_account(s: Session, a: LedgerAccount) -> None:
             s.add(other)
         for link in s.exec(select(LedgerTxTag).where(LedgerTxTag.tx_id.in_(ids))).all():
             s.delete(link)
+        book.drop_splits(s, ids)
         s.flush()
         for t in s.exec(select(LedgerTx).where(LedgerTx.account_id == a.id)).all():
             s.delete(t)
@@ -1191,6 +1193,7 @@ def undo(s: Session, b: ImportBatch) -> dict:
             s.add(other)
         for link in s.exec(select(LedgerTxTag).where(LedgerTxTag.tx_id.in_(ids))).all():
             s.delete(link)
+        book.drop_splits(s, ids)
         s.flush()
         for t in doomed:
             s.delete(t)

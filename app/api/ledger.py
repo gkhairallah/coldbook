@@ -322,6 +322,32 @@ def annotate_transaction(tid: int, body: OverlayIn, s: Session = Depends(get_ses
     return book.tx_view(s, tx)
 
 
+class SplitLineIn(BaseModel):
+    category_id: int | None = None
+    amount: float
+    memo: str | None = Field(default=None, max_length=300)
+
+
+class SplitIn(BaseModel):
+    lines: list[SplitLineIn]
+
+
+@router.put("/api/book/transactions/{tid}/split")
+def split_transaction(tid: int, body: SplitIn, s: Session = Depends(get_session)):
+    """Spread the transaction over several categories. The lines must add up to exactly its amount."""
+    tx = _get(s, LedgerTx, tid, "Transaction")
+    _run(book.set_split, s, tx, [ln.model_dump() for ln in body.lines])
+    return book.tx_view(s, tx)
+
+
+@router.delete("/api/book/transactions/{tid}/split")
+def unsplit_transaction(tid: int, s: Session = Depends(get_session)):
+    """Back to one category: the lines are removed, the transaction is as it was."""
+    tx = _get(s, LedgerTx, tid, "Transaction")
+    book.clear_split(s, tx)
+    return book.tx_view(s, tx)
+
+
 # ---- categories, tags, payees -----------------------------------------------
 
 
