@@ -56,6 +56,8 @@
         a: null,              // GET /api/book/accounts
         showClosed: false,
         acctForm: null, acctErr: "", acctMore: false, acctDel: null,
+        // "Remind me to update the balance": for accounts nothing updates for you, like a pension.
+        remindOpts: [[0, "Never"], [30, "After a month"], [90, "After 3 months"], [180, "After 6 months"], [365, "After a year"]],
         det: null, detErr: "",       // the open account (drawer)
         balForm: null, holdForm: null,
 
@@ -258,12 +260,13 @@
 
         newAccount() {
           this.acctErr = ""; this.acctMore = false;
-          this.acctForm = { id: null, name: "", category: "cash", balance: "", institution: "", currency: "USD", opening_date: this.today, notes: "", counted: true };
+          this.acctForm = { id: null, name: "", category: "cash", balance: "", institution: "", currency: "USD", opening_date: this.today, notes: "", counted: true, remind_days: 0 };
         },
         editAccount(acct) {
           this.acctErr = ""; this.acctMore = true;
           this.acctForm = { id: acct.id, name: acct.name, category: acct.category, balance: String(acct.opening_balance), institution: acct.institution || "",
-                            currency: acct.currency, opening_date: acct.opening_date || "", notes: acct.notes || "", counted: acct.counted };
+                            currency: acct.currency, opening_date: acct.opening_date || "", notes: acct.notes || "", counted: acct.counted,
+                            remind_days: acct.remind_days || 0 };
         },
         async saveAccount() {
           const f = this.acctForm;
@@ -271,7 +274,7 @@
           if (!f.name.trim()) { this.acctErr = "Give the account a name."; return; }
           if (bal == null && (f.id == null || String(f.balance).trim())) { this.acctErr = "Enter the balance as a number, like 1250.00."; return; }
           const body = { name: f.name, category: f.category, institution: f.institution, currency: f.currency || "USD", notes: f.notes, counted: f.counted,
-                         opening_date: f.opening_date || null };
+                         opening_date: f.opening_date || null, remind_days: +f.remind_days || 0 };
           if (bal != null) body.opening_balance = bal;
           this.busy = true; this.acctErr = "";
           try {

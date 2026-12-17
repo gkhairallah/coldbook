@@ -673,6 +673,9 @@ def build(path: Path, seed: int = DEFAULT_SEED, as_of: date | None = None) -> di
             _copilot_transactions(s, demo)
             _budgets(s, demo)
             _history(s, demo)
+            from app.services import ledger as book
+
+            book.move_manual_accounts(s)  # the pension and HSA live on the Accounts page since 0.10.1
             kv("schema_version", str(db.SCHEMA_VERSION))
             s.commit()
             summary = {

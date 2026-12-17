@@ -2645,3 +2645,8 @@ html.light .sync-alert { color: #92400e; background: rgba(245,158,11,.12); borde
 .pl-err { flex-basis: 100%; color: var(--color-fg-3); }
 .pl-acts { display: flex; flex-wrap: wrap; gap: 6px; flex-basis: 100%; padding-top: 4px; }
 html.light .pl-meter { background: rgb(0 0 0 / 0.08); }
+
+/* Dashboard "Needs updating" links (accounts with a balance reminder) and wrapped labels */
+.due-link { color: var(--color-fg-2); overflow-wrap: anywhere; text-underline-offset: 2px; }
+.due-link:hover { color: var(--color-fg); text-decoration: underline; }
+.wrap-any { overflow-wrap: anywhere; }

@@ -126,11 +126,25 @@ def init_db() -> None:
     if "sendrequest" in tables and "entity" not in {c["name"] for c in inspect(engine).get_columns("sendrequest")}:
         with engine.begin() as conn:
             conn.execute(text("ALTER TABLE sendrequest ADD COLUMN entity VARCHAR"))
+    if "ledgeraccount" in tables and "remind_days" not in {c["name"] for c in inspect(engine).get_columns("ledgeraccount")}:
+        # Accounts page (your own data): "remind me to update this balance every N days" (0 = never).
+        with engine.begin() as conn:
+            conn.execute(text("ALTER TABLE ledgeraccount ADD COLUMN remind_days INTEGER NOT NULL DEFAULT 0"))
     SQLModel.metadata.create_all(engine)
     if version < SCHEMA_VERSION:
         with engine.begin() as conn:
             conn.execute(text("INSERT OR REPLACE INTO setting (key, value) VALUES ('schema_version', :v)"),
                          {"v": str(SCHEMA_VERSION)})
+    # 0.10.1: accounts you updated by hand in Settings → Net worth (CalPERS and the like) move to the Accounts page.
+    try:
+        from app.services import ledger
+
+        with Session(engine) as s:
+            ledger.move_manual_accounts(s)
+    except Exception:  # noqa: BLE001  never stops the app from starting; tried again at the next start
+        import logging
+
+        logging.getLogger(__name__).exception("Moving manual accounts to the Accounts page failed")
 
 
 def get_session() -> Iterator[Session]:
