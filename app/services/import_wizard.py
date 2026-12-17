@@ -55,6 +55,7 @@ from sqlmodel import Session, select
 from app.config import get_settings
 from app.models import ImportRecipe, LedgerAccount, utcnow
 from app.services import ledger as book
+from app.services import ofx
 from app.services import workbook as wb
 from app.services.workbook import WorkbookError, _blank, _key, _norm, _text
 
@@ -62,7 +63,7 @@ MAX_BYTES = 25 * 1024 * 1024
 MAX_ROWS = 100_000  # per sheet
 MAX_COLS = 120
 MAX_SHEETS = 40
-EXTENSIONS = (".xlsx", ".xlsm", ".csv", ".tsv")
+EXTENSIONS = (".xlsx", ".xlsm", ".csv", ".tsv", ".ofx", ".qfx", ".qbo")
 KEEP_SECONDS = 3600  # an uploaded file that was never imported or cancelled is deleted after an hour
 SAMPLE_ROWS, SAMPLE_COLS = 40, 30
 VERSION = 1
@@ -147,7 +148,7 @@ class Sheet:
 @dataclass
 class Book:
     name: str
-    kind: str  # xlsx | csv
+    kind: str  # xlsx | csv | ofx
     digest: str
     sheets: list[Sheet] = field(default_factory=list)
 
@@ -169,8 +170,8 @@ def check_upload(data: bytes, file_name: str) -> str:
         raise WorkbookError("Older .xls files can't be read. Open it in Excel, choose Save As, pick Excel Workbook "
                             "(.xlsx), and drop that file here.")
     if ext not in EXTENSIONS:
-        raise WorkbookError("Coldbook reads Excel workbooks (.xlsx, .xlsm) and text files (.csv, .tsv). Save the "
-                            "file as one of those and try again.")
+        raise WorkbookError("Coldbook reads Excel workbooks (.xlsx, .xlsm), text files (.csv, .tsv) and bank "
+                            "statement downloads (.ofx, .qfx, .qbo). Save the file as one of those and try again.")
     if not data:
         raise WorkbookError("This file is empty.")
     if len(data) > MAX_BYTES:
@@ -189,7 +190,16 @@ def read_book(data: bytes, file_name: str) -> Book:
     """Every sheet of the file as rows of values. An .xlsm is read like an .xlsx: openpyxl never runs macros."""
     ext = check_upload(data, file_name)
     name = clean_name(file_name)
-    out = Book(name, "csv" if ext in (".csv", ".tsv") else "xlsx", hashlib.sha256(data).hexdigest())
+    kind = "csv" if ext in (".csv", ".tsv") else "ofx" if ext in ofx.EXTENSIONS else "xlsx"
+    out = Book(name, kind, hashlib.sha256(data).hexdigest())
+    if out.kind == "ofx":  # a bank statement download: its transactions and ending balances as two tables
+        try:
+            grids = ofx.to_grids(data)
+        except ofx.OfxError as e:
+            raise WorkbookError(str(e)) from None
+        for title, grid in grids:
+            out.sheets.append(Sheet(title, grid[:MAX_ROWS + 1], len(grid) > MAX_ROWS + 1))
+        return out
     if out.kind == "csv":
         grid = [_trim(r[:MAX_COLS]) for r in wb._grid_csv(data)[:MAX_ROWS + 1]]
         cut = len(grid) > MAX_ROWS
@@ -235,6 +245,14 @@ def read_book(data: bytes, file_name: str) -> Book:
 
 def is_template(data: bytes, file_name: str, bk: Book) -> bool:
     """True when the file is already in the Coldbook workbook layout, so the plain import can take it."""
+    if bk.kind == "ofx":
+        return False
+    if bk.kind == "csv" and bk.sheets and bk.sheets[0].grid:
+        from app.services import import_guess
+
+        heads = [str(v).strip().casefold() for v in bk.sheets[0].grid[0] if v is not None]
+        if all(h in heads for h in import_guess._APPLE_CARD) or heads[:5] == list(import_guess._CITI_CARD):
+            return False  # a bank export the wizard knows (its signs need it), even if its headings fit the workbook
     try:
         parsed = wb.parse(data, file_name)
     except WorkbookError:
@@ -966,19 +984,128 @@ def samples(parsed: wb.Parsed, limit: int = 50) -> dict[str, list[dict]]:
     return out
 
 
-def preview(s: Session, bk: Book, recipe: dict) -> dict:
+# ---------------------------------------------------------------------------
+# Which account each account in the file goes to (remembered: Setting import:account_map)
+# ---------------------------------------------------------------------------
+
+ACCOUNT_MAP = "import:account_map"  # {name key in the file: LedgerAccount id}, e.g. "chase checking ··1234" -> 7
+
+
+def account_map(s: Session) -> dict[str, int]:
+    from app.models import Setting
+
+    row = s.get(Setting, ACCOUNT_MAP)
+    try:
+        v = json.loads(row.value) if row else {}
+    except ValueError:
+        v = {}
+    return {str(k): int(x) for k, x in v.items() if isinstance(x, int)} if isinstance(v, dict) else {}
+
+
+def _save_map(s: Session, m: dict[str, int]) -> None:
+    from app.models import Setting
+
+    row = s.get(Setting, ACCOUNT_MAP) or Setting(key=ACCOUNT_MAP, value="{}")
+    row.value = json.dumps(m)
+    s.add(row)
+
+
+def _targets(s: Session) -> dict[int, LedgerAccount]:
+    """Accounts a file's rows can go into: open ones that aren't kept by another source (Copilot, the workbook)."""
+    from app.models import LOCKED_SOURCES
+
+    return {a.id: a for a in s.exec(select(LedgerAccount).where(LedgerAccount.closed == False)  # noqa: E712
+                                    .order_by(LedgerAccount.name)).all() if a.source not in LOCKED_SOURCES}
+
+
+def account_matches(s: Session) -> list[dict]:
+    """The remembered matches, for the list under Accounts → Import (each can be forgotten)."""
+    accts = {a.id: a for a in s.exec(select(LedgerAccount)).all()}
+    return [{"key": k, "account_id": aid, "account": accts[aid].name if aid in accts else None}
+            for k, aid in sorted(account_map(s).items())]
+
+
+def forget_match(s: Session, key: str) -> list[dict]:
+    m = account_map(s)
+    m.pop(key, None)
+    _save_map(s, m)
+    s.commit()
+    return account_matches(s)
+
+
+def _file_accounts(parsed: wb.Parsed) -> list[str]:
+    names: dict[str, str] = {}
+    for key, field_ in (("accounts", "name"), ("transactions", "account"), ("balances", "account"),
+                        ("holdings", "account")):
+        for r in parsed.tables[key].rows:
+            n = r.get(field_)
+            if n:
+                names.setdefault(_key(n), n)
+    return list(names.values())
+
+
+def match_accounts(s: Session, parsed: wb.Parsed, choices: dict | None) -> list[dict]:
+    """Points the file's accounts at the accounts you chose (or remembered) and returns the list for the Check step.
+    `choices`: {name key: account id | "new"}. Without a choice: a remembered match, else the account with the same
+    name, else a new account. Rows are renamed in place, so the importer files them under the chosen account."""
+    choices = choices or {}
+    saved, targets = account_map(s), _targets(s)
+    by_name = {_key(a.name): a for a in targets.values()}
+    out, rename = [], {}
+    for name in _file_accounts(parsed):
+        k = _key(name)
+        pick, how = choices.get(k), "chosen"
+        if pick is None and saved.get(k) in targets:
+            pick, how = saved[k], "remembered"
+        if pick is None and k in by_name:
+            pick, how = by_name[k].id, "same name"
+        if pick in (None, "new") or (isinstance(pick, int) and pick not in targets):
+            out.append({"key": k, "name": name, "account_id": None, "how": "new"})
+            continue
+        t = targets[int(pick)]
+        out.append({"key": k, "name": name, "account_id": t.id, "account": t.name, "how": how})
+        if _key(t.name) != k:
+            rename[k] = t.name
+    if rename:
+        acc = parsed.tables["accounts"]
+        acc.rows = [r for r in acc.rows if _key(r["name"]) not in rename]
+        for key in ("transactions", "balances", "holdings"):
+            for r in parsed.tables[key].rows:
+                if r.get("account") and _key(r["account"]) in rename:
+                    r["account"] = rename[_key(r["account"])]
+    return out
+
+
+def _remember(s: Session, matched: list[dict]) -> None:
+    """Keeps every match to an account with another name; a file account sent to a new account is forgotten."""
+    m = account_map(s)
+    for x in matched:
+        if x["account_id"] and _key(x.get("account") or "") != x["key"]:
+            m[x["key"]] = x["account_id"]
+        elif x["how"] == "new":
+            m.pop(x["key"], None)
+    _save_map(s, m)
+
+
+def preview(s: Session, bk: Book, recipe: dict, accounts: dict | None = None) -> dict:
     """What importing with this mapping would do: counts, sample rows, problems. Writes nothing."""
     checked = validate(recipe, bk)
     parsed = execute(bk, checked, existing_accounts(s))
+    matched = match_accounts(s, parsed, accounts)
     report = wb.preview_parsed(s, parsed)
-    return {**report, "samples": samples(parsed), "recipe": checked}
+    return {**report, "samples": samples(parsed), "recipe": checked, "file_accounts": matched,
+            "targets": [{"id": a.id, "name": a.name, "category": a.category} for a in _targets(s).values()]}
 
 
-def run(s: Session, bk: Book, recipe: dict) -> dict:
+def run(s: Session, bk: Book, recipe: dict, accounts: dict | None = None) -> dict:
     """Import with this mapping: the workbook import's writer, under an ImportBatch of kind `wizard`."""
     checked = validate(recipe, bk)
     parsed = execute(bk, checked, existing_accounts(s))
+    matched = match_accounts(s, parsed, accounts)
     report = wb.import_parsed(s, parsed)
+    if not report.get("error"):
+        _remember(s, matched)
+        s.commit()
     return {**report, "recipe": checked}
 
 
