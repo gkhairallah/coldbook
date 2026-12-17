@@ -63,7 +63,17 @@
                personal_trade: "Personal portfolio: buys with Personal's cash only. View + Trade only." }[role];
     },
     trCanTransfer() { return !!this.trKey("transfer").configured; },
-    trAsset(code) { return (this.tr?.assets || []).find((a) => a.code === code) || {}; },
+    trAsset(code) { return [...(this.tr?.assets || []), ...(this.tr?.buy_assets || [])].find((a) => a.code === code) || {}; },
+    // What a coin can be paid with (USDC only with US dollars: it's a 1:1 conversion, not an order).
+    trFunding(code) { return ((this.tr?.buy_assets || []).find((a) => a.code === code) || {}).funding || ["USD", "USDC"]; },
+    pickBuyAsset(code) {
+      this.buy.asset = code; this.buyQuote = null;
+      if (!this.trFunding(code).includes(this.buy.funding)) this.buy.funding = this.trFunding(code)[0];
+    },
+    pickDcaAsset(code) {
+      this.dcaForm.asset = code;
+      if (!this.trFunding(code).includes(this.dcaForm.funding)) this.dcaForm.funding = this.trFunding(code)[0];
+    },
 
     // ---- buy --------------------------------------------------------------
     async previewBuy() {
@@ -84,7 +94,8 @@
         const o = await this.send("POST", "/api/trading/confirm", { token: this.buyQuote.token });
         clearInterval(this._quoteT); this.buyQuote = null;
         if (o.status === "failed") this.trErr = o.error || "Coinbase rejected the order";
-        else { this.notify(o.mode === "maker" ? "Order placed at the bid. Follow it under Activity." : "Order placed"); this.trTab = "activity"; }
+        else { this.notify(o.mode === "convert" ? (o.status === "filled" ? "Converted to USDC" : "Conversion sent. Follow it under Activity.")
+          : o.mode === "maker" ? "Order placed at the bid. Follow it under Activity." : "Order placed"); this.trTab = "activity"; }
         await this.loadTrading();
       } catch (e) { this.trErr = e.message; }
       this.trBusy = false;
@@ -255,7 +266,9 @@
       return where + this.orderLine0(o);
     },
     orderLine0(o) {
+      if (o.filled_base > 0 && o.mode === "convert") return `${this.coinAmt(o.filled_base, o.asset)} ${o.asset} from US dollars · fee ${this.usd(o.fees)}`;
       if (o.filled_base > 0) return `${this.coinAmt(o.filled_base, o.asset)} ${o.asset} at ${this.usd(o.avg_price)} · fee ${this.usd(o.fees)}`;
+      if (o.status === "working" && o.mode === "convert") return "Converting";
       if (o.status === "working" && o.deadline) return o.mode === "maker" ? `Waiting at the bid until ${this.whenText(o.deadline)}` : "Filling";
       return o.error || "";
     },
