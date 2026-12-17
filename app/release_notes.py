@@ -13,6 +13,20 @@ ROOT = Path(__file__).resolve().parent.parent
 
 RELEASES: list[dict] = [
     {
+        "version": "0.10.2",
+        "build": 43,
+        "date": "2026-12-17",
+        "title": "Calmer plugins, folding cards and pinned periods",
+        "highlights": [
+            ("Plugins, one switch each", "Settings → Plugins lists each plugin with its icon, a short description and a switch. Turning one on shows its warning first; once it's on, its settings open below it. Turning one off says what happens before it does."),
+            ("Fold Coinbase and Transactions", "On Home, click the Coinbase or Transactions title to fold that card away. Coldbook remembers which ones you folded."),
+            ("Pin the periods on Performance", "Pin while scrolling keeps the 1W to All tiles at the top of the screen, so you can scroll through what moved and still pick another period without losing your place."),
+        ],
+        "fixes": [
+            "The Show demo data button has more room above it.",
+        ],
+    },
+    {
         "version": "0.10.1",
         "build": 42,
         "date": "2026-12-17",

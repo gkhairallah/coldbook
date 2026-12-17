@@ -33,6 +33,8 @@
         open: {},          // category id -> expanded
         cw: 800, ch: 280, hover: null,
         about: null,
+        pinned: localStorage.getItem("coldbook:pf-pin") === "1",
+        togglePin() { this.pinned = !this.pinned; localStorage.setItem("coldbook:pf-pin", this.pinned ? "1" : "0"); },
 
         async init() {
           document.documentElement.classList.toggle("discreet", this.discreet);
