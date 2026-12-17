@@ -362,7 +362,7 @@ def test_sync_mirrors_accounts_transactions_categories_and_tags(client, cache): 
         assert rep["conflicts"] == ["Side Account"] and rep["earliest"] == d(1) and rep["latest"] == d(22)
         per = {a["name"]: a["count"] for a in rep["accounts"]}
         assert per == {"Everyday Checking": 11, "Rewards Visa": 3}
-        assert "viewed it" in rep["note"] and rep["pairs"] == 1
+        assert "Import older history" in rep["note"] and rep["pairs"] == 1
 
         # Balances: Copilot's current balance, and its history, the way the Accounts page keeps them.
         v = book.account_view(s, accts["a1"])
@@ -387,21 +387,41 @@ def test_resync_upserts_removes_and_notes_survive(client, cache):  # noqa: F811
         _sync(s, cache)  # nothing changed: nothing written twice
         assert len(s.exec(select(LedgerTx)).all()) == n
 
+        # tx3 left the cache (Copilot keeps only recent months on the Mac): it stays, as history.
         changed = [t for t in TXS if t[1] != "tx3"]
         changed[0] = T("a1", "tx1", d(2), 47.0, category_id="c_groc", name="GREEN MKT", name_override="Green Market")
         write_cache(cache, docs(changed))
         _sync(s, cache)
         s.expire_all()
-        assert _tx(s, "tx3") is None and len(s.exec(select(LedgerTx)).all()) == n - 1
+        assert _tx(s, "tx3") is not None and len(s.exec(select(LedgerTx)).all()) == n
         tx1 = _tx(s, "tx1")
         assert (tx1.amount, tx1.date.isoformat(), tx1.memo) == (-47.0, d(2), None)
+        rep = cptx.report(s)
+        assert (rep["removed"], rep["kept"], rep["imported"], rep["in_cache"]) == (0, 1, n, n - 1)
+
+        # Deleted in Copilot: the cache says so, and it goes; the note waits for it.
+        deleted = [t for t in TXS if t[1] != "tx3"] + [T("a3", "tx3", d(5), 120.0, name="Bistro", user_deleted=True)]
+        write_cache(cache, docs(deleted))
+        _sync(s, cache)
+        s.expire_all()
+        assert _tx(s, "tx3") is None and cptx.report(s)["removed"] == 1
         assert s.get(TxOverlay, ("copilot", "tx3")).note == "split with Jane"  # kept while it's gone
-        assert cptx.report(s)["removed"] == 1
 
         write_cache(cache, docs())
         _sync(s, cache)
         back = book.tx_view(s, _tx(s, "tx3"))
         assert back["note"] == "split with Jane" and "Shared" in back["tags"]
+
+
+def test_a_pending_row_that_left_the_cache_is_removed(client, cache):  # noqa: F811
+    with _s() as s:
+        _turn_on(s)
+        _sync(s, cache)
+        assert _tx(s, "tx17").pending
+        write_cache(cache, docs([t for t in TXS if t[1] != "tx17"]))  # it posted under a new id (not cached yet)
+        _sync(s, cache)
+        s.expire_all()
+        assert _tx(s, "tx17") is None and cptx.report(s)["kept"] == 0
 
 
 def test_locked_rows_refuse_edits_but_take_notes(client, cache):  # noqa: F811

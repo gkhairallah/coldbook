@@ -5,8 +5,11 @@ With it on, each Copilot account the plugin counts is mirrored on the Accounts p
 source `copilot`, source_ref = the Copilot account id) with its transactions (LedgerTx, source_ref = Copilot's
 transaction id), Copilot's categories (Category, source_ref = Copilot's category id) and tags (Tag: shared labels,
 matched by name whatever the capitals, never owned). It works like the linked Excel workbook (app/services/workbook.py):
-every sync writes the rows again, rows that left Copilot's cache are removed, your own notes and tags on them
-(TxOverlay, keyed by (source, source_ref)) survive both, and an account whose name is already taken by an account you
+every sync writes the rows again. A row that is no longer in Copilot's cache is KEPT (the Copilot Mac app holds only
+recent months on disk, so a row leaving the cache is not a deletion); a row is removed only when the cache says it was
+deleted (in Copilot or at the bank), when it was pending and is gone (it posted under a new id), or when it is still in
+the cache but no longer brought in (split, excluded). Your own notes and tags on them (TxOverlay, keyed by
+(source, source_ref)) survive all of this, and an account whose name is already taken by an account you
 keep by hand or in the workbook is not merged: it is reported and skipped.
 
 Which accounts: the ones net worth counts from Copilot (app/plugins/copilot_money/service.py `included`), in an
@@ -66,8 +69,9 @@ SKIP_REASONS = {"deleted": "Deleted in Copilot or at the bank",
                 "excluded_account": "In an account that isn't counted or isn't brought in",
                 "name_conflict": "In an account whose name is already taken here",
                 "unreadable": "No date or amount Coldbook could read"}
-THIN_HISTORY_NOTE = ("Copilot may keep some of its history on this Mac only after you've viewed it. If older months "
-                     "look thin, scroll back through them in the Copilot app, then sync again.")
+THIN_HISTORY_NOTE = ("Copilot keeps only recent months on this Mac. Coldbook keeps every transaction it has seen, so "
+                     "history grows from here on. For older months, export your transactions from Copilot and use "
+                     "Import older history.")
 INCOME_WORDS = re.compile(r"\b(income|salary|salaries|paychecks?|payroll|wages?|interest|dividends?|bonus|"
                           r"reimbursements?)\b", re.I)
 
@@ -532,7 +536,11 @@ class Mirror:
             occ[k] += 1
 
         have = {t.source_ref: t for t in s.exec(select(LedgerTx).where(LedgerTx.source == SOURCE)).all()}
-        gone = [t for ref, t in have.items() if ref not in want]
+        # A row that left the cache is kept (history); one the cache still shows but that isn't brought in any more
+        # (deleted, posted, split, excluded) goes, and so does a pending row that is gone (it posted under a new id).
+        seen = {t["_id"] for t in txs}
+        gone = [t for ref, t in have.items() if ref not in want and (ref in seen or t.pending)]
+        kept = sum(1 for ref, t in have.items() if ref not in want and ref not in seen and not t.pending)
         if gone:
             ids = [t.id for t in gone]
             for link in s.exec(select(LedgerTxTag).where(LedgerTxTag.tx_id.in_(ids))).all():
@@ -545,10 +553,28 @@ class Mirror:
             for t in gone:
                 s.delete(t)
             s.flush()
-        new = changed = 0
+        # Rows brought in from a Copilot export (history.py, source_ref "csv:…") that the cache now shows too are
+        # taken over under Copilot's own id instead of being added twice.
+        from_csv: dict[tuple[int, date, int], list[LedgerTx]] = {}
+        for ref, t in have.items():
+            if ref.startswith("csv:"):
+                from_csv.setdefault((t.account_id, t.date, round(t.amount * 100)), []).append(t)
+        new = changed = adopted = 0
         rows: dict[str, LedgerTx] = {}
         for ref, w in want.items():
             t = have.get(ref)
+            if t is None and not w["pending"]:
+                same = from_csv.get((w["account_id"], w["date"], round(w["amount"] * 100)))
+                if same:
+                    t = same.pop(0)
+                    t.source_ref, t.import_batch_id = ref, None
+                    for k, v in w.items():
+                        setattr(t, k, v)
+                    t.updated_at = utcnow()
+                    adopted += 1
+                    s.add(t)
+                    rows[ref] = t
+                    continue
             if t is None:
                 t = LedgerTx(source=SOURCE, source_ref=ref, **w)
                 new += 1
@@ -581,14 +607,18 @@ class Mirror:
             for tid in wanted - cur:
                 s.add(LedgerTxTag(tx_id=t.id, tag_id=tid))
         s.flush()
-        per = Counter(w["account_id"] for w in want.values())
-        days = [w["date"] for w in want.values()]
-        return {"imported": len(want), "new": new, "changed": changed, "removed": len(gone),
-                "pairs": sum(1 for r in rows if r in pairs) // 2, "per_account": per,
+        # Counts and dates over every row held here (the cache's and the ones kept after leaving it).
+        held = s.exec(select(LedgerTx.account_id, LedgerTx.date).where(LedgerTx.source == SOURCE)).all()
+        per = Counter(aid for aid, _ in held)
+        span: dict[int, list[date]] = {}
+        for aid, day in held:
+            lo_hi = span.setdefault(aid, [day, day])
+            lo_hi[0], lo_hi[1] = min(lo_hi[0], day), max(lo_hi[1], day)
+        days = [day for _, day in held]
+        return {"imported": len(held), "in_cache": len(want), "new": new, "changed": changed, "removed": len(gone),
+                "kept": kept, "adopted": adopted, "pairs": sum(1 for r in rows if r in pairs) // 2, "per_account": per,
                 "earliest": min(days).isoformat() if days else None, "latest": max(days).isoformat() if days else None,
-                "first_last": {aid: (min(w["date"] for w in want.values() if w["account_id"] == aid).isoformat(),
-                                     max(w["date"] for w in want.values() if w["account_id"] == aid).isoformat())
-                               for aid in per}}
+                "first_last": {aid: (lo.isoformat(), hi.isoformat()) for aid, (lo, hi) in span.items()}}
 
     # ---- balances ----------------------------------------------------------------------
 

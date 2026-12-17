@@ -2183,3 +2183,8 @@ html.light .sync-alert { color: #92400e; background: rgba(245,158,11,.12); borde
 .hc-seg { max-width: 100%; overflow-x: auto; scrollbar-width: none; }
 .hc-seg::-webkit-scrollbar { display: none; }
 .hc-seg > button { flex: none; }
+
+/* Copilot: import older history (Settings → Plugins → Copilot Money) */
+.cph { display: grid; gap: 8px; padding-top: 4px; }
+.cph-row .cp-tx-name { flex: 1 1 160px; white-space: normal; overflow: visible; overflow-wrap: anywhere; }
+.cph-select { flex: 0 1 240px; min-width: 0; font-size: 12.5px; }

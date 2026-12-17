@@ -4,10 +4,11 @@ from __future__ import annotations
 import logging
 
 from fastapi import APIRouter, Depends, HTTPException
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from sqlmodel import Session
 
 from app import scheduler
+from app.api.workbook import FILE
 from app.db import get_session
 from app import plugins
 from app.plugins.copilot_money import reader
@@ -108,4 +109,81 @@ def copy_copilot_budgets(s: Session = Depends(get_session)):
         raise HTTPException(400, str(e)) from None
     except PermissionError:
         raise HTTPException(403, copilot._permission_help()) from None
+    return out
+
+
+# ---- Older history from a Copilot export (app/plugins/copilot_money/history.py) ----------------------------------
+
+H = "/api/book/copilot-history"
+
+
+def _history_file(token: str):
+    from app.plugins.copilot_money import history
+    from app.services import import_wizard as iw
+    from app.services import workbook
+
+    try:
+        data, meta = iw.load(token)
+    except workbook.WorkbookError as e:
+        raise HTTPException(404, str(e)) from None
+    try:
+        return history.parse(data), meta, data
+    except history.HistoryError as e:
+        raise HTTPException(400, str(e)) from None
+
+
+def _history_on(s: Session) -> None:
+    from app.plugins.copilot_money import transactions as cptx
+
+    if not plugins.is_on(s, "copilot_money") or not cptx.is_on(s):
+        raise HTTPException(409, "Turn on Copilot Money and \"Also bring in transactions\" first (Settings → Plugins), "
+                                 "so your Copilot accounts are here to receive their history.")
+
+
+@router.post(H + "/inspect")
+def history_inspect(data: bytes = FILE, name: str = "transactions.csv", s: Session = Depends(get_session)):
+    """Read a Copilot export, keep it for the import step (data/import_tmp, an hour), and plan where it goes."""
+    from app.plugins.copilot_money import history
+    from app.services import import_wizard as iw
+
+    _history_on(s)
+    if len(data) > iw.MAX_BYTES:
+        raise HTTPException(413, "This file is too big to read (over 25 MB).")
+    try:
+        parsed = history.parse(data)
+    except history.HistoryError as e:
+        raise HTTPException(400, str(e)) from None
+    token = iw.store(data, iw.clean_name(name), {"kind": history.KIND})
+    return {"token": token, "file_name": iw.clean_name(name), **history.plan(s, parsed)}
+
+
+class HistoryMapping(BaseModel):
+    token: str = Field(max_length=64)
+    mapping: dict[str, str | int] = Field(default_factory=dict)
+
+
+@router.post(H + "/counts")
+def history_counts(body: HistoryMapping, s: Session = Depends(get_session)):
+    from app.plugins.copilot_money import history
+
+    parsed, _, _ = _history_file(body.token)
+    return {"accounts": history.counts(s, parsed, body.mapping)}
+
+
+@router.post(H + "/run")
+def history_run(body: HistoryMapping, s: Session = Depends(get_session)):
+    import hashlib
+
+    from app.plugins.copilot_money import history
+    from app.services import import_wizard as iw
+
+    _history_on(s)
+    parsed, meta, data = _history_file(body.token)
+    try:
+        out = history.run(s, parsed, body.mapping, meta.get("name", "transactions.csv"),
+                          hashlib.sha256(data).hexdigest())
+    except history.HistoryError as e:
+        raise HTTPException(400, str(e)) from None
+    iw.discard(body.token)
+    log.info("Copilot history: %d transaction(s) imported, %d already here", out["new"], out["already_here"])
     return out

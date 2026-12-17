@@ -485,8 +485,52 @@
         if (!r || r.imported == null) return "";
         const n = r.imported, k = (r.accounts || []).length;
         const span = r.earliest ? `, from ${this.dOnly(r.earliest)} to ${this.dOnly(r.latest)}` : "";
-        return `${n.toLocaleString()} transaction${n === 1 ? "" : "s"} in ${k} account${k === 1 ? "" : "s"}${span}.`;
+        const kept = r.kept ? ` ${r.kept.toLocaleString()} of them are older than what Copilot keeps on this Mac, and stay here.` : "";
+        return `${n.toLocaleString()} transaction${n === 1 ? "" : "s"} in ${k} account${k === 1 ? "" : "s"}${span}.${kept}`;
       },
+      // ---- Older history from a Copilot export (app/plugins/copilot_money/history.py) ----
+      cph: null,
+      async cphPick(ev) {
+        const file = ev.target.files && ev.target.files[0];
+        ev.target.value = "";
+        if (!file) return;
+        this.cph = { busy: true, err: "", plan: null, map: {}, done: null };
+        try {
+          const r = await fetch(`/api/book/copilot-history/inspect?name=${encodeURIComponent(file.name)}`,
+            { method: "POST", headers: { ...H, "Content-Type": "application/octet-stream" }, body: file });
+          const d = await r.json().catch(() => ({}));
+          if (!r.ok) throw new Error(typeof d.detail === "string" ? d.detail : `Request failed (${r.status})`);
+          const map = {};
+          for (const a of d.accounts) map[a.key] = String(a.target);
+          this.cph = { busy: false, err: "", plan: d, map, done: null };
+        } catch (e) { this.cph = { busy: false, err: e.message, plan: null, map: {}, done: null }; }
+      },
+      async cphRecount() {
+        const c = this.cph;
+        if (!c || !c.plan) return;
+        try {
+          const d = await this.send("POST", "/api/book/copilot-history/counts", { token: c.plan.token, mapping: c.map });
+          const by = Object.fromEntries(d.accounts.map((a) => [a.key, a]));
+          for (const a of c.plan.accounts) Object.assign(a, { new: by[a.key].new, already: by[a.key].already });
+        } catch (e) { c.err = e.message; }
+      },
+      get cphNew() {
+        const c = this.cph;
+        if (!c || !c.plan) return 0;
+        return c.plan.accounts.reduce((n, a) => n + (c.map[a.key] === "skip" ? 0 : a.new), 0);
+      },
+      async cphRun() {
+        const c = this.cph;
+        if (!c || !c.plan || c.busy) return;
+        c.busy = true; c.err = "";
+        try {
+          const d = await this.send("POST", "/api/book/copilot-history/run", { token: c.plan.token, mapping: c.map });
+          this.cph = { busy: false, err: "", plan: null, map: {}, done: d };
+          this.notify(`Imported ${d.new.toLocaleString()} older transaction${d.new === 1 ? "" : "s"} from Copilot`);
+          await this.loadCopilot();
+        } catch (e) { c.err = e.message; c.busy = false; }
+      },
+      cphCancel() { this.cph = null; },
       get cpTxSkipped() {
         const r = this.cp.tx_report;
         if (!r || !r.skipped) return "";
