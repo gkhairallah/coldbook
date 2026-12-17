@@ -11,9 +11,10 @@ from app.config import ROOT, get_settings
 from app.platform_info import P as PLATFORM_WORDS
 from app.db import get_session
 from app.assets import ASSETS, ORDER
+from app.assets import CASH as CASH_CODES
 from app.models import CoinbaseAccount, CoinbaseTx, Setting, Source, SyncState, Transaction
 
-CASH = ("USD", "USDC")  # counted as cash: US dollars and the USDC stablecoin
+CASH = CASH_CODES  # counted as cash: US dollars and the dollar stablecoins (USDC, USDT)
 from app.scheduler import trigger_ledger_sync_async
 from app.services.prices import PriceService
 from app.services.sync import balances, failure_alerts, ledger_accounts, sync_errors, sync_in_progress
@@ -326,7 +327,7 @@ def _fill_key(c: CoinbaseTx) -> str | None:
     return f"f:{c.currency}|{c.side}|{c.created_at:%Y%m%d%H%M}|{c.fill_price}"
 
 
-CASH = {"USD", "USDC"}
+_CASH_SET = set(CASH_CODES)
 
 
 def _order_base(fills: list[dict]) -> str | None:
@@ -337,7 +338,7 @@ def _order_base(fills: list[dict]) -> str | None:
         base = (f.get("product_id") or "").split("-")[0]
         if base in cur:
             return base
-    coins = cur - CASH
+    coins = cur - _CASH_SET
     return coins.pop() if len(coins) == 1 else None
 
 

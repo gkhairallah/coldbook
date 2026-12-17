@@ -30,14 +30,14 @@ from urllib.parse import urlsplit
 import httpx
 from sqlmodel import Session, select
 
-from app.assets import ASSETS
+from app.assets import ASSETS, CASH
 from app.models import CoinbaseAccount, CoinbaseTx, Source, Transaction, TxType, utcnow
 
 log = logging.getLogger(__name__)
 
 HOST = "api.coinbase.com"
 QUIET_RECHECK = timedelta(hours=24)  # empty wallets with no history are re-read once a day
-TRACKED_EXTRA = {"USD", "USDC"}
+TRACKED_EXTRA = set(CASH)
 
 
 class CoinbaseAuthError(RuntimeError):

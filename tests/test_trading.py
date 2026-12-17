@@ -42,6 +42,8 @@ class FakeCoinbase:
         self.send_fee = None
         self.lose_answers = 0  # requests Coinbase acts on, but whose answer never arrives
         self.unreachable = 0  # requests that never reach Coinbase
+        self.converts = {}  # USD -> USDC conversions, by trade id
+        self.convert_fee = "0"
 
     def _lost(self):
         if self.lose_answers:
@@ -131,6 +133,26 @@ class FakeCoinbase:
                  "network": {"hash": "cd" * 32}} for i, x in enumerate(self.sends)]})
         if "/transactions/" in path:
             return httpx.Response(200, json={"data": {"id": "t1", "status": "completed", "network": {"hash": "ab" * 32}}})
+        if path == "/api/v3/brokerage/accounts":
+            return httpx.Response(200, json={"accounts": [{"uuid": "u-usd", "currency": "USD"},
+                                                          {"uuid": "u-usdc", "currency": "USDC"}], "has_next": False})
+        if path.endswith("/convert/quote"):
+            assert kid == TRADE[0], "conversions must use the Trade key"
+            tid = f"cv{len(self.converts) + 1}"
+            amt = body["amount"]
+            self.converts[tid] = {"id": tid, "status": "TRADE_STATUS_CREATED", "body": body, "commits": 0,
+                                  "amount": {"value": amt, "currency": "USDC"},
+                                  "total": {"value": amt, "currency": "USD"},
+                                  "total_fee": {"amount": {"value": self.convert_fee, "currency": "USD"}}}
+            return httpx.Response(200, json={"trade": {k: v for k, v in self.converts[tid].items() if k != "body"}})
+        if "/convert/trade/" in path:
+            t = self.converts[path.rsplit("/", 1)[1]]
+            if req.method == "POST":
+                assert body == {"from_account": t["body"]["from_account"], "to_account": t["body"]["to_account"]}
+                t["commits"] += 1
+                t["status"] = "TRADE_STATUS_COMPLETED"
+                self._lost()
+            return httpx.Response(200, json={"trade": {k: v for k, v in t.items() if k != "body"}})
         return httpx.Response(404, json={"message": f"no route {path}"})
 
 
@@ -585,3 +607,90 @@ def test_send_that_never_reached_coinbase_fails_after_a_while(client, cb):
         row = s.exec(select(SendRequest)).one()
         assert row.status == "failed" and "never received" in row.error
     assert not cb.sends
+
+
+def test_buy_offers_stablecoins_but_send_does_not(client, cb):
+    _save(client, "trade", TRADE)
+    d = client.get("/api/trading").json()
+    buy = {a["code"]: a for a in d["buy_assets"]}
+    assert list(buy)[-2:] == ["USDC", "USDT"] and buy["USDC"]["funding"] == ["USD"]
+    assert buy["USDT"]["funding"] == ["USD", "USDC"]
+    assert "USDT" not in {a["code"] for a in d["assets"]}  # no Ledger wallet: not offered for receive/send
+    assert client.get("/api/transfers/destinations?asset=USDT").status_code == 422
+
+
+def test_tether_is_bought_on_its_order_book(client, cb):
+    _save(client, "trade", TRADE)
+    cb.bid, cb.ask = "0.9998", "0.9999"
+    pv = client.post("/api/trading/preview", json={"asset": "USDT", "funding": "USD", "amount_usd": 20}, headers=H).json()
+    assert pv["product_id"] == "USDT-USD" and pv["mode"] == "maker"
+    o = client.post("/api/trading/confirm", json={"token": pv["token"]}, headers=H).json()
+    assert o["status"] == "working" and o["asset"] == "USDT"
+    sent = cb.posted[-1]
+    assert sent["product_id"] == "USDT-USD" and sent["order_configuration"]["limit_limit_gtd"]["post_only"] is True
+    with Session(client.engine) as s:
+        assert trading.place(s, "USDT", "USDC", 5, "market").product_id == "USDT-USDC"
+
+
+def test_usdc_is_a_conversion_from_usd(client, cb):
+    _save(client, "trade", TRADE)
+    r = client.post("/api/trading/preview", json={"asset": "USDC", "funding": "USDC", "amount_usd": 10}, headers=H)
+    assert r.status_code == 422 and "US dollars" in r.json()["detail"]
+    pv = client.post("/api/trading/preview", json={"asset": "USDC", "funding": "USD", "amount_usd": 100}, headers=H).json()
+    assert pv["mode"] == "convert" and pv["est_coins"] == 100 and pv["fee"] == 0 and not pv["errors"]
+    assert all(t["commits"] == 0 for t in cb.converts.values())  # a preview never converts
+    o = client.post("/api/trading/confirm", json={"token": pv["token"]}, headers=H).json()
+    assert o["status"] == "filled" and o["mode"] == "convert" and o["filled_base"] == 100 and o["fees"] == 0
+    assert not cb.posted  # no order book order
+    committed = [t for t in cb.converts.values() if t["commits"]]
+    assert len(committed) == 1 and committed[0]["body"] == {"from_account": "u-usd", "to_account": "u-usdc",
+                                                             "amount": "100"}
+    assert client.get("/api/trading").json()["spent_today"] >= 100  # counts toward the daily limit
+
+
+def test_usdc_conversion_with_a_fee_is_refused(client, cb):
+    _save(client, "trade", TRADE)
+    cb.convert_fee = "5"
+    pv = client.post("/api/trading/preview", json={"asset": "USDC", "funding": "USD", "amount_usd": 100}, headers=H).json()
+    assert pv["errors"]
+    with Session(client.engine) as s:
+        o = trading.place(s, "USDC", "USD", 100, "maker")
+    assert o.status == "failed" and "nothing was converted" in o.error
+    assert all(t["commits"] == 0 for t in cb.converts.values())
+
+
+def test_usdc_conversion_whose_answer_was_lost_is_found_not_redone(client, cb):
+    _save(client, "trade", TRADE)
+    cb.lose_answers = 5  # every retry of the commit loses its answer too
+    with Session(client.engine) as s:
+        o = trading.place(s, "USDC", "USD", 50, "maker")
+        assert o.status == "working"
+        trading.tick(s)
+        row = s.get(TradeOrder, o.id)
+        assert row.status == "filled" and float(row.filled_base) == 50
+    assert sum(t["commits"] for t in cb.converts.values()) >= 1
+    assert len([t for t in cb.converts.values() if t["commits"]]) == 1  # one quote committed, never a second
+
+
+def test_recurring_usdc_and_tether(client, cb):
+    _save(client, "trade", TRADE)
+    with Session(client.engine) as s:
+        trading.validate_plan(s, {"asset": "USDT", "funding": "USDC", "amount_usd": 10, "frequency": "weekly"})
+        trading.validate_plan(s, {"asset": "USDC", "funding": "USD", "amount_usd": 10, "frequency": "weekly"})
+        with pytest.raises(trading.TradingError):
+            trading.validate_plan(s, {"asset": "USDC", "funding": "USDC", "amount_usd": 10, "frequency": "weekly"})
+
+
+def test_tether_counts_as_cash(client, monkeypatch):
+    from app.api import routes
+    from app.services import tax
+
+    assert "USDT" in routes.CASH and "USDT" in tax.CASH
+    with Session(client.engine) as s:
+        s.add(CoinbaseAccount(id="acc-usdt", currency="USDT", balance="40"))
+        s.commit()
+    monkeypatch.setattr("app.api.routes._has_coinbase", lambda: True)
+    cb = client.get("/api/portfolio").json()["coinbase"]
+    assert {c["code"]: c["amount"] for c in cb["cash_detail"]}["USDT"] == 40
+    assert cb["cash_usd"] == 2540  # $2,500 + 40 USDT at $1, and not in the crypto total
+    assert cb["crypto_usd"] == 25000

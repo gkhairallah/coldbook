@@ -18,7 +18,7 @@
     buy: '<svg class="size-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>',
   };
   const KIND = { TRANSFER_IN: "in", BUY: "buy", TRANSFER_OUT: "out", SELL: "out", FEE: "out", SELF_TRANSFER: "self" };
-  const DISPLAY = { BTC: 8, LTC: 8, ETH: 6, SOL: 6, XRP: 4 }; // decimals shown for each coin
+  const DISPLAY = { BTC: 8, LTC: 8, ETH: 6, SOL: 6, XRP: 4, USDC: 2, USDT: 2 }; // decimals shown for each coin
   const SATS = new Set(["BTC", "LTC"]); // fees shown in satoshis/litoshis
   const LABEL = { TRANSFER_IN: "Received", TRANSFER_OUT: "Sent", SELF_TRANSFER: "Self-transfer", BUY: "Bought", SELL: "Sold", FEE: "Fee" };
 

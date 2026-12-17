@@ -11,7 +11,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field, SecretStr
 from sqlmodel import Session, select
 
-from app.assets import ASSETS, ORDER
+from app.assets import ASSETS, ORDER, STABLECOINS
 from app.db import get_session
 from app.models import CoinbaseAccount, DcaPlan, PortfolioMove, SendRequest, TradeOrder
 from app.services import accounts as acc
@@ -115,6 +115,13 @@ def overview(s: Session = Depends(get_session)):
         "portfolios": _portfolios(s, keys),
         "assets": [{"code": c, "name": ASSETS[c].name, "color": ASSETS[c].color, "kind": ASSETS[c].kind,
                     "price_usd": prices.get(c), "coinbase": holdings.get(c, 0.0)} for c in ORDER],
+        # What the buy and recurring forms offer: the coins above, then the dollar stablecoins (Coinbase only:
+        # they can't be sent to a Ledger from here). `funding` lists what each can be paid with.
+        "buy_assets": [{"code": c, "name": ASSETS[c].name, "color": ASSETS[c].color, "stable": False,
+                        "funding": list(trading.FUNDING)} for c in ORDER]
+                      + [{"code": c, "name": st.name, "color": st.color, "stable": True,
+                          "funding": ["USD"] if c == "USDC" else list(trading.FUNDING)}
+                         for c, st in STABLECOINS.items()],
         "orders": [trading.order_view(o) for o in orders],
         "plans": [trading.plan_view(s, p) for p in plans],
         "sends": [transfers.send_view(r) for r in sends],

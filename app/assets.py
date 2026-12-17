@@ -39,5 +39,25 @@ ASSETS: dict[str, Asset] = {
 ORDER = list(ASSETS)  # display order
 
 
+@dataclass(frozen=True)
+class Stablecoin:
+    """A dollar stablecoin held at Coinbase only (no wallet of its own here). Counted as cash, like USD."""
+
+    code: str
+    name: str
+    color: str
+
+
+STABLECOINS: dict[str, Stablecoin] = {
+    s.code: s
+    for s in [
+        Stablecoin("USDC", "USDC", "#5b8fd9"),
+        Stablecoin("USDT", "Tether", "#3aa58f"),
+    ]
+}
+# Counted as cash everywhere (net worth, Coinbase cash, the cash limit, taxes): US dollars and the stablecoins.
+CASH = ("USD", *STABLECOINS)
+
+
 def to_units(asset: str, base_amount: int | None) -> float | None:
     return None if base_amount is None else base_amount / ASSETS[asset].base

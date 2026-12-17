@@ -13,6 +13,17 @@ ROOT = Path(__file__).resolve().parent.parent
 
 RELEASES: list[dict] = [
     {
+        "version": "0.9.4",
+        "build": 38,
+        "date": "2026-12-17",
+        "title": "Buy USDC and Tether",
+        "highlights": [
+            ("USDC and Tether in Buy", "Buy and Recurring now offer USDC and Tether (USDT) next to your coins. USDC is a straight conversion from US dollars: Coinbase swaps them one for one, right away and normally for free, and Coldbook refuses it if Coinbase ever asks for more than a 1% fee. Tether is bought on its own order book, with USD or USDC, like any coin."),
+            ("Counted as cash", "Tether you hold at Coinbase now counts as cash, like USD and USDC: in the Coinbase card, the cash limit warning and net worth. Both stay at Coinbase; they can't be sent to a Ledger from here."),
+        ],
+        "fixes": [],
+    },
+    {
         "version": "0.9.3",
         "build": 37,
         "date": "2026-12-16",

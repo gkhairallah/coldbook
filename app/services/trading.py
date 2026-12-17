@@ -30,7 +30,7 @@ from decimal import ROUND_DOWN, Decimal
 import httpx
 from sqlmodel import Session, select
 
-from app.assets import ASSETS
+from app.assets import ASSETS, ORDER, STABLECOINS
 from app.models import DcaPlan, TradeOrder, utcnow
 from app.services import accounts as acc
 from app.services.coinbase import CoinbaseApiError, CoinbaseAuthError, CoinbaseClient, CoinbaseUnreachable
@@ -39,6 +39,13 @@ log = logging.getLogger(__name__)
 
 BROKERAGE = "/api/v3/brokerage"
 FUNDING = ("USD", "USDC")
+# Coins the buy form offers: every tracked coin, then the dollar stablecoins. Tether trades on its own order book
+# (USDT-USD, USDT-USDC) like any coin. USDC has no order book against USD: Coinbase converts USD to USDC 1:1
+# through its Convert API (free, instant), so a USDC "buy" is a conversion (mode "convert").
+BUYABLE = (*ORDER, *STABLECOINS)
+CONVERT = "convert"
+CONVERT_PAIR = "USD-USDC"  # TradeOrder.product_id of a conversion (not a Coinbase product)
+MAX_CONVERT_FEE = Decimal("0.01")  # refuse a conversion Coinbase would charge more than 1% for
 MODES = ("maker", "market")
 FALLBACKS = ("market", "reprice")
 MAX_REPRICES = 6
@@ -233,11 +240,19 @@ def _fmt(x: Decimal) -> str:
 
 
 def product_id(asset: str, funding: str) -> str:
-    if asset not in ASSETS:
+    if asset not in BUYABLE:
         raise TradingError("Unsupported coin")
     if funding not in FUNDING:
         raise TradingError("Pay with USD or USDC")
+    if asset == "USDC":
+        if funding != "USD":
+            raise TradingError("USDC is bought with US dollars.")
+        return CONVERT_PAIR
     return f"{asset}-{funding}"
+
+
+def is_convert(o_or_pid) -> bool:
+    return (o_or_pid if isinstance(o_or_pid, str) else o_or_pid.product_id) == CONVERT_PAIR
 
 
 def order_config(c: CoinbaseClient, pid: str, quote: Decimal, kind: str, window_min: int) -> tuple[dict, dict]:
@@ -282,6 +297,8 @@ def preview(s: Session, asset: str, funding: str, amount: float, mode: str, fall
     pid = product_id(asset, funding)
     c = trade_client(portfolio)
     lim = limits(s)
+    if is_convert(pid):
+        return _remember(_convert_preview(c, asset, funding, amount, portfolio))
     cfg, info = order_config(c, pid, Decimal(str(amount)), mode, lim["maker_window_min"])
     pv = c.post(f"{BROKERAGE}/orders/preview", {"product_id": pid, "side": "BUY", "order_configuration": cfg})
     errs = [str(e) for e in (pv.get("errs") or []) if e and str(e) not in ("PREVIEW_INVALID_UNKNOWN",)]
@@ -299,11 +316,15 @@ def preview(s: Session, asset: str, funding: str, amount: float, mode: str, fall
         "errors": errs, "warning": [str(w) for w in (pv.get("warning") or []) if w],
         "window_min": lim["maker_window_min"],
     }
+    return _remember(out)
+
+
+def _remember(out: dict) -> dict:
     with _lock:
         now = time.time()
         for k in [k for k, (t, _) in _previews.items() if now - t > PREVIEW_TTL]:
             _previews.pop(k, None)
-        _previews[token] = (now, out)
+        _previews[out["token"]] = (now, out)
     return out
 
 
@@ -316,6 +337,139 @@ def confirm(s: Session, token: str) -> TradeOrder:
         raise TradingError("Coinbase flagged this order: " + ", ".join(q["errors"]))
     return place(s, q["asset"], q["funding"], q["amount_usd"], q["mode"], q["fallback"],
                  max_price=Decimal(str(q["ask"])) * Decimal("1.01"), portfolio=q.get("portfolio", "primary"))
+
+
+# ---------------------------------------------------------------------------
+# USDC: a conversion from USD, not an order (POST /convert/quote, then POST /convert/trade/{id})
+# ---------------------------------------------------------------------------
+
+def _amount(d: dict | None) -> tuple[Decimal, str]:
+    d = d or {}
+    v = d.get("value") if "value" in d else d.get("amount")
+    try:
+        return Decimal(str(v or "0")), str(d.get("currency") or "")
+    except Exception:
+        return Decimal(0), str(d.get("currency") or "")
+
+
+def _convert_accounts(c: CoinbaseClient, src: str, dst: str) -> tuple[str, str]:
+    """Account uuids of the two currencies in the key's portfolio, else the currency codes (which the
+    Convert API also accepts)."""
+    from app.services.coinbase import v3_accounts
+
+    try:
+        ids = {a.get("currency"): a.get("uuid") for a in v3_accounts(c) if a.get("uuid")}
+    except CoinbaseApiError:
+        ids = {}
+    return ids.get(src) or src, ids.get(dst) or dst
+
+
+def _convert_quote(c: CoinbaseClient, amount: Decimal, src: str = "USD", dst: str = "USDC") -> dict:
+    """A conversion quote: nothing moves until it is committed."""
+    frm, to = _convert_accounts(c, src, dst)
+    try:
+        d = c.post(f"{BROKERAGE}/convert/quote", {"from_account": frm, "to_account": to, "amount": _fmt(amount)})
+    except CoinbaseApiError:
+        if (frm, to) == (src, dst):
+            raise
+        frm, to = src, dst  # the API's docs name the currency codes; try them before giving up
+        d = c.post(f"{BROKERAGE}/convert/quote", {"from_account": frm, "to_account": to, "amount": _fmt(amount)})
+    d = (d or {}).get("trade") or {}
+    if not d.get("id"):
+        raise TradingError("Coinbase didn't return a USDC quote. Try again in a moment.")
+    fee, _ = _amount((d.get("total_fee") or {}).get("amount"))
+    got = None
+    for k in ("amount", "subtotal", "total"):  # the leg in the target currency is what arrives
+        v, cur = _amount(d.get(k))
+        if cur == dst and v > 0:
+            got = v
+            break
+    return {"id": d["id"], "from": frm, "to": to, "fee": fee, "get": got if got is not None else amount - fee,
+            "status": d.get("status") or ""}
+
+
+def _convert_preview(c: CoinbaseClient, asset: str, funding: str, amount: float, portfolio: str) -> dict:
+    q = _convert_quote(c, Decimal(str(amount)))
+    errs = []
+    if q["fee"] > Decimal(str(amount)) * MAX_CONVERT_FEE:
+        errs.append(f"Coinbase wants a ${_fmt(q['fee'])} fee to convert. Normally USD to USDC is free.")
+    return {"token": secrets.token_urlsafe(16), "asset": asset, "funding": funding, "portfolio": portfolio,
+            "product_id": CONVERT_PAIR, "amount_usd": amount, "mode": CONVERT, "fallback": "market",
+            "price": 1.0, "bid": 1.0, "ask": 1.0, "est_coins": float(q["get"]), "order_total": amount,
+            "fee": float(q["fee"]), "fee_rate": float(q["fee"] / Decimal(str(amount))) if amount else 0.0,
+            "errors": errs, "warning": [], "window_min": 0}
+
+
+def _convert(c: CoinbaseClient, o: TradeOrder) -> None:
+    """Quote and commit at once (a quote only lives for seconds). Never commits twice: the commit names one
+    quote, and a lost answer is looked up by that quote's id (see _follow_convert)."""
+    amount = Decimal(str(o.amount_usd))
+    q = _convert_quote(c, amount)
+    if q["fee"] > amount * MAX_CONVERT_FEE:
+        raise TradingError(f"Coinbase wants a ${_fmt(q['fee'])} fee to convert USD to USDC, so nothing was converted.")
+    a = {"convert_id": q["id"], "from": q["from"], "to": q["to"], "kind": CONVERT, "price": 1.0,
+         "status": UNCONFIRMED, "filled_size": "0", "filled_value": "0", "fees": "0", "at": utcnow().isoformat()}
+    o.attempts = json.dumps([a])
+    o.status = "working"
+    try:
+        d = (c.post(f"{BROKERAGE}/convert/trade/{q['id']}", {"from_account": q["from"], "to_account": q["to"]})
+             or {}).get("trade") or {}
+    except CoinbaseUnreachable:
+        o.error = "Couldn't reach Coinbase to confirm this conversion. Checking again shortly."
+        return
+    _convert_result(o, a, d, q)
+
+
+def _convert_result(o: TradeOrder, a: dict, d: dict, q: dict | None = None) -> None:
+    st = (d.get("status") or "").upper()
+    a["status"] = st or a["status"]
+    if st == "TRADE_STATUS_COMPLETED":
+        fee, _ = _amount((d.get("total_fee") or {}).get("amount"))
+        if q is not None and not fee:
+            fee = q["fee"]
+        got = None
+        for k in ("amount", "subtotal", "total"):
+            v, cur = _amount(d.get(k))
+            if cur == "USDC" and v > 0:
+                got = v
+                break
+        if got is None:
+            got = q["get"] if q is not None else Decimal(str(o.amount_usd)) - fee
+        a.update(filled_size=_fmt(got), filled_value=_fmt(Decimal(str(o.amount_usd)) - fee), fees=_fmt(fee))
+        o.attempts = json.dumps([a])
+        _totals(o, [a])
+        o.status, o.error, o.deadline = "filled", None, None
+    elif st == "TRADE_STATUS_CANCELED":
+        o.attempts = json.dumps([a])
+        why = str(d.get("cancellation_reason") or "")[:200]
+        o.status, o.error = "failed", why or "Coinbase cancelled the conversion. Nothing was converted."
+    else:  # created or started: Coinbase is still working on it
+        o.attempts = json.dumps([a])
+        o.status = "working"
+
+
+def _follow_convert(o: TradeOrder, c: CoinbaseClient, now: datetime) -> None:
+    """Read only: looks the conversion up, never commits it again."""
+    atts = _attempts(o)
+    if not atts:
+        o.status = "failed"
+        return
+    a = atts[-1]
+    try:
+        d = (c.get(f"{BROKERAGE}/convert/trade/{a['convert_id']}?from_account={a['from']}&to_account={a['to']}")
+             or {}).get("trade") or {}
+    except CoinbaseApiError:
+        d = {}
+    _convert_result(o, a, d)
+    if o.status != "working":
+        return
+    at = datetime.fromisoformat(a["at"])
+    at = at.replace(tzinfo=timezone.utc) if at.tzinfo is None else at
+    if (d.get("status") or "").upper() in ("", "TRADE_STATUS_CREATED", "TRADE_STATUS_UNSPECIFIED") \
+            and now - at >= CONFIRM_GIVE_UP:
+        a["status"] = NOT_PLACED
+        o.attempts = json.dumps([a])
+        o.status, o.error = "failed", "Coinbase never received this conversion, so nothing was converted."
 
 
 def place(s: Session, asset: str, funding: str, amount: float, mode: str, fallback: str = "market",
@@ -335,7 +489,11 @@ def place(s: Session, asset: str, funding: str, amount: float, mode: str, fallba
         s.commit()
         s.refresh(o)
         try:
-            _submit(s, c, o, mode, max_price=max_price)
+            if is_convert(o):
+                o.mode = CONVERT
+                _convert(c, o)
+            else:
+                _submit(s, c, o, mode, max_price=max_price)
         except (TradingError, CoinbaseApiError, CoinbaseAuthError) as exc:
             o.status, o.error = "failed", str(exc)
         except CoinbaseUnreachable as exc:  # before the order was sent (quotes, product info): nothing placed
@@ -464,6 +622,9 @@ def _finish(o: TradeOrder, c: CoinbaseClient) -> bool:
 
 def follow(s: Session, o: TradeOrder, c: CoinbaseClient, now: datetime | None = None) -> None:
     now = now or utcnow()
+    if is_convert(o):
+        _follow_convert(o, c, now)
+        return
     atts = _attempts(o)
     if atts and atts[-1].get("status") == UNCONFIRMED:
         _confirm(c, o, atts[-1], now)
@@ -572,6 +733,8 @@ def stop_all(s: Session) -> int:
             c = clients[o.portfolio]
             if c is None:
                 continue
+            if is_convert(o):
+                continue  # a conversion is instant: nothing to cancel, the tick finds how it ended
             atts = _attempts(o)
             for a in atts:
                 if a.get("status") == UNCONFIRMED:  # find it first, so it can be cancelled too

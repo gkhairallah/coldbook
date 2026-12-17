@@ -21,10 +21,11 @@ from typing import Callable
 
 from sqlmodel import Session, select
 
+from app.assets import CASH
 from app.models import CoinbaseTx, TaxImport
 from app.services.tax import CB, CB2, PRO
 
-USDLIKE = {"USD", "USDC"}
+USDLIKE = set(CASH)
 PriceFn = Callable[[str, datetime], float | None]
 
 

@@ -31,10 +31,11 @@ from zoneinfo import ZoneInfo
 from sqlmodel import Session, select
 
 from app.assets import ASSETS
+from app.assets import CASH as CASH_CODES
 from app.models import CoinbaseTx, ManualBasis, PortfolioMove, SendRequest, Setting, Source, TaxImport, Transaction, TxType
 from app.services import ownership as own
 
-CASH = {"USD", "USDC"}
+CASH = set(CASH_CODES)
 CB, PRO, LEDGER, OUTSIDE = "Coinbase", "Coinbase Pro", "Ledger", "Outside wallets"
 CB2 = "Coinbase (2nd login)"  # a Coinbase statement CSV from a login the API key can't see
 BROKERS = {CB, PRO, CB2}
