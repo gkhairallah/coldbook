@@ -178,12 +178,25 @@ window.ColdbookImportWizard = (api, H) => {
       if (this.xl.busy) return;
       this.xl.busy = true; this.xl.err = "";
       try {
-        w.report = await api("/api/book/import/preview", "POST", { token: w.token, recipe: w.recipe });
+        w.report = await api("/api/book/import/preview", "POST", { token: w.token, recipe: w.recipe, accounts: w.accounts || null });
         w.tab = (["transactions", "balances", "holdings", "accounts"].find((k) => w.report.samples[k].length)) || "";
         if (!w.saveName) w.saveName = w.saved ? w.saved.name : w.file_name.replace(/\.[a-z]+$/i, "");
         w.step = 3;
       } catch (e) { this.xl.err = e.message; }
       if (this.xl) this.xl.busy = false;
+    },
+    // Which account an account in the file goes to: "new" or an account id. The counts are worked out again.
+    async wzMatch(fa, value) {
+      const w = this.xl.wiz;
+      w.accounts = { ...(w.accounts || {}), [fa.key]: value === "new" ? "new" : +value };
+      await this.wzCheck();
+    },
+    async wzLoadMatches() {
+      try { const d = await api("/api/book/import/account-matches"); if (this.xl) this.xl.matches = d.matches; } catch (_) {}
+    },
+    async wzForgetMatch(m) {
+      try { this.xl.matches = (await api("/api/book/import/account-matches?key=" + encodeURIComponent(m.key), "DELETE")).matches; this.say("The next import asks again"); }
+      catch (e) { this.xl.err = e.message; }
     },
     wzSampleCols() {
       const rows = this.xl.wiz.report.samples[this.xl.wiz.tab] || [];
@@ -202,7 +215,7 @@ window.ColdbookImportWizard = (api, H) => {
       if (this.xl.busy) return;
       this.xl.busy = true; this.xl.err = "";
       try {
-        const body = { token: w.token, recipe: w.recipe };
+        const body = { token: w.token, recipe: w.recipe, accounts: w.accounts || null };
         if (w.saveOn && w.saveName.trim()) body.save_as = w.saveName.trim();
         else if (w.usingSaved && w.saved) body.recipe_id = w.saved.id;
         const r = await api("/api/book/import/run", "POST", body);

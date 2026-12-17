@@ -1081,6 +1081,17 @@
               </div>
             </div>
           </template>
+          <div class="ac-xl-imports" x-show="xl.matches.length">
+            <div class="ac-label">Remembered accounts</div>
+            <template x-for="m in xl.matches" :key="m.key">
+              <div class="ac-xl-import ac-wz-saved">
+                <span class="ac-xl-name" x-text="m.key"></span>
+                <span class="ac-hint" x-text="m.account ? 'goes to ' + m.account : 'its account was deleted'"></span>
+                <span class="ac-actions"><button type="button" class="btn btn-ghost" @click="wzForgetMatch(m)" title="The next file with this account asks again. Nothing you imported changes.">Reset</button></span>
+              </div>
+            </template>
+            <p class="ac-hint">Accounts in bank files that you sent to one of your accounts. Reset one and the next import asks again.</p>
+          </div>
           <div class="ac-xl-imports" x-show="xl.saved.length">
             <div class="ac-label">Saved mappings</div>
             <template x-for="r in xl.saved" :key="r.id">
@@ -1313,6 +1324,20 @@
                 <div class="ac-xl-file-h">
                   <span class="ac-modal-sub">What importing would do</span>
                   <span class="ac-hint" x-text="xlSummary(xl.wiz.report)"></span>
+                </div>
+                <div class="ac-wz-match" x-show="(xl.wiz.report.file_accounts || []).length">
+                  <div class="ac-label">Which account is this?</div>
+                  <p class="ac-hint">Pick where each account in the file goes. Coldbook remembers a match to an account with another name, so the next download from the same account goes there by itself.</p>
+                  <template x-for="fa in (xl.wiz.report.file_accounts || [])" :key="fa.key">
+                    <div class="ac-wz-match-row">
+                      <span class="ac-wz-match-name" x-text="fa.name"></span>
+                      <select class="input ac-input" :aria-label="'Where ' + fa.name + ' goes'" @change="wzMatch(fa, $event.target.value)" :disabled="xl.busy">
+                        <option value="new" :selected="!fa.account_id" x-text="'New account: ' + fa.name"></option>
+                        <template x-for="t in xl.wiz.report.targets" :key="t.id"><option :value="String(t.id)" :selected="fa.account_id === t.id" x-text="t.name"></option></template>
+                      </select>
+                      <span class="ac-hint" x-text="fa.how === 'remembered' ? 'Remembered from last time' : fa.how === 'same name' ? 'Same name' : ''"></span>
+                    </div>
+                  </template>
                 </div>
                 {{ report('xl.wiz.report') }}
                 <div class="ac-stack" x-show="xl.wiz.tab">
