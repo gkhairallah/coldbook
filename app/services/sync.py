@@ -342,7 +342,8 @@ def failure_alerts(s: Session) -> list[dict]:
         streaks = json.loads(kv_get(s, STREAKS) or "{}")
     except ValueError:
         return []
-    names = {"COINBASE": "Coinbase", "COPILOT": "Copilot Money", "WORKBOOK": "The Excel workbook", "SYNC": "Sync"}
+    names = {"COINBASE": "Coinbase", "COPILOT": "Copilot Money", "WORKBOOK": "The Excel workbook", "PLAID": "Plaid",
+             "SYNC": "Sync"}
     out = []
     for code, v in streaks.items():
         if int(v.get("count", 0)) >= ALERT_AFTER:
@@ -490,6 +491,29 @@ def run_sync(s: Session, settings: Settings | None = None, *, clients: dict | No
                 st = s.get(SyncState, Source.LEDGER) or st
                 errors["COPILOT"] = (str(exc) or type(exc).__name__)[:200]
 
+        # Plaid plugin (your own Plaid keys): every linked bank login, at most every few hours unless forced from
+        # its card. One login failing is reported and leaves the others alone.
+        if plugins.is_on(s, "plaid"):
+            from app.plugins.plaid import service as plaid
+
+            def pl_progress(name: str):
+                st.message = f"Plaid: {name}"
+                s.commit()
+
+            try:
+                pr = plaid.sync_all(s, progress=pl_progress)
+                if pr is not None:
+                    if pr["errors"]:
+                        errors["PLAID"] = "; ".join(f"{k}: {v}" for k, v in pr["errors"].items())[:200]
+                    if pr["items"]:
+                        done.append("PLAID")
+                st = s.get(SyncState, Source.LEDGER) or st
+            except Exception as exc:
+                log.error("Plaid sync failed: %s", type(exc).__name__)
+                s.rollback()
+                st = s.get(SyncState, Source.LEDGER) or st
+                errors["PLAID"] = (str(exc) or type(exc).__name__)[:200]
+
         # The Excel workbook linked on the Accounts page, if any: read again when the file has changed. A file
         # that can't be read (open in Excel, moved) is reported like any other source and leaves its rows alone.
         try:
@@ -522,7 +546,8 @@ def run_sync(s: Session, settings: Settings | None = None, *, clients: dict | No
             st = s.get(SyncState, Source.LEDGER) or st
 
         def _name(code: str) -> str:
-            return {"COINBASE": "Coinbase", "COPILOT": "Copilot", "WORKBOOK": "Excel workbook"}.get(code) or ASSETS[code].name
+            return {"COINBASE": "Coinbase", "COPILOT": "Copilot", "WORKBOOK": "Excel workbook",
+                    "PLAID": "Plaid"}.get(code) or ASSETS[code].name
 
         if errors and not done:
             st.status = "error"

@@ -40,6 +40,19 @@ PLUGINS: dict[str, dict] = {
                    "on this computer.",
         "platforms": ["mac", "windows", "linux"],
     },
+    "plaid": {
+        "name": "Plaid bank connections",
+        "summary": "Links your own bank, card and loan logins through Plaid, with your own free Plaid developer "
+                   "account, so their balances and transactions come in by themselves. Good for a few personal "
+                   "logins when you don't use Copilot Money.",
+        "warning": "Your bank data goes through Plaid, a separate company you sign up with yourself, under Plaid's "
+                   "terms and prices. You sign in to your bank on Plaid's own page, so Coldbook never sees your bank "
+                   "password; your Plaid keys and each login's access key are kept in your system's key store. "
+                   "Plaid's free Trial plan allows 10 bank logins for the life of your Plaid account: removing one "
+                   "never gives its slot back, and moving to a paid plan can't be undone. This project isn't "
+                   "affiliated with or endorsed by Plaid.",
+        "platforms": ["mac", "windows", "linux"],
+    },
     "phone_access": {
         "name": "Phone access",
         "summary": "Open Coldbook from your own iPhone or Android phone, wherever you are, through Tailscale: a "

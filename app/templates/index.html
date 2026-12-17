@@ -20,6 +20,7 @@
   <script src="/static/vendor/htmx.min.js" defer></script>
   <script src="/static/js/security.js?v={{ v }}" defer></script>
   <script src="/static/js/phone.js?v={{ v }}" defer></script>
+  <script src="/static/js/plaid.js?v={{ v }}" defer></script>
   <script src="/static/vendor/qrcode.js" defer></script>
   <script src="/static/js/demo.js?v={{ v }}" defer></script>
   <script src="/static/js/trade.js?v={{ v }}" defer></script>
@@ -1517,13 +1518,13 @@
               </template>
             </div>
 
-            <div x-show="setTab === 'plugins'" class="space-y-8 settings-pane" x-init="$watch('setTab', (t) => t === 'plugins' && loadPhone())">
+            <div x-show="setTab === 'plugins'" class="space-y-8 settings-pane" x-init="$watch('setTab', (t) => t === 'plugins' && (loadPhone(), loadPlaid()))">
               <div><div class="settings-h">Plugins</div><p class="settings-p">Optional extras, all off until you turn them on. They may depend on other companies' apps that can change at any time.</p></div>
               <template x-for="pl in plugins" :key="pl.id">
                 <section class="rounded-2xl border border-line bg-white/[0.02] p-4 space-y-3">
                   <div class="flex items-center gap-3">
                     <div class="flex-1 min-w-0">
-                      <div class="text-[14px] font-semibold flex items-center gap-2"><span x-text="pl.name"></span><span class="pill bg-white/5 text-fg-3" x-text="pl.id === 'ai_import' ? 'Sends data out' : 'Experimental'">Experimental</span></div>
+                      <div class="text-[14px] font-semibold flex items-center gap-2"><span x-text="pl.name"></span><span class="pill bg-white/5 text-fg-3" x-text="pl.id === 'ai_import' || pl.id === 'plaid' ? 'Sends data out' : 'Experimental'">Experimental</span></div>
                       <div class="text-[12px] text-fg-3 leading-relaxed mt-0.5" x-text="pl.summary"></div>
                     </div>
                     <span class="pill shrink-0" :class="pl.enabled ? 'bg-white/5 text-in' : 'bg-white/5 text-fg-3'" x-text="pl.enabled ? 'On' : 'Off'"></span>
@@ -1633,6 +1634,15 @@
                   </template>
                   <template x-if="pl.enabled && pl.id === 'phone_access'">
                     {% include "_phone_card.html" %}
+                  </template>
+                  <template x-if="pl.enabled && pl.id === 'plaid'">
+                    {% include "_plaid_card.html" %}
+                  </template>
+                  <template x-if="pl.enabled && pl.id === 'plaid'">
+                    <div class="flex items-center justify-between gap-3">
+                      <span class="text-[12px] text-fg-3">Turning it off stops syncing. Linked banks, their keys and their accounts stay until you remove them.</span>
+                      <button class="btn btn-ghost !h-8 shrink-0" @click="setPlugin(pl, false)">Turn off</button>
+                    </div>
                   </template>
                   <template x-if="pl.enabled && pl.id === 'copilot_money'">
                     <div class="flex items-center justify-between gap-3">

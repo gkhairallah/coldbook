@@ -1,0 +1,88 @@
+{# Settings → Plugins → Plaid bank connections (plaid.js). One root element: it sits in an x-if template. #}
+<div class="pl space-y-4">
+  <template x-if="!plaid"><div class="skeleton h-24"></div></template>
+  <template x-if="plaid">
+    <div class="space-y-4">
+      <details class="pl-help" :open="!plaid.keys_saved">
+        <summary>How to set up Plaid, and the Trial plan's limits</summary>
+        <ol class="pl-steps">
+          <li><b>Make a free Plaid account</b> at <span class="font-mono">dashboard.plaid.com/signup</span>. Sign up as an individual for your own accounts. US and Canadian accounts made since April 2026 start on the free <b>Trial</b> plan.</li>
+          <li><b>Copy your keys</b> from Plaid's Dashboard → Developers → Keys: the <span class="font-mono">client_id</span> and a secret. Sandbox and Production each have their own secret.</li>
+          <li><b>Try it on test banks first.</b> Keep the environment on Sandbox, save the Sandbox secret, press Link a bank and pick any bank. Sign in with user name <span class="font-mono">user_good</span> and password <span class="font-mono">pass_good</span>. Nothing real is touched, and test logins don't count against the Trial.</li>
+          <li><b>Then link your real banks.</b> In Plaid's Dashboard, ask for Production access if it asks you to. Then choose Production here, save the Production secret and link each bank. You sign in on Plaid's own page, which opens in a new tab, so Coldbook never sees your bank password.</li>
+        </ol>
+        <ul class="pl-limits">
+          <li><b>10 bank logins in all, for the life of your Plaid account.</b> One login can hold several accounts (checking, savings and a card at the same bank).</li>
+          <li><b>Removing a login doesn't give its slot back.</b> Linking the same bank again uses a new slot, so when a bank asks you to sign in again, press <b>Reconnect</b>. That repairs the same login for free.</li>
+          <li><b>Moving to a paid plan can't be undone.</b> Plaid's pay-as-you-go prices for individuals appear only on its Production request form. Expect a few dollars a month per login.</li>
+          <li>Coldbook asks Plaid for new data at most every <span x-text="plaid.min_interval_hours"></span> hours, plus whenever you press Sync now. Plaid updates bank data on its own a few times a day. <b>Refresh</b> asks the bank right away, and Plaid charges for each refresh on paid plans.</li>
+          <li>New logins bring up to 2 years of transactions, depending on the bank. They can take a few minutes to arrive.</li>
+        </ul>
+      </details>
+
+      <div class="space-y-2.5">
+        <div class="flex items-center gap-3 flex-wrap">
+          <span class="text-[12.5px] text-fg-3">Environment</span>
+          <div class="seg" role="group" aria-label="Plaid environment">
+            <button type="button" :aria-pressed="plaid.env === 'sandbox' ? 'true' : 'false'" @click="plEnv('sandbox')" :disabled="plBusy">Sandbox (test banks)</button>
+            <button type="button" :aria-pressed="plaid.env === 'production' ? 'true' : 'false'" @click="plEnv('production')" :disabled="plBusy">Production (real banks)</button>
+          </div>
+        </div>
+        <template x-if="plaid.keys_saved && !plEditKeys">
+          <div class="flex items-center gap-3">
+            <div class="flex-1 min-w-0"><div class="text-[13.5px] font-semibold">Plaid keys saved</div><div class="text-[12px] text-fg-3">Kept in {{ P.your_keystore }}. They are never shown again, here or anywhere else.</div></div>
+            <button class="btn btn-ghost !h-8 shrink-0" @click="plEditKeys = true">Replace</button>
+            <button class="btn btn-ghost !h-8 shrink-0" :class="confirmRemove === 'plaid' && '!text-danger'" @click="confirmRemove === 'plaid' ? plRemoveKeys() : (confirmRemove = 'plaid', setTimeout(() => confirmRemove === 'plaid' && (confirmRemove = null), 4000))" x-text="confirmRemove === 'plaid' ? 'Confirm' : 'Remove'"></button>
+          </div>
+        </template>
+        <template x-if="!plaid.keys_saved || plEditKeys">
+          <form class="space-y-2" @submit.prevent="plSaveKeys()" autocomplete="off">
+            <input x-ref="plId" class="input !pl-3 font-mono !text-[12px]" placeholder="client_id" autocomplete="off" spellcheck="false" aria-label="Plaid client_id">
+            <div class="flex gap-2">
+              <input x-ref="plSecret" type="password" class="input !pl-3 font-mono !text-[12px]" :placeholder="(plaid.env === 'production' ? 'Production' : 'Sandbox') + ' secret'" autocomplete="off" aria-label="Plaid secret">
+              <button type="submit" class="btn btn-primary !h-[34px] shrink-0" :disabled="plBusy">Save</button>
+              <button type="button" class="btn btn-ghost !h-[34px] shrink-0" x-show="plaid.keys_saved" @click="plEditKeys = false">Cancel</button>
+            </div>
+            <p class="text-[12px] text-fg-3">The secret must match the environment chosen above.</p>
+          </form>
+        </template>
+      </div>
+
+      <div class="pl-trial" x-show="plaid.env === 'production'">
+        <div class="pl-meter" role="img" :aria-label="plaid.created.production + ' of ' + plaid.trial_items + ' Trial logins used'"><span :style="`width:${Math.min(100, plaid.created.production / plaid.trial_items * 100)}%`" :class="plaid.created.production >= plaid.trial_items - 2 && 'is-low'"></span></div>
+        <div class="text-[12px] text-fg-3"><span class="text-fg-2 font-semibold" x-text="plaid.created.production + ' of ' + plaid.trial_items"></span> Trial logins used by this Coldbook. Plaid's Dashboard has the official count, including logins made elsewhere with the same keys.</div>
+      </div>
+
+      <div class="space-y-2" x-show="plaid.keys_saved">
+        <ul class="cp-tx-list pl-items" x-show="plItems().length">
+          <template x-for="it in plItems()" :key="it.item_id">
+            <li>
+              <span class="pl-name" x-text="it.institution"></span>
+              <span class="pill bg-white/5" :class="it.status === 'ok' ? 'text-in' : 'text-danger'" x-text="it.status === 'ok' ? 'Working' : it.status === 'login_required' ? 'Sign in again' : 'Problem'"></span>
+              <span class="cp-tx-dates" x-text="it.accounts + (it.accounts === 1 ? ' account' : ' accounts') + (it.last_sync ? ' · synced ' + relTime(it.last_sync) : '')"></span>
+              <span class="pl-err" x-show="it.error" x-text="it.error"></span>
+              <span class="pl-acts">
+                <button class="btn !h-7" :class="it.status === 'login_required' ? 'btn-primary' : 'btn-ghost'" @click="plLink(it.item_id)" :disabled="plBusy || plWaiting">Reconnect</button>
+                <button class="btn btn-ghost !h-7" @click="plRefresh(it)" :disabled="plBusy">Refresh</button>
+                <button class="btn btn-ghost !h-7" :class="plConfirm === it.item_id && '!text-danger'" @click="plConfirm === it.item_id ? plRemove(it) : (plConfirm = it.item_id, setTimeout(() => plConfirm === it.item_id && (plConfirm = null), 6000))" x-text="plConfirm === it.item_id ? 'Confirm' : 'Remove'"></button>
+              </span>
+              <span class="pl-err" x-show="plConfirm === it.item_id">
+                <label class="inline-flex items-center gap-1.5"><input type="checkbox" x-model="plKeepRows"> Keep its accounts and transactions as accounts I keep by hand</label>
+                <span x-show="plaid.env === 'production'"> Removing doesn't give the Trial slot back.</span>
+              </span>
+            </li>
+          </template>
+        </ul>
+        <p class="text-[12px] text-fg-3" x-show="!plItems().length && !plWaiting" x-text="plaid.env === 'sandbox' ? 'No test banks linked yet.' : 'No banks linked yet.'"></p>
+        <p class="ph-note" x-show="plWaiting">Finish signing in on Plaid's page, in the tab that just opened. This card updates by itself when you're done. <button class="underline" @click="plCancel()">Stop waiting</button></p>
+        <div class="flex gap-2 flex-wrap">
+          <button class="btn btn-primary !h-8" @click="plLink()" :disabled="plBusy || plWaiting">Link a bank</button>
+          <button class="btn btn-ghost !h-8" @click="plSync()" :disabled="plBusy || !plItems().length" x-text="plBusy === 'sync' ? 'Syncing…' : 'Sync now'"></button>
+        </div>
+        <p class="text-[12px] text-fg-3">Linked accounts show up on the Accounts page, marked Plaid. Categories, notes, tags and splits you set there are kept, and each sync only updates the date, amount and pending state from the bank.</p>
+      </div>
+
+      <div class="text-[12.5px] text-danger" x-show="plErr" x-text="plErr"></div>
+    </div>
+  </template>
+</div>

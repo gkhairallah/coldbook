@@ -2630,6 +2630,21 @@ html.light .sync-alert { color: #92400e; background: rgba(245,158,11,.12); borde
 .cph-row .cp-tx-name { flex: 1 1 160px; white-space: normal; overflow: visible; overflow-wrap: anywhere; }
 .cph-select { flex: 0 1 240px; min-width: 0; font-size: 12.5px; }
 
+/* Settings → Plugins → Plaid bank connections (_plaid_card.html) */
+.pl-help { font-size: 12.5px; line-height: 1.55; color: var(--color-fg-3); border: 1px solid var(--color-line); border-radius: 12px; padding: 10px 12px; }
+.pl-help summary { cursor: pointer; color: var(--color-fg-2); font-weight: 600; }
+.pl-help b { color: var(--color-fg-2); font-weight: 600; }
+.pl-steps { margin: 10px 0 0; padding-left: 20px; list-style: decimal; display: flex; flex-direction: column; gap: 6px; }
+.pl-limits { margin: 10px 0 0; padding: 10px 0 0 18px; list-style: disc; display: flex; flex-direction: column; gap: 5px; border-top: 1px solid var(--color-line); }
+.pl-trial { display: flex; flex-direction: column; gap: 6px; }
+.pl-meter { height: 6px; border-radius: 99px; background: var(--color-ink-3); overflow: hidden; }
+.pl-meter span { display: block; height: 100%; border-radius: 99px; background: var(--color-in); transition: width 400ms var(--ease-spring, ease); }
+.pl-meter span.is-low { background: var(--color-danger); }
+.pl-items li { font-size: 12px; }
+.pl-name { flex: 1 1 160px; min-width: 0; color: var(--color-fg-2); font-weight: 600; overflow-wrap: anywhere; }
+.pl-err { flex-basis: 100%; color: var(--color-fg-3); }
+.pl-acts { display: flex; flex-wrap: wrap; gap: 6px; flex-basis: 100%; padding-top: 4px; }
+html.light .pl-meter { background: rgb(0 0 0 / 0.08); }
 /* Import wizard, Check step: which account each account in the file goes to */
 .ac-wz-match { display: flex; flex-direction: column; gap: 8px; padding: 12px; border: 1px solid var(--color-line); border-radius: 14px; background: rgb(255 255 255 / 0.02); }
 .ac-wz-match-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; }
