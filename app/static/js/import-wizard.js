@@ -227,6 +227,7 @@ window.ColdbookImportWizard = (api, H) => {
     async wzUndo() {
       const w = this.xl.wiz;
       if (!w.done || !w.done.batch || this.xl.busy) return;
+      if (!this.xlUndoAsk(w.done.batch)) return;
       this.xl.busy = true; this.xl.err = "";
       try {
         const r = await api(`/api/book/imports/${w.done.batch.id}/undo`, "POST");

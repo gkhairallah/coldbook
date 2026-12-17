@@ -841,7 +841,12 @@
           } catch (e) { this.xl.err = e.message; }
           if (this.xl) this.xl.busy = false;
         },
+        xlUndoAsk(b) {
+          return confirm(`Undo the import of ${b.file_name || "this file"}? This removes the ${this.xlCount(b.new || 0, "row")} it added`
+            + `${b.changed ? " and puts back the values it changed" : ""}. Rows you edited since are kept.`);
+        },
         async xlUndo(b) {
+          if (!this.xlUndoAsk(b)) return;
           this.xl.busy = true; this.xl.err = "";
           try {
             const r = await api(`/api/book/imports/${b.id}/undo`, "POST");

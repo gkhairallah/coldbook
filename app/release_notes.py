@@ -21,7 +21,9 @@ RELEASES: list[dict] = [
             ("One place for accounts you keep by hand", "Manual accounts from Settings → Net worth, like a pension, are now regular accounts on the Accounts page. They moved by themselves with their whole balance history, their Mine or business share, their past on Performance and their reminder, so net worth doesn't change. Properties and precious metals stay under Net worth."),
             ("Balance reminders for any account", "Any account on the Accounts page can remind you to update its balance after a month, 3 months, 6 months or a year (Edit → More options). When it's due, the account says so and the dashboard lists it with a link straight to it."),
         ],
-        "fixes": [],
+        "fixes": [
+            "Undo this import now asks first, and says how many rows it will remove.",
+        ],
     },
     {
         "version": "0.10.0",
