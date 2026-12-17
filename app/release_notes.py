@@ -13,6 +13,17 @@ ROOT = Path(__file__).resolve().parent.parent
 
 RELEASES: list[dict] = [
     {
+        "version": "0.9.6",
+        "build": 40,
+        "date": "2026-12-17",
+        "title": "Bank statement downloads",
+        "highlights": [
+            ("OFX, QFX and QBO files", "Accounts → Import now reads the transaction downloads most banks and card issuers offer (\"Quicken\", \"QuickBooks\" or \"Money\" format), with every account in the file and its ending balance. Each transaction keeps the bank's own id, so importing the same month again, or an overlapping one, adds nothing twice. Accounts are named after the bank and the last 4 digits of the account number, never the whole number."),
+            ("Apple Card exports", "An Apple Card CSV (Wallet → Apple Card → Card Balance → Export Transactions, or card.apple.com) is recognized: purchases come in as money out, the merchant as the payee, and Apple's category with it. Citi card CSVs are recognized as cards too."),
+        ],
+        "fixes": [],
+    },
+    {
         "version": "0.9.5",
         "build": 39,
         "date": "2026-12-17",

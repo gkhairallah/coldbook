@@ -20,6 +20,7 @@ import re
 from datetime import date, datetime
 
 from app.services import import_wizard as iw
+from app.services import ofx
 from app.services import workbook as wb
 from app.services.workbook import _blank, _norm, _text
 
@@ -512,5 +513,39 @@ def guess(bk: iw.Book) -> dict:
             meta.update(confidence=0.5, reason="Coldbook couldn't tell what this sheet holds.")
         sheets.append(m)
         metas.append(meta)
+    _known_files(bk, sheets, metas)
     recipe = iw.validate({"version": iw.VERSION, "sheets": sheets}, bk)
     return {"recipe": recipe, "sheets": metas, "fingerprint": fingerprint(bk, recipe)}
+
+
+# Bank exports whose layout is known: the guess is corrected where a generic reading gets it wrong.
+_APPLE_CARD = ("transaction date", "clearing date", "description", "merchant", "category", "type", "amount (usd)")
+_CITI_CARD = ("status", "date", "description", "debit", "credit")
+
+
+def _heads(sh: iw.Sheet, m: dict) -> list[str]:
+    h = m.get("header_row") or 0
+    row = sh.grid[h - 1] if 0 < h <= sh.n_rows else []
+    return [str(v).strip().casefold() if v is not None else "" for v in row]
+
+
+def _known_files(bk: iw.Book, sheets: list[dict], metas: list[dict]) -> None:
+    for sh, m, meta in zip(bk.sheets, sheets, metas):
+        if not m.get("use"):
+            continue
+        heads = _heads(sh, m)
+        if bk.kind == "ofx" and m["kind"] == "transactions" and heads[:7] == [h.casefold() for h in ofx.TX_HEAD]:
+            m["columns"] = {"date": 0, "account": 1, "amount": 2, "payee": 3, "memo": 4, "id": 6}
+            meta["reason"] = "a bank statement download (OFX): the bank's own ids keep a second import from adding rows twice"
+        elif m["kind"] == "transactions" and all(h in heads for h in _APPLE_CARD):
+            col = {h: heads.index(h) for h in _APPLE_CARD}
+            m["columns"] = {"date": col["transaction date"], "amount": col["amount (usd)"], "payee": col["merchant"],
+                            "memo": col["description"], "category": col["category"]}
+            m["options"] = {**m.get("options", {}), "flip_sign": True, "amount_mode": "signed",
+                            "account": {"name": "Apple Card", "type": "credit"}}
+            meta["reason"] = "an Apple Card export: purchases are written as positive amounts there, so they're flipped"
+            meta["notes"] = [n for n in meta.get("notes", []) if "no account column" not in n]
+        elif m["kind"] == "transactions" and heads[:5] == list(_CITI_CARD):
+            acct = dict(m.get("options", {}).get("account") or {})
+            m["options"] = {**m.get("options", {}), "account": {**acct, "name": acct.get("name") or "Citi card", "type": "credit"}}
+            meta["reason"] = "a Citi card export: money out and money in columns"
