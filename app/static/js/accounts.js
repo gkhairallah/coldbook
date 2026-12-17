@@ -806,7 +806,7 @@
         // ---- Excel: template, one-time import, linked workbook, export -----------------
         async openExcel(mode = "") {
           this.xl = { mode, busy: false, err: "", drag: false, file: null, report: null, imports: [], link: null, path: "", test: null, unlinking: false,
-                      wiz: null, saved: [] };   // wiz: the import wizard for a file in another layout (import-wizard.js); saved: saved mappings
+                      wiz: null, saved: [], matches: [] };   // wiz: the import wizard for a file in another layout (import-wizard.js); saved: saved mappings
           await this.xlLoad();
           if (this.xl && !mode && this.xl.link && this.xl.link.linked) this.xl.mode = "link";
         },
@@ -821,7 +821,7 @@
             this.xlLinked = !!link.linked;
             if (this.xl) { this.xl.imports = imports.imports; this.xl.link = link; }
           } catch (e) { if (this.xl) this.xl.err = e.message; }
-          this.wzLoadSaved();
+          this.wzLoadSaved(); this.wzLoadMatches();
         },
         xlPick(mode) { this.xl.mode = this.xl.mode === mode ? "" : mode; this.xl.err = ""; },
         async xlSend(path, file) {

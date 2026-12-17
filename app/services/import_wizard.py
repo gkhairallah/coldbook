@@ -984,19 +984,128 @@ def samples(parsed: wb.Parsed, limit: int = 50) -> dict[str, list[dict]]:
     return out
 
 
-def preview(s: Session, bk: Book, recipe: dict) -> dict:
+# ---------------------------------------------------------------------------
+# Which account each account in the file goes to (remembered: Setting import:account_map)
+# ---------------------------------------------------------------------------
+
+ACCOUNT_MAP = "import:account_map"  # {name key in the file: LedgerAccount id}, e.g. "chase checking ··1234" -> 7
+
+
+def account_map(s: Session) -> dict[str, int]:
+    from app.models import Setting
+
+    row = s.get(Setting, ACCOUNT_MAP)
+    try:
+        v = json.loads(row.value) if row else {}
+    except ValueError:
+        v = {}
+    return {str(k): int(x) for k, x in v.items() if isinstance(x, int)} if isinstance(v, dict) else {}
+
+
+def _save_map(s: Session, m: dict[str, int]) -> None:
+    from app.models import Setting
+
+    row = s.get(Setting, ACCOUNT_MAP) or Setting(key=ACCOUNT_MAP, value="{}")
+    row.value = json.dumps(m)
+    s.add(row)
+
+
+def _targets(s: Session) -> dict[int, LedgerAccount]:
+    """Accounts a file's rows can go into: open ones that aren't kept by another source (Copilot, the workbook)."""
+    from app.models import LOCKED_SOURCES
+
+    return {a.id: a for a in s.exec(select(LedgerAccount).where(LedgerAccount.closed == False)  # noqa: E712
+                                    .order_by(LedgerAccount.name)).all() if a.source not in LOCKED_SOURCES}
+
+
+def account_matches(s: Session) -> list[dict]:
+    """The remembered matches, for the list under Accounts → Import (each can be forgotten)."""
+    accts = {a.id: a for a in s.exec(select(LedgerAccount)).all()}
+    return [{"key": k, "account_id": aid, "account": accts[aid].name if aid in accts else None}
+            for k, aid in sorted(account_map(s).items())]
+
+
+def forget_match(s: Session, key: str) -> list[dict]:
+    m = account_map(s)
+    m.pop(key, None)
+    _save_map(s, m)
+    s.commit()
+    return account_matches(s)
+
+
+def _file_accounts(parsed: wb.Parsed) -> list[str]:
+    names: dict[str, str] = {}
+    for key, field_ in (("accounts", "name"), ("transactions", "account"), ("balances", "account"),
+                        ("holdings", "account")):
+        for r in parsed.tables[key].rows:
+            n = r.get(field_)
+            if n:
+                names.setdefault(_key(n), n)
+    return list(names.values())
+
+
+def match_accounts(s: Session, parsed: wb.Parsed, choices: dict | None) -> list[dict]:
+    """Points the file's accounts at the accounts you chose (or remembered) and returns the list for the Check step.
+    `choices`: {name key: account id | "new"}. Without a choice: a remembered match, else the account with the same
+    name, else a new account. Rows are renamed in place, so the importer files them under the chosen account."""
+    choices = choices or {}
+    saved, targets = account_map(s), _targets(s)
+    by_name = {_key(a.name): a for a in targets.values()}
+    out, rename = [], {}
+    for name in _file_accounts(parsed):
+        k = _key(name)
+        pick, how = choices.get(k), "chosen"
+        if pick is None and saved.get(k) in targets:
+            pick, how = saved[k], "remembered"
+        if pick is None and k in by_name:
+            pick, how = by_name[k].id, "same name"
+        if pick in (None, "new") or (isinstance(pick, int) and pick not in targets):
+            out.append({"key": k, "name": name, "account_id": None, "how": "new"})
+            continue
+        t = targets[int(pick)]
+        out.append({"key": k, "name": name, "account_id": t.id, "account": t.name, "how": how})
+        if _key(t.name) != k:
+            rename[k] = t.name
+    if rename:
+        acc = parsed.tables["accounts"]
+        acc.rows = [r for r in acc.rows if _key(r["name"]) not in rename]
+        for key in ("transactions", "balances", "holdings"):
+            for r in parsed.tables[key].rows:
+                if r.get("account") and _key(r["account"]) in rename:
+                    r["account"] = rename[_key(r["account"])]
+    return out
+
+
+def _remember(s: Session, matched: list[dict]) -> None:
+    """Keeps every match to an account with another name; a file account sent to a new account is forgotten."""
+    m = account_map(s)
+    for x in matched:
+        if x["account_id"] and _key(x.get("account") or "") != x["key"]:
+            m[x["key"]] = x["account_id"]
+        elif x["how"] == "new":
+            m.pop(x["key"], None)
+    _save_map(s, m)
+
+
+def preview(s: Session, bk: Book, recipe: dict, accounts: dict | None = None) -> dict:
     """What importing with this mapping would do: counts, sample rows, problems. Writes nothing."""
     checked = validate(recipe, bk)
     parsed = execute(bk, checked, existing_accounts(s))
+    matched = match_accounts(s, parsed, accounts)
     report = wb.preview_parsed(s, parsed)
-    return {**report, "samples": samples(parsed), "recipe": checked}
+    return {**report, "samples": samples(parsed), "recipe": checked, "file_accounts": matched,
+            "targets": [{"id": a.id, "name": a.name, "category": a.category} for a in _targets(s).values()]}
 
 
-def run(s: Session, bk: Book, recipe: dict) -> dict:
+def run(s: Session, bk: Book, recipe: dict, accounts: dict | None = None) -> dict:
     """Import with this mapping: the workbook import's writer, under an ImportBatch of kind `wizard`."""
     checked = validate(recipe, bk)
     parsed = execute(bk, checked, existing_accounts(s))
+    matched = match_accounts(s, parsed, accounts)
     report = wb.import_parsed(s, parsed)
+    if not report.get("error"):
+        _remember(s, matched)
+        s.commit()
     return {**report, "recipe": checked}
 
 

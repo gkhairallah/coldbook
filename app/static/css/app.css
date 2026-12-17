@@ -2209,3 +2209,11 @@ html.light .pl-meter { background: rgb(0 0 0 / 0.08); }
 .due-link { color: var(--color-fg-2); overflow-wrap: anywhere; text-underline-offset: 2px; }
 .due-link:hover { color: var(--color-fg); text-decoration: underline; }
 .wrap-any { overflow-wrap: anywhere; }
+/* Import wizard, Check step: which account each account in the file goes to */
+.ac-wz-match { display: flex; flex-direction: column; gap: 8px; padding: 12px; border: 1px solid var(--color-line); border-radius: 14px; background: rgb(255 255 255 / 0.02); }
+.ac-wz-match-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; }
+.ac-wz-match-name { flex: 1 1 200px; min-width: 0; font-size: 13px; font-weight: 600; color: var(--color-fg-2); overflow-wrap: anywhere; }
+.ac-wz-match-row select { flex: 1 1 220px; width: auto; }
+.ac-wz-match-row .ac-hint { flex-basis: 100%; }
+.ac-wz-match-row .ac-hint:empty { display: none; }
+html.light .ac-wz-match { background: rgb(0 0 0 / 0.015); }

@@ -104,3 +104,39 @@ def test_apple_card_import(client):  # noqa: F811
     with _s() as s:
         rows = {t.payee: t.amount for t in s.exec(select(LedgerTx)).all()}
     assert rows["Blue Bottle Coffee"] == -6.5 and rows["Ach Deposit Internet Transfer"] == 250.0
+
+
+def test_file_account_goes_to_an_account_you_pick_and_is_remembered(client):  # noqa: F811
+    from tests.test_import_wizard import B, _inspect
+
+    r = client.post("/api/book/accounts", json={"name": "My savings", "category": "cash", "balance": 0,
+                                                "opening_date": "2026-01-01"}, headers=H)
+    mine = r.json()["id"]
+    d = _inspect(client, XML, "savings.ofx")
+    body = {"token": d["token"], "recipe": d["guess"]["recipe"]}
+    p = client.post(f"{B}/preview", json=body, headers=H).json()
+    fa = p["file_accounts"]
+    assert len(fa) == 1 and fa[0]["how"] == "new" and fa[0]["name"].endswith("··3210")
+    assert mine in [t["id"] for t in p["targets"]]
+    key = fa[0]["key"]
+    p = client.post(f"{B}/preview", json={**body, "accounts": {key: mine}}, headers=H).json()
+    cnt = lambda rep, key: next(x for x in rep["sheets"] if x["key"] == key)["new"]  # noqa: E731
+    assert p["file_accounts"][0]["account_id"] == mine and cnt(p, "accounts") == 0
+    r = client.post(f"{B}/run", json={**body, "accounts": {key: mine}}, headers=H)
+    assert r.status_code == 200, r.text
+    with _s() as s:
+        assert not s.exec(select(LedgerAccount).where(LedgerAccount.name.endswith("3210"))).all()
+        rows = s.exec(select(LedgerTx).where(LedgerTx.account_id == mine)).all()
+        assert [t.amount for t in rows] == [4.12]
+        assert s.exec(select(BalancePoint).where(BalancePoint.account_id == mine)).one().balance == 10004.12
+    m = client.get(f"{B}/account-matches", headers=H).json()["matches"]
+    assert m == [{"key": key, "account_id": mine, "account": "My savings"}]
+    # The next download of the same account goes there by itself, and nothing is added twice.
+    d2 = _inspect(client, XML, "savings.ofx")
+    p2 = client.post(f"{B}/preview", json={"token": d2["token"], "recipe": d2["guess"]["recipe"]}, headers=H).json()
+    assert p2["file_accounts"][0]["how"] == "remembered" and p2["file_accounts"][0]["account_id"] == mine
+    assert cnt(p2, "transactions") == 0 and p2["nothing_to_do"]
+    # Reset: it asks again.
+    assert client.delete(f"{B}/account-matches", params={"key": key}, headers=H).json()["matches"] == []
+    p3 = client.post(f"{B}/preview", json={"token": d2["token"], "recipe": d2["guess"]["recipe"]}, headers=H).json()
+    assert p3["file_accounts"][0]["how"] == "new"
