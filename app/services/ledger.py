@@ -27,6 +27,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import logging
 import math
 import re
 from datetime import date, datetime, timedelta
@@ -39,6 +40,8 @@ from app.models import (LOCKED_SOURCES, BalancePoint, Category, Holding, LedgerA
 from app.models import Budget, HoldingDay, TxSplit
 from app.services import looks
 from app.services.networth import CATEGORIES
+
+log = logging.getLogger(__name__)
 
 REF = "ledger_account:"  # snapshot ref and ownership key prefix
 ACCOUNT_CATEGORIES = ("cash", "investment", "retirement", "credit", "loan", "other")
@@ -209,6 +212,92 @@ def _cash_on(s: Session, a: LedgerAccount, day: date) -> tuple[float | None, dat
     return _sign(a) * a.opening_balance + total, max(known) if known else None, bool(n)
 
 
+def last_update(s: Session, a: LedgerAccount) -> date | None:
+    """The day of the account's latest entered balance (its start when it has none)."""
+    d = s.exec(select(func.max(BalancePoint.date)).where(BalancePoint.account_id == a.id)).one()
+    return d or a.opening_date
+
+
+def update_due(s: Session, a: LedgerAccount, day: date | None = None) -> bool:
+    """An account with a reminder whose balance is older than its reminder (closed ones never nag)."""
+    if not a.remind_days or a.closed or a.id is None:
+        return False
+    last = last_update(s, a)
+    return last is None or ((day or today()) - last).days > a.remind_days
+
+
+def due_for_update(s: Session) -> list[dict]:
+    """{id, name, last} for every account whose balance needs updating (the dashboard's reminder)."""
+    out = []
+    for a in s.exec(select(LedgerAccount).where(LedgerAccount.remind_days > 0, LedgerAccount.closed == False)  # noqa: E712
+                    .order_by(LedgerAccount.id)).all():
+        if update_due(s, a):
+            last = last_update(s, a)
+            out.append({"id": a.id, "name": a.name, "last": last.isoformat() if last else None})
+    return out
+
+
+def move_manual_accounts(s: Session) -> int:
+    """Every account kept in Settings → Net worth → Manual accounts (before 0.10.1) becomes an Accounts-page account you keep
+    by hand, with its balance history as dated balances, its reminder, its counted switch and notes. Its Mine /
+    business share, its history on Performance and a "leave out" there follow it to the new account. Returns how
+    many moved."""
+    from app.models import ManualAccount, ManualBalance, Snapshot
+
+    olds = list(s.exec(select(ManualAccount).order_by(ManualAccount.id)).all())
+    if not olds:
+        return 0
+    renames: dict[str, str] = {}
+    for m in olds:
+        hist = list(s.exec(select(ManualBalance).where(ManualBalance.account_id == m.id)
+                           .order_by(ManualBalance.as_of, ManualBalance.id)).all())
+        points: dict[date, float] = {h.as_of: h.balance for h in hist}  # the last update of a day wins
+        if m.as_of is not None:
+            points[m.as_of] = m.balance
+        cat = m.category if m.category in ACCOUNT_CATEGORIES else "other"
+        owed = cat == "loan"
+        first = min(points) if points else (m.as_of or today())
+        a = LedgerAccount(name=(m.name or "Account")[:80], category=cat, counted=m.counted, notes=m.notes,
+                          remind_days=m.remind_days or 0, source="manual", opening_date=first,
+                          opening_balance=abs(points[first]) if owed and points else (points[first] if points else 0.0),
+                          created_at=m.created_at or utcnow())
+        s.add(a)
+        s.flush()
+        for d, v in sorted(points.items()):
+            s.add(BalancePoint(account_id=a.id, date=d, balance=round(abs(v) if owed else v, 2), source="manual"))
+        renames[f"manual:{m.id}"] = f"{REF}{a.id}"
+        for h in hist:
+            s.delete(h)
+        s.delete(m)
+    for old_ref, new_ref in renames.items():
+        # Leftovers of an earlier account that had the same id go first (SQLite can reuse a deleted row's id).
+        for r in s.exec(select(Snapshot).where(Snapshot.ref == new_ref)).all():
+            s.delete(r)
+        s.flush()
+        for r in s.exec(select(Snapshot).where(Snapshot.kind == "manual", Snapshot.ref == old_ref)).all():
+            r.kind, r.ref = "ledger", new_ref
+            s.add(r)
+        own = s.get(Setting, f"own:acct:{old_ref}")
+        stale = s.get(Setting, f"own:acct:{new_ref}")
+        if stale is not None:
+            s.delete(stale)
+            s.flush()
+        if own is not None:
+            s.add(Setting(key=f"own:acct:{new_ref}", value=own.value))
+            s.delete(own)
+    left = s.get(Setting, "perf:left_out")
+    if left is not None and renames:
+        try:
+            refs = json.loads(left.value or "[]")
+            left.value = json.dumps([renames.get(r, r) for r in refs])
+            s.add(left)
+        except ValueError:
+            pass
+    s.commit()
+    log.info("Moved %d manual account(s) to the Accounts page", len(olds))
+    return len(olds)
+
+
 def holdings_of(s: Session, a: LedgerAccount) -> list[Holding]:
     if a.category not in HOLDING_CATEGORIES:
         return []
@@ -269,6 +358,7 @@ def account_view(s: Session, a: LedgerAccount, day: date | None = None, detail: 
         "in_net_worth": bool(a.counted and not a.closed and usd and not mirrored(a)),
         "counted_via_copilot": mirrored(a),
         "notes": a.notes, "source": a.source, "source_label": SOURCE_LABELS.get(a.source, a.source),
+        "remind_days": a.remind_days or 0, "update_due": update_due(s, a, day),
         "locked": is_locked(a), "opening_balance": a.opening_balance,
         "opening_date": a.opening_date.isoformat() if a.opening_date else None,
         "can_hold": a.category in HOLDING_CATEGORIES, "has_holdings": bool(hs), "holdings_value": hold_value,
@@ -327,6 +417,11 @@ def save_account(s: Session, a: LedgerAccount | None, data: dict) -> LedgerAccou
     for k in ("counted", "closed"):
         if data.get(k) is not None:
             setattr(a, k, bool(data[k]))
+    if data.get("remind_days") is not None:
+        n = int(data["remind_days"])
+        if not 0 <= n <= 3660:
+            raise ValueError("Choose how often to be reminded")
+        a.remind_days = n
     a.updated_at = utcnow()
     s.add(a)
     s.commit()

@@ -241,6 +241,7 @@
                       </span>
                       <span class="ac-chip" x-show="acct.currency !== 'USD'" x-text="acct.currency + ' · not in dollar totals'"></span>
                       <span class="ac-chip is-warn" x-show="acct.unpriced.length" :title="'No price entered for ' + acct.unpriced.join(', ')" x-text="acct.unpriced.length + ' without a price'"></span>
+                      <span class="ac-chip is-warn" x-show="acct.update_due">Needs updating</span>
                       <span class="own-tag" x-show="shareTag(acct)" x-text="shareTag(acct)"></span>
                       <span x-show="!acct.counted">Not counted</span>
                     </div>
@@ -571,6 +572,7 @@
               </div>
               <div class="ac-acct-asof" x-show="det.currency !== 'USD'" x-text="'Kept in ' + det.currency + '. Listed here, but left out of the dollar totals and net worth.'"></div>
               <div class="ac-acct-asof" x-show="det.notes" x-text="det.notes"></div>
+              <div class="ac-acct-asof" x-show="det.remind_days" :class="det.update_due && 'text-amber-300'" x-text="det.update_due ? 'Needs updating: enter the latest balance.' : 'Reminds you to update the balance ' + ({30: 'every month', 90: 'every 3 months', 180: 'every 6 months', 365: 'every year'}[det.remind_days] || 'every ' + det.remind_days + ' days') + '.'"></div>
             </div>
 
             <div class="ac-actions" x-show="!det.locked">
@@ -695,7 +697,12 @@
             <label class="ac-field"><span class="ac-label" x-text="acctForm.id ? 'Starting balance as of' : 'Balance as of'"></span><input type="date" class="input ac-input" x-model="acctForm.opening_date" :max="today"></label>
             <label class="ac-field"><span class="ac-label">Currency</span><input class="input ac-input" x-model="acctForm.currency" maxlength="3" placeholder="USD" autocomplete="off" style="text-transform:uppercase"></label>
             <label class="ac-field"><span class="ac-label">Notes</span><input class="input ac-input" x-model="acctForm.notes" maxlength="500" placeholder="Optional" autocomplete="off"></label>
+            <label class="ac-field"><span class="ac-label">Remind me to update the balance</span>
+              <select class="input ac-input" x-model.number="acctForm.remind_days">
+                <template x-for="o in remindOpts" :key="o[0]"><option :value="o[0]" x-text="o[1]" :selected="+acctForm.remind_days === o[0]"></option></template>
+              </select></label>
           </div>
+          <div class="ac-hint" x-show="+acctForm.remind_days">For a balance nothing updates for you, like a pension: once the last balance you entered is older than this, the account and the dashboard say it needs updating.</div>
           <div class="ac-hint" x-show="acctForm.currency && acctForm.currency.toUpperCase() !== 'USD'">An account in another currency is listed with its own balance, and left out of the dollar totals and net worth.</div>
           <label class="ac-check"><input type="checkbox" x-model="acctForm.counted"> Count it in the net worth total</label>
         </div>

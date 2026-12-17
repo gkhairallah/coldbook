@@ -169,9 +169,9 @@
             <div class="nw-stat"><div class="nw-stat-label">Assets</div><div class="nw-stat-value num" x-text="usd(nw.assets_usd, 0)"></div></div>
             <div class="nw-stat"><div class="nw-stat-label">Debts</div><div class="nw-stat-value num" x-text="usd(nw.liabilities_usd ? -nw.liabilities_usd : 0, 0)"></div></div>
           </div>
-          <div class="mt-4 flex items-center gap-2 text-[12px]" x-show="(nw.stale_manual || []).length">
+          <div class="mt-4 flex items-start gap-2 text-[12px]" x-show="(nw.due_update || []).length">
             <span class="pill bg-amber-400/10 text-amber-300 shrink-0">Needs updating</span>
-            <button class="text-fg-2 hover:text-fg truncate text-left" @click="openSettings('networth')" x-text="nw.stale_manual.join(', ') + ': enter the latest balance'"></button>
+            <span class="text-fg-3 min-w-0 leading-relaxed"><template x-for="(a, i) in (nw.due_update || [])" :key="a.id"><span><a class="due-link" :href="'/accounts#accounts/' + a.id" x-text="a.name"></a><span x-show="i < nw.due_update.length - 1">, </span></span></template>: enter the latest balance</span>
           </div>
           <div class="mt-4 text-[12px] text-fg-3 leading-relaxed" x-show="nw.copilot.excluded.length" x-text="excludedNote"></div>
           <div class="mt-1 text-[12px] text-fg-3" x-show="nw.copilot.connected && !nw.accounts.length && !nw.copilot.error">Copilot accounts appear after the next sync.</div>
@@ -1027,11 +1027,18 @@
               </div>
             </section>
 
-            <!-- Manual accounts (e.g. a pension) -->
-            <section>
+            <!-- Accounts you update by hand moved to the Accounts page in 0.10.1 -->
+            <section x-show="!man.length && !manForm">
+              <div class="eyebrow mb-3">Accounts you update by hand</div>
+              <div class="rounded-2xl border border-line bg-white/[0.02] p-4 flex items-center gap-3">
+                <p class="text-[12px] text-fg-3 leading-relaxed flex-1">Balances nothing can read for you, like a pension, now live on the Accounts page. Add one there, enter its balance and date, and pick how often to be reminded to update it.</p>
+                <a class="btn btn-ghost !h-8 shrink-0" href="/accounts">Open Accounts</a>
+              </div>
+            </section>
+            <!-- Manual accounts (e.g. a pension): only while some are left from before the move -->
+            <section x-show="man.length || manForm">
               <div class="flex items-center justify-between mb-3">
                 <div class="eyebrow">Manual accounts</div>
-                <button class="btn btn-ghost !h-8" x-show="!manForm" @click="newManual()">+ Add account</button>
               </div>
               <div class="rounded-2xl border border-line bg-white/[0.02] p-4 space-y-3">
                 <p class="text-[12px] text-fg-3 leading-relaxed" x-show="!man.length && !manForm">For balances nothing can read automatically, like a pension. Enter the balance and its date; you'll get a reminder when it's due for an update.</p>
@@ -1039,7 +1046,7 @@
                   <div class="flex items-center gap-3 py-1.5" x-show="!manForm || manForm.id !== a.id">
                     <div class="min-w-0 flex-1">
                       <div class="flex items-center gap-2 min-w-0">
-                        <span class="text-[13.5px] font-semibold truncate" x-text="a.name"></span>
+                        <span class="text-[13.5px] font-semibold wrap-any min-w-0" x-text="a.name"></span>
                         <span class="pill bg-white/[0.06] text-fg-3 shrink-0" x-text="manCatLabel(a.category)"></span>
                         <span class="pill bg-amber-400/10 text-amber-300 shrink-0" x-show="a.stale">Needs updating</span>
                       </div>

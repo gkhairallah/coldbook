@@ -530,6 +530,7 @@ class LedgerAccount(SQLModel, table=True):
     opening_date: date | None = None
     counted: bool = True  # counted in the net worth total
     notes: str | None = None
+    remind_days: int = Field(default=0, sa_column_kwargs={"server_default": "0"})  # remind to update the balance after this many days (0 = never)
     source: str = Field(default="manual", index=True)
     source_ref: str | None = None  # the row's id at its source; unique per source when set
     import_batch_id: int | None = None  # the one-time import that created it (ImportBatch), for Undo

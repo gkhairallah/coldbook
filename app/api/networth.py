@@ -123,6 +123,7 @@ def networth(s: Session = Depends(get_session), view: str = "all"):
         "ledger": kept,
         "metals": {k: metals[k] for k in ("by_metal", "total_usd", "gain_usd", "unpriced", "spot", "last_counted")},
         "stale_manual": [m["name"] for m in manual if m["stale"]],
+        "due_update": book.due_for_update(s),  # Accounts-page accounts whose balance needs entering again
         "prices_complete": p.get("prices_complete", True),
         "ownership": own,
     }

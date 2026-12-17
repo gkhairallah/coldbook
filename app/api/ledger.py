@@ -84,6 +84,7 @@ class AccountIn(BaseModel):
     counted: bool | None = None
     closed: bool | None = None
     notes: str | None = Field(default=None, max_length=500)
+    remind_days: int | None = Field(default=None, ge=0, le=3660)
 
 
 def _account_data(body: AccountIn) -> dict:

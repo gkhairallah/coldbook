@@ -35,7 +35,7 @@ def test_sample_database_has_every_kind_of_data(demo_db):
     assert not Path(str(path) + "-wal").exists()
     counts = {t: _rows(path, f'SELECT COUNT(*) FROM "{t}"')[0][0] for t in
               ("transaction", "walletaddress", "coinbaseaccount", "coinbasetx", "taxlot", "dcaplan", "tradeorder",
-               "sendrequest", "copilotaccount", "property", "manualaccount", "metalitem", "pricecache", "manualbasis",
+               "sendrequest", "copilotaccount", "property", "metalitem", "pricecache", "manualbasis",
                "ledgeraccount", "ledgertx", "category", "tag", "ledgertxtag", "holding", "balancepoint", "payeememory")}
     assert all(n > 0 for t, n in counts.items() if t != "taxlot"), counts
     assets = {r[0] for r in _rows(path, "SELECT DISTINCT asset FROM \"transaction\" WHERE upper(source) = 'LEDGER'")}
@@ -49,7 +49,7 @@ def test_sample_database_has_every_kind_of_data(demo_db):
     # locked, with a few months of transactions in the checking account and the card.
     assert counts["ledgertx"] > 300 and counts["holding"] >= 4
     assert _rows(path, "SELECT source, COUNT(*) FROM ledgeraccount GROUP BY source ORDER BY source") == \
-        [("copilot", 9), ("manual", 3)]
+        [("copilot", 9), ("manual", 5)]  # 3 kept by hand + the pension and HSA (moved from manual accounts)
     assert _rows(path, "SELECT COUNT(*) FROM ledgeraccount WHERE source = 'copilot' AND source_ref = 'cp-cb'")[0][0] == 0
     by = dict(_rows(path, "SELECT source, COUNT(*) FROM ledgertx GROUP BY source"))
     assert by["manual"] > 300 and 40 < by["copilot"] < 150
@@ -85,7 +85,7 @@ def test_sample_has_a_net_worth_history(demo_db):
     assert _rows(path, "SELECT COUNT(*) FROM snapshot WHERE day = '2026-12-01' AND backfilled")[0][0] == 0
     assert _rows(path, "SELECT COUNT(*) FROM snapshot WHERE day < '2026-12-01' AND NOT backfilled")[0][0] == 0
     kinds = {r[0] for r in _rows(path, "SELECT DISTINCT kind FROM snapshot WHERE day = '2026-12-01'")}
-    assert kinds == {"crypto", "copilot", "manual", "property", "metals", "ledger"}
+    assert kinds == {"crypto", "copilot", "property", "metals", "ledger"}  # manual accounts moved to ledger (0.10.1)
     year_ago = {r[0] for r in _rows(path, "SELECT DISTINCT kind FROM snapshot WHERE day = '2025-12-01'")}
     assert year_ago == kinds
     # No cliffs: the day before the sample's date is within a few percent of it.
