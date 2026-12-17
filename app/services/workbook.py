@@ -1184,7 +1184,9 @@ def undo(s: Session, b: ImportBatch) -> dict:
         return list(s.exec(select(model).where(model.import_batch_id == b.id)).all())
 
     txs = mine(LedgerTx)
-    doomed = [t for t in txs if t.source not in LOCKED_SOURCES and _naive(t.updated_at) == stamp]
+    # A Copilot export's rows in a mirrored account are Copilot rows (locked) but this import's own: they can go.
+    doomed = [t for t in txs if (t.source not in LOCKED_SOURCES or (t.source_ref or "").startswith("csv:"))
+              and _naive(t.updated_at) == stamp]
     kept["transactions"] = len(txs) - len(doomed)
     if doomed:
         ids = [t.id for t in doomed]

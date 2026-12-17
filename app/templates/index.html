@@ -1591,6 +1591,40 @@
                               <p x-show="cpTxSkipped" x-text="cpTxSkipped"></p>
                               <p class="text-danger" x-show="(cp.tx_report.conflicts || []).length" x-text="'Not brought in, because an account here already has the name: ' + (cp.tx_report.conflicts || []).join(', ') + '. Rename one of the two to bring it in.'"></p>
                               <p x-text="cp.tx_report.note"></p>
+                              <div class="cph">
+                                <label class="btn btn-ghost !h-8 cursor-pointer" x-show="!cph || !cph.plan">
+                                  <span x-text="cph && cph.busy ? 'Reading…' : 'Import older history…'"></span>
+                                  <input type="file" accept=".csv,text/csv" class="sr-only" @change="cphPick($event)" :disabled="cph && cph.busy">
+                                </label>
+                                <p class="text-fg-3" x-show="!cph || (!cph.plan && !cph.done)">Choose a transactions export from Copilot (iPhone: Settings → Account → Export your transactions; Mac: the Transactions tab). Rows already here are skipped, and Accounts → Import can undo it.</p>
+                                <p class="text-danger" x-show="cph && cph.err" x-text="cph && cph.err"></p>
+                                <p x-show="cph && cph.done" x-text="cph && cph.done ? `Imported ${cph.done.new.toLocaleString()} transactions (${cph.done.already_here.toLocaleString()} were already here). Undo is under Accounts → Import.` : ''"></p>
+                                <template x-if="cph && cph.plan">
+                                  <div class="space-y-2">
+                                    <p x-text="`${cph.plan.rows.toLocaleString()} transactions in ${cph.plan.accounts.length} accounts, from ${dOnly(cph.plan.first)} to ${dOnly(cph.plan.last)}. Pick where each account goes.`"></p>
+                                    <ul class="cp-tx-list">
+                                      <template x-for="a in cph.plan.accounts" :key="a.key">
+                                        <li class="cph-row">
+                                          <span class="cp-tx-name" x-text="a.name + (a.mask ? ' ··' + a.mask : '')"></span>
+                                          <span class="cp-tx-dates" x-text="dOnly(a.first) + ' – ' + dOnly(a.last)"></span>
+                                          <select class="input !pl-3 !h-8 cph-select" x-model="cph.map[a.key]" @change="cphRecount()" :aria-label="'Where ' + a.name + ' goes'">
+                                            <option value="skip">Skip</option>
+                                            <option value="new">New closed account</option>
+                                            <template x-for="t in cph.plan.targets" :key="t.id">
+                                              <option :value="String(t.id)" x-text="t.name + (t.copilot ? ' (Copilot)' : '') + (t.closed ? ' (closed)' : '')" :selected="cph.map[a.key] === String(t.id)"></option>
+                                            </template>
+                                          </select>
+                                          <span class="num" x-text="cph.map[a.key] === 'skip' ? 'skipped' : `${a.new.toLocaleString()} new` + (a.already ? `, ${a.already.toLocaleString()} already here` : '')"></span>
+                                        </li>
+                                      </template>
+                                    </ul>
+                                    <div class="flex gap-2">
+                                      <button type="button" class="btn btn-primary !h-8" :disabled="cph.busy || !cphNew" @click="cphRun()" x-text="cph.busy ? 'Importing…' : `Import ${cphNew.toLocaleString()} transactions`"></button>
+                                      <button type="button" class="btn btn-ghost !h-8" :disabled="cph.busy" @click="cphCancel()">Cancel</button>
+                                    </div>
+                                  </div>
+                                </template>
+                              </div>
                             </div>
                           </template>
                         </div>

@@ -13,6 +13,17 @@ ROOT = Path(__file__).resolve().parent.parent
 
 RELEASES: list[dict] = [
     {
+        "version": "0.9.5",
+        "build": 39,
+        "date": "2026-12-17",
+        "title": "Your whole Copilot history",
+        "highlights": [
+            ("Copilot history is kept", "The Copilot Mac app keeps only recent months on disk, and Coldbook used to drop a transaction once Copilot's copy let it go. Now Coldbook keeps every Copilot transaction it has seen. A row is removed only when it was deleted in Copilot or at the bank, or when a pending charge posts."),
+            ("Import older history", "Export your transactions from Copilot (iPhone: Settings → Account → Export your transactions) and choose the file under Settings → Plugins → Copilot Money → Import older history. Each account in the file goes to its Copilot account here, with its category, tags and note, and anything already here is skipped. An account Coldbook doesn't have can go to a new closed account, or be skipped. Undo is under Accounts → Import. After that, the regular sync keeps adding new transactions, and when Copilot's copy shows a transaction you imported, Coldbook takes it over instead of adding it twice."),
+        ],
+        "fixes": [],
+    },
+    {
         "version": "0.9.4",
         "build": 38,
         "date": "2026-12-17",
