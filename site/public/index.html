@@ -49,7 +49,7 @@
       <a class="btn btn-ink" href="/download">Download Coldbook</a>
       <a class="btn btn-line" href="https://github.com/gkhairallah/coldbook">Read the source</a>
     </div>
-    <p class="terms">Version 0.9.3 for macOS and Windows 10/11. MIT license, free forever.</p>
+    <p class="terms">Version 0.10.2 for macOS and Windows 10/11. MIT license, free forever.</p>
   </div>
 
   <figure class="book" aria-labelledby="book-cap">
@@ -109,12 +109,12 @@
       </li>
       <li class="entry" data-shot="/img/networth.webp" data-alt="Net worth settings listing bank, brokerage, retirement, card and loan accounts with a switch to count each one." data-cap="Choose which accounts count toward net worth.">
         <h3>Net worth</h3>
-        <p>Bank, card and loan balances, entered by hand or read from Copilot Money with an optional Mac plugin. Homes valued from your own estimate or a house-price index, a pension, and a gold and silver inventory priced at spot.</p>
+        <p>Bank, card and loan balances, entered by hand, read from Copilot Money with an optional Mac plugin, or linked through your own Plaid account. Homes valued from your own estimate or a house-price index, and a gold and silver inventory priced at spot.</p>
         <figure class="plate inline"><img src="/img/networth.webp" width="1800" height="1421" loading="lazy" alt="Net worth settings listing bank, brokerage, retirement, card and loan accounts with a switch to count each one."><figcaption>Choose which accounts count toward net worth.</figcaption></figure>
       </li>
       <li class="entry" data-shot="/img/transactions-light.webp" data-alt="The Transactions tab: a form to add a transaction with a searchable category list open, above a list of recent transactions with colored category and tag labels." data-cap="Add a transaction and pick a category by typing.">
         <h3>Accounts and transactions you keep</h3>
-        <p>Add any account by hand, from a checking account to a brokerage, and record its transactions with categories and tags. Transactions can also come from Copilot Money, where they stay locked so the two never disagree. Filter by several accounts, categories and tags at once, and see money moved between your own accounts as its own Transfers total. An account you only check now and then can be kept by its balance alone, each one dated.</p>
+        <p>Add any account by hand, from a checking account to a brokerage, and record its transactions with categories and tags. Transactions can also come from Copilot Money, where they stay locked so the two never disagree, and Copilot's full history can be brought in from its export. Filter by several accounts, categories and tags at once, and see money moved between your own accounts as its own Transfers total. An account you only check now and then, like a pension, can be kept by its balance alone, each one dated, with a reminder when it is time to update it.</p>
         <figure class="plate inline"><img src="/img/transactions-light.webp" width="1800" height="1421" loading="lazy" alt="The Transactions tab: a form to add a transaction with a searchable category list open, above a list of recent transactions with colored category and tag labels."><figcaption>Add a transaction and pick a category by typing.</figcaption></figure>
       </li>
       <li class="entry" data-shot="/img/split-light.webp" data-alt="The Split window for a $164.37 grocery payment: Groceries, Shopping and Gifts lines with their share of the total, the last line filled in with what is left." data-cap="The last line is always the rest, so a split adds up.">
@@ -126,6 +126,16 @@
         <h3>Excel, both ways</h3>
         <p>Start from the Coldbook template, bring in the spreadsheet you already have with a guided import, or link a workbook that stays the source of truth. An optional helper can use your own Anthropic key to map unusual sheets, and shows you exactly what it would send first.</p>
         <figure class="plate inline"><img src="/img/excel-light.webp" width="1800" height="1421" loading="lazy" alt="The Excel window on the Accounts page with three choices: download the template, import a file once, or link a workbook, plus Export to Excel."><figcaption>Template, one-time import, or a linked workbook.</figcaption></figure>
+      </li>
+      <li class="entry" data-shot="/img/bankfile-light.webp" data-alt="Importing a bank download named checking.ofx: Coldbook asks which account it is, with Share Draft Checking picked for the file's Bank checking account ending 4417, and shows the ten November transactions it would add." data-cap="Pick the account once; the next download goes there by itself.">
+        <h3>Bank downloads, no retyping</h3>
+        <p>Import the statement files your bank already offers: OFX, QFX and QBO, plus Apple Card and Citi CSV files. Coldbook asks which of your accounts each one belongs to and remembers the answer, so next month's download lands in the right place by itself. Re-importing an overlapping file never adds a transaction twice, and every import can be undone.</p>
+        <figure class="plate inline"><img src="/img/bankfile-light.webp" width="1800" height="1421" loading="lazy" alt="Importing a bank download named checking.ofx: Coldbook asks which account it is, with Share Draft Checking picked for the file's Bank checking account ending 4417, and shows the ten November transactions it would add."><figcaption>Pick the account once; the next download goes there by itself.</figcaption></figure>
+      </li>
+      <li class="entry" data-shot="/img/plaid-light.webp" data-alt="The Plaid plugin in Settings: Plaid keys saved, 2 of 10 Trial logins used, and two linked banks, First Harbor Bank and Acme Credit Union, both working." data-cap="Your own Plaid keys, and a count of the free Trial logins.">
+        <h3>Banks linked through your own Plaid</h3>
+        <p>An optional plugin links bank, card and loan logins through a free Plaid developer account that you open yourself, so balances and transactions come in on their own. You sign in on Plaid's page, never in Coldbook. The app walks you through setup and keeps count of the Trial plan's 10 logins, and your own categories, notes and splits are never overwritten.</p>
+        <figure class="plate inline"><img src="/img/plaid-light.webp" width="1800" height="1421" loading="lazy" alt="The Plaid plugin in Settings: Plaid keys saved, 2 of 10 Trial logins used, and two linked banks, First Harbor Bank and Acme Credit Union, both working."><figcaption>Your own Plaid keys, and a count of the free Trial logins.</figcaption></figure>
       </li>
       <li class="entry" data-shot="/img/spending-filters-light.webp" data-alt="The Spending page for this year filtered to Food and Drink, Shopping and Entertainment, with a month-by-month chart and spending by category compared with last year." data-cap="Several categories at once, compared with last year.">
         <h3>Where the money went</h3>
@@ -139,7 +149,7 @@
       </li>
       <li class="entry" data-shot="/img/performance-light.webp" data-alt="The Performance page over three months: net worth of $1,647,159, up 2.11 percent, with a daily chart and cards for one week, one month, three months, year to date, one year and all time." data-cap="Net worth over time, compared like for like.">
         <h3>Performance</h3>
-        <p>A daily record of your net worth and what moved it, over a week, a month, a year or all time. Changes are compared like for like, so a new account or coins moved between your own wallets never show up as a gain or a loss. Biggest gains and drops show one line per coin, across all your wallets: what the price did to the coins you held.</p>
+        <p>A daily record of your net worth and what moved it, over a week, a month, a year or all time. Changes are compared like for like, so a new account or coins moved between your own wallets never show up as a gain or a loss. Biggest gains and drops show one line per coin, across all your wallets: what the price did to the coins you held. Pin the period cards while you scroll to switch periods without losing your place.</p>
         <figure class="plate inline"><img src="/img/performance-light.webp" width="1800" height="1421" loading="lazy" alt="The Performance page over three months: net worth of $1,647,159, up 2.11 percent, with a daily chart and cards for one week, one month, three months, year to date, one year and all time."><figcaption>Net worth over time, compared like for like.</figcaption></figure>
       </li>
       <li class="entry" data-shot="/img/holdings-light.webp" data-alt="An Acme 401(k) account from Copilot Money: a value of $156,480, with holdings for a 500 Index Fund, a stable value fund and a 2045 target fund, each with quantity, price, value, cost and gain." data-cap="Each fund and stock in an account, with cost and gain.">
@@ -188,7 +198,7 @@
         <li>Your book: one database file in the app's folder</li>
         <li>API keys, in the macOS Keychain or Windows Credential Manager, never shown again after you save them</li>
         <li>Balances, transactions, history, cost basis and tax records</li>
-        <li>Spreadsheets you import or link, which are read where they sit</li>
+        <li>Spreadsheets and bank downloads you import or link, which are read where they sit</li>
         <li>Your password and passkeys</li>
         <li>Backups, in the app's own backups folder</li>
       </ul>
@@ -202,6 +212,7 @@
         <li>An address lookup for a home value, only if you add a RentCast key</li>
         <li>Sample rows of a spreadsheet to Anthropic, only if you turn on the import helper and add your own key, with amounts and names masked by default</li>
         <li>Your pages, to your own phone over your own Tailscale network, only if you turn on phone access</li>
+        <li>Calls to Plaid with your own Plaid keys, only if you turn on bank linking; you sign in to your bank on Plaid's page</li>
       </ul>
     </div>
   </div>
