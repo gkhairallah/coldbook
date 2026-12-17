@@ -2703,6 +2703,9 @@ html.light .pf-tiles-wrap.is-pinned .pf-tile { background: #fff; }
 }
 .plg-body > .cp-tx { border-top: 0; padding-top: 0; }
 .is-folded { padding-bottom: 8px !important; }
+.plg-ico { width: 19px; height: 19px; }
+.plg-mono[data-plg="ai_import"] { color: #d97757; }
+.plg.is-on .plg-mono[data-plg="ai_import"] { color: #d97757; background: color-mix(in oklab, #d97757 14%, transparent); border-color: color-mix(in oklab, #d97757 32%, transparent); }
 .pf-tiles-wrap.is-pinned .pf-tile-part { display: none; }
 .pf-tiles-wrap.is-pinned .pf-tile { padding-top: 11px; padding-bottom: 10px; }
 @media (prefers-reduced-motion: reduce) { .pf-pin svg, .plg { transition: none; } }
