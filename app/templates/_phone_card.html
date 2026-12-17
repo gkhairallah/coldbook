@@ -111,10 +111,9 @@
 
       <div class="text-[12.5px] text-danger" x-show="phErr" x-text="phErr"></div>
       <div class="flex flex-wrap items-center justify-between gap-3" x-show="phone.local">
-        <span class="text-[12px] text-fg-3">Turning it off stops sharing and turns away every address except localhost.</span>
+        <span class="text-[12px] text-fg-3">Stopping keeps the plugin on; the switch above turns it off.</span>
         <span class="flex gap-2">
           <button class="btn btn-ghost !h-8" x-show="phone.serving" :disabled="!!phBusy" @click="phServe(false)">Stop sharing</button>
-          <button class="btn btn-ghost !h-8" @click="setPlugin(pl, false)">Turn off</button>
         </span>
       </div>
     </div>

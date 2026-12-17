@@ -65,7 +65,7 @@
       p: { configured: { ledger: true }, assets: [], total_usd: null, prices: {}, prices_complete: true },
       anim: { total: 0, nw: 0 },
       nw: null, nwOpen: null, nwDismissed: localStorage.getItem("nwDismissed") === "1",
-      cp: { plugin: false, connected: false, accounts: [] }, cpDetails: "", plugins: [], pluginAck: {},
+      cp: { plugin: false, connected: false, accounts: [] }, cpDetails: "", plugins: [], pluginAck: {}, pluginOpen: {}, fold: (() => { try { return JSON.parse(localStorage.getItem("coldbook:fold") || "{}") || {}; } catch (_) { return {}; } })(),
       aiImp: { plugin_on: false, key_saved: false, model: "", default_model: "" }, aiErr: "",   // the AI import helper plugin (never the key itself)
       discreet: localStorage.getItem("discreet") === "1",
       hideZero: localStorage.getItem("hideZero") === "1",  // Settings → Appearance: hide empty accounts/coins
@@ -458,7 +458,24 @@
         catch (e) { this.aiErr = e.message; }
         finally { this.busy = false; }
       },
+      toggleFold(k) {
+        this.fold = { ...this.fold, [k]: !this.fold[k] };
+        try { localStorage.setItem("coldbook:fold", JSON.stringify(this.fold)); } catch (_) {}
+      },
+      pluginAsk(pl) {
+        const want = pl.enabled ? "off" : "on";
+        this.pluginOpen = { ...this.pluginOpen, [pl.id]: this.pluginOpen[pl.id] === want ? null : want };
+      },
+      pluginOffNote(pl) {
+        return ({
+          ai_import: "Turn off AI import? Your API key stays saved until you remove it.",
+          plaid: "Turn off Plaid? Syncing stops. Linked banks, their keys and their accounts stay until you remove them.",
+          copilot_money: "Turn off Copilot Money? Everything it read is removed from Coldbook. Copilot itself isn't touched.",
+          phone_access: "Turn off phone access? Sharing stops and every address except this computer is turned away.",
+        })[pl.id] || `Turn off ${pl.name}?`;
+      },
       async setPlugin(pl, on) {
+        this.pluginOpen = { ...this.pluginOpen, [pl.id]: null };
         this.busy = true;
         try {
           this.plugins = (await this.send("PUT", `/api/plugins/${pl.id}`, { enabled: on, acknowledged: !!this.pluginAck[pl.id] })).plugins;

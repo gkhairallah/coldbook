@@ -393,16 +393,17 @@
 
     <!-- Coinbase: purchases and activity -->
     <section class="card p-3 sm:p-4 mb-5 enter" style="--i:9" x-show="loaded && p.coinbase && (cb.items.length || cbAct.length)" x-cloak>
-      <div class="flex flex-wrap items-center gap-3 justify-between px-3 pt-3 pb-4">
+      <div class="flex flex-wrap items-center gap-3 justify-between px-3 pt-3 pb-4" :class="fold.cb && 'is-folded'">
         <div>
-          <div class="text-[15px] font-semibold tracking-tight">Coinbase</div>
+          <button type="button" class="fold-btn" @click="toggleFold('cb')" :aria-expanded="fold.cb ? 'false' : 'true'"><svg class="nw-chev fold-chev" :class="!fold.cb && 'open'" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m9 6 6 6-6 6"/></svg><span class="text-[15px] font-semibold tracking-tight">Coinbase</span></button>
           <div class="text-[12.5px] text-fg-3" x-text="cbTab === 'purchases' ? cb.items.length + ' buys and sells' : cbAct.length + ' transactions, all currencies'"></div>
         </div>
-        <div class="seg">
+        <div class="seg" x-show="!fold.cb">
           <button type="button" class="rounded-[9px]" :class="cbTab === 'purchases' && '!text-fg bg-ink-3 shadow'" :aria-pressed="cbTab === 'purchases'" @click="setCbTab('purchases')">Purchases</button>
           <button type="button" class="rounded-[9px]" :class="cbTab === 'activity' && '!text-fg bg-ink-3 shadow'" :aria-pressed="cbTab === 'activity'" @click="setCbTab('activity')">All activity</button>
         </div>
       </div>
+      <div x-show="!fold.cb" x-transition.opacity.duration.150ms>
 
       <!-- Per-coin purchase summary -->
       <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 px-3 pb-4" x-show="cbTab === 'purchases' && cb.summary.length">
@@ -469,16 +470,17 @@
       <div class="flex justify-center pt-3 pb-2" x-show="cbCount > cbLimit">
         <button class="btn btn-ghost" @click="cbLimit += 50">Show more</button>
       </div>
+      </div>
     </section>
 
     <!-- Transactions -->
     <section class="card p-3 sm:p-4 enter" style="--i:9">
-      <div class="flex flex-wrap items-center gap-3 justify-between px-3 pt-3 pb-4">
+      <div class="flex flex-wrap items-center gap-3 justify-between px-3 pt-3 pb-4" :class="fold.tx && 'is-folded'">
         <div>
-          <div class="text-[15px] font-semibold tracking-tight">Transactions</div>
+          <button type="button" class="fold-btn" @click="toggleFold('tx')" :aria-expanded="fold.tx ? 'false' : 'true'"><svg class="nw-chev fold-chev" :class="!fold.tx && 'open'" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m9 6 6 6-6 6"/></svg><span class="text-[15px] font-semibold tracking-tight">Transactions</span></button>
           <div class="text-[12.5px] text-fg-3" x-text="rows.length + (rows.length === 1 ? ' transaction' : ' transactions') + (coinFilter !== 'all' ? ' · ' + coinName(coinFilter) : '')"></div>
         </div>
-        <div class="tx-filters flex flex-wrap items-center gap-2.5">
+        <div class="tx-filters flex flex-wrap items-center gap-2.5" x-show="!fold.tx">
           <div class="seg" x-show="hasSources" x-cloak>
             <template x-for="o in [['all','All'],['ledger','Ledger'],['coinbase','Coinbase']]" :key="o[0]">
               <button type="button" class="rounded-[9px]" :class="srcFilter === o[0] && '!text-fg bg-ink-3 shadow'" :aria-pressed="srcFilter === o[0]" @click="setSrc(o[0])" x-text="o[1]"></button>
@@ -504,6 +506,7 @@
           </label>
         </div>
       </div>
+      <div x-show="!fold.tx" x-transition.opacity.duration.150ms>
 
       <div class="hidden sm:grid grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)_minmax(0,1fr)_minmax(0,0.8fr)] gap-4 px-4 pb-2 border-b border-line">
         <button class="th th-sort text-left" @click="sortBy('timestamp_utc')">Date <span x-text="arrow('timestamp_utc')"></span></button>
@@ -563,6 +566,7 @@
       </div>
       <div class="flex justify-center pt-3 pb-2" x-show="rows.length > limit" x-cloak>
         <button class="btn btn-ghost" @click="limit += 50">Show more</button>
+      </div>
       </div>
     </section>
 
@@ -1528,21 +1532,31 @@
             <div x-show="setTab === 'plugins'" class="space-y-8 settings-pane" x-init="$watch('setTab', (t) => t === 'plugins' && (loadPhone(), loadPlaid()))">
               <div><div class="settings-h">Plugins</div><p class="settings-p">Optional extras, all off until you turn them on. They may depend on other companies' apps that can change at any time.</p></div>
               <template x-for="pl in plugins" :key="pl.id">
-                <section class="rounded-2xl border border-line bg-white/[0.02] p-4 space-y-3">
-                  <div class="flex items-center gap-3">
+                <section class="plg" :class="pl.enabled && 'is-on'">
+                  <div class="plg-head">
+                    <div class="plg-mono" aria-hidden="true" x-text="pl.name.charAt(0)"></div>
                     <div class="flex-1 min-w-0">
-                      <div class="text-[14px] font-semibold flex items-center gap-2"><span x-text="pl.name"></span><span class="pill bg-white/5 text-fg-3" x-text="pl.id === 'ai_import' || pl.id === 'plaid' ? 'Sends data out' : 'Experimental'">Experimental</span></div>
-                      <div class="text-[12px] text-fg-3 leading-relaxed mt-0.5" x-text="pl.summary"></div>
+                      <div class="plg-name"><span x-text="pl.name"></span><span class="plg-tag" x-text="pl.id === 'ai_import' || pl.id === 'plaid' ? 'Sends data out' : 'Experimental'"></span></div>
+                      <div class="plg-sum" x-text="pl.summary"></div>
                     </div>
-                    <span class="pill shrink-0" :class="pl.enabled ? 'bg-white/5 text-in' : 'bg-white/5 text-fg-3'" x-text="pl.enabled ? 'On' : 'Off'"></span>
+                    <button type="button" role="switch" class="switch shrink-0" :aria-checked="pl.enabled ? 'true' : 'false'" :aria-label="(pl.enabled ? 'Turn off ' : 'Turn on ') + pl.name" :disabled="busy" @click="pluginAsk(pl)"></button>
                   </div>
-                  <p class="legal-note warn"><span x-text="pl.warning"></span></p>
-                  <template x-if="!pl.enabled">
-                    <div class="space-y-3">
-                      <label class="terms-ack"><input type="checkbox" x-model="pluginAck[pl.id]"> <span>I've read this and accept the risk.</span></label>
-                      <div class="flex justify-end"><button class="btn btn-primary" :disabled="!pluginAck[pl.id] || busy" @click="setPlugin(pl, true)">Turn on</button></div>
+                  <div class="plg-ask" x-show="!pl.enabled && pluginOpen[pl.id] === 'on'" x-cloak>
+                    <p class="legal-note warn"><span x-text="pl.warning"></span></p>
+                    <label class="terms-ack"><input type="checkbox" x-model="pluginAck[pl.id]"> <span>I've read this and accept the risk.</span></label>
+                    <div class="flex justify-end gap-2">
+                      <button class="btn btn-ghost !h-8" @click="pluginOpen[pl.id] = null">Cancel</button>
+                      <button class="btn btn-primary !h-8" :disabled="!pluginAck[pl.id] || busy" @click="setPlugin(pl, true)">Turn on</button>
                     </div>
-                  </template>
+                  </div>
+                  <div class="plg-ask" x-show="pl.enabled && pluginOpen[pl.id] === 'off'" x-cloak>
+                    <p class="text-[12.5px] text-fg-2" x-text="pluginOffNote(pl)"></p>
+                    <div class="flex justify-end gap-2">
+                      <button class="btn btn-ghost !h-8" @click="pluginOpen[pl.id] = null">Cancel</button>
+                      <button class="btn btn-ghost !h-8 !text-danger" :disabled="busy" @click="setPlugin(pl, false)">Turn off</button>
+                    </div>
+                  </div>
+                  <div class="plg-body" x-show="pl.enabled && pluginOpen[pl.id] !== 'off'">
                   <template x-if="pl.enabled && pl.id === 'ai_import'">
                     <div class="space-y-3">
                       <template x-if="aiImp.key_saved">
@@ -1569,10 +1583,7 @@
                         <p class="text-[12px] text-fg-3 leading-relaxed mt-2">Leave it as it is unless you know you want another Claude model. Empty goes back to <span class="font-mono" x-text="aiImp.default_model"></span>.</p>
                       </details>
                       <div class="text-[12.5px] text-danger" x-show="aiErr" x-text="aiErr"></div>
-                      <div class="flex items-center justify-between gap-3">
-                        <span class="text-[12px] text-fg-3">Use it from Accounts → Excel → Import a file once. Turning it off keeps the key until you remove it.</span>
-                        <button class="btn btn-ghost !h-8 shrink-0" @click="setPlugin(pl, false)">Turn off</button>
-                      </div>
+                      <p class="text-[12px] text-fg-3">Use it from Accounts → Import a file once.</p>
                     </div>
                   </template>
                   <template x-if="pl.enabled && pl.id === 'copilot_money' && cp.connected">
@@ -1645,18 +1656,10 @@
                   <template x-if="pl.enabled && pl.id === 'plaid'">
                     {% include "_plaid_card.html" %}
                   </template>
-                  <template x-if="pl.enabled && pl.id === 'plaid'">
-                    <div class="flex items-center justify-between gap-3">
-                      <span class="text-[12px] text-fg-3">Turning it off stops syncing. Linked banks, their keys and their accounts stay until you remove them.</span>
-                      <button class="btn btn-ghost !h-8 shrink-0" @click="setPlugin(pl, false)">Turn off</button>
-                    </div>
-                  </template>
                   <template x-if="pl.enabled && pl.id === 'copilot_money'">
-                    <div class="flex items-center justify-between gap-3">
-                      <span class="text-[12px] text-fg-3">Set it up in Settings → Net worth. Turning it off removes everything it read.</span>
-                      <button class="btn btn-ghost !h-8 shrink-0" @click="setPlugin(pl, false)">Turn off</button>
-                    </div>
+                    <p class="text-[12px] text-fg-3">Set it up in Settings → Net worth.</p>
                   </template>
+                  </div>
                 </section>
               </template>
             </div>
@@ -1673,7 +1676,7 @@
                         <li>Demo data never syncs or uses your keys, and buying and sending are switched off.</li>
                         <li>Switching back asks for your password or passkey, so nobody else can flip to your numbers.</li>
                       </ul>
-                      <button class="btn btn-primary" :disabled="!!demoBusy" @click="switchDemo('demo')">Show demo data</button>
+                      <button class="btn btn-primary demo-go" :disabled="!!demoBusy" @click="switchDemo('demo')">Show demo data</button>
                     </div>
                   </template>
                   <template x-if="demo.active">

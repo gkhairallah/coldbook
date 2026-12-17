@@ -156,7 +156,14 @@
     </section>
 
     <!-- Every period at a glance -->
-    <section class="pf-tiles mb-5" x-show="d" x-cloak aria-label="Change over each period">
+    <div class="pf-tiles-wrap mb-5" :class="pinned && 'is-pinned'" x-show="d" x-cloak>
+    <div class="pf-pin-row">
+      <button type="button" class="pf-pin" :aria-pressed="pinned ? 'true' : 'false'" @click="togglePin()" :title="pinned ? 'The periods scroll away again' : 'Keep the periods on screen while you scroll'">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 17v5"/><path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"/></svg>
+        <span x-text="pinned ? 'Pinned' : 'Pin while scrolling'"></span>
+      </button>
+    </div>
+    <section class="pf-tiles" aria-label="Change over each period">
       <template x-for="(id, n) in ['1W','1M','3M','YTD','1Y','ALL']" :key="id">
         <button type="button" class="pf-tile enter" :style="`--i:${3 + n}`" :aria-pressed="period === id ? 'true' : 'false'" :data-tone="tone(tile(id)?.change_usd)" @click="setPeriod(id)"
                 :title="tile(id) ? 'Compared with ' + date(tile(id).then_day) : ''">
@@ -168,6 +175,7 @@
         </button>
       </template>
     </section>
+    </div>
 
     <!-- By category, down to each item -->
     <section class="card p-3 sm:p-4 mb-5 enter" style="--i:6" x-show="d" x-cloak>
