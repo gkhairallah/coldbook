@@ -27,6 +27,7 @@ from app.api.import_wizard import router as import_wizard_router
 from app.plugins import router as plugins_router
 from app.plugins.copilot_money.api import router as copilot_router
 from app.plugins.phone_access.api import router as phone_router
+from app.plugins.plaid.api import router as plaid_router
 from app.api.properties import router as properties_router
 from app.api.trading import router as trading_router
 from app.api.server import router as server_router
@@ -226,6 +227,7 @@ app.include_router(import_wizard_router)  # any spreadsheet, through a mapping; 
 app.include_router(plugins_router)
 app.include_router(copilot_router)  # Copilot Money plugin: its endpoints refuse until the plugin is on
 app.include_router(phone_router)  # Phone access plugin: Tailscale status and sharing on/off
+app.include_router(plaid_router)  # Plaid plugin: its endpoints refuse until the plugin is on
 app.include_router(properties_router)
 app.include_router(server_router)
 app.include_router(assets_router)

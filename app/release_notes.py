@@ -13,6 +13,18 @@ ROOT = Path(__file__).resolve().parent.parent
 
 RELEASES: list[dict] = [
     {
+        "version": "0.10.0",
+        "build": 41,
+        "date": "2026-12-17",
+        "title": "Link banks through your own Plaid account",
+        "highlights": [
+            ("Plaid bank connections (plugin)", "A new optional plugin in Settings → Plugins links your own bank, card and loan logins through Plaid, using your own free Plaid developer account. Balances and up to 2 years of transactions come in by themselves, and the accounts show up on the Accounts page and in net worth. You sign in to your bank on Plaid's own page, so Coldbook never sees your bank password, and your Plaid keys stay in your system's key store."),
+            ("Setup help and Trial limits", "The plugin's card walks you through making a Plaid account, trying it on Plaid's test banks first, and moving to your real banks. It explains the free Trial plan: 10 bank logins for the life of the account, removing one doesn't give the slot back, and Reconnect repairs a login without using a new one. A counter shows how many this Coldbook has used."),
+            ("Your edits are kept", "Plaid's accounts and transactions are yours to edit. Categories are filled in from your past choices or Plaid's own category, and each sync only updates the date, amount and pending state, so your categories, payees, notes, tags and splits stay."),
+        ],
+        "fixes": [],
+    },
+    {
         "version": "0.9.6",
         "build": 40,
         "date": "2026-12-17",

@@ -47,7 +47,10 @@ def keychain_items() -> list[str]:
 
     from app.plugins.ai_import.service import KEY_ITEM as AI_ITEM
 
+    from app.plugins.plaid.service import keychain_names as plaid_items
+
     items = [acc.LEDGER_ITEM, acc.LEGACY_ITEM, acc.CB_NAME_ITEM, acc.CB_KEY_ITEM, RENTCAST_ITEM, AI_ITEM]
+    items += plaid_items()
     for name_item, key_item, *_ in acc.WRITE_ROLES.values():
         items += [name_item, key_item]
     return items

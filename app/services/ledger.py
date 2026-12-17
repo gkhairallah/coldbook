@@ -51,7 +51,7 @@ STYLED_KEY = "book:categories_styled"  # the starter categories got their emoji 
 SOURCE_NAMES = {"manual": "you", "import": "a file you imported", "workbook": "your Excel workbook",
                 "copilot": "Copilot Money"}
 SOURCE_LABELS = {"manual": "Kept by hand", "import": "Imported", "workbook": "Excel workbook",
-                 "copilot": "Copilot Money"}
+                 "copilot": "Copilot Money", "plaid": "Plaid"}
 
 # First-use categories: (name, kind, emoji, color, [(child, emoji)]). Seeded once (SEEDED_KEY), so one you delete
 # stays deleted. A subcategory takes its parent's color.
