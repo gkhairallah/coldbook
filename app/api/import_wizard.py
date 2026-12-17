@@ -58,6 +58,19 @@ class Mapped(BaseModel):
     recipe: dict
     save_as: str | None = Field(default=None, max_length=80)
     recipe_id: int | None = None  # the saved mapping this one started from (its "last used" is updated)
+    accounts: dict[str, int | str] | None = None  # which account each account in the file goes to: id or "new"
+
+
+def _choices(body: Mapped) -> dict | None:
+    if not body.accounts:
+        return None
+    out: dict = {}
+    for k, v in list(body.accounts.items())[:200]:
+        if v == "new" or (isinstance(v, int) and v > 0):
+            out[str(k)[:200]] = v
+        elif isinstance(v, str) and v.isdigit():
+            out[str(k)[:200]] = int(v)
+    return out
 
 
 @router.post(B + "/inspect")
@@ -80,13 +93,13 @@ def inspect(data: bytes = FILE, name: str = "file.xlsx", s: Session = Depends(ge
 @router.post(B + "/preview")
 def preview(body: Mapped, s: Session = Depends(get_session)):
     bk, _, _ = _book(body.token)
-    return _run(iw.preview, s, bk, body.recipe)
+    return _run(iw.preview, s, bk, body.recipe, _choices(body))
 
 
 @router.post(B + "/run")
 def run(body: Mapped, s: Session = Depends(get_session)):
     bk, meta, _ = _book(body.token)
-    report = _run(iw.run, s, bk, body.recipe)
+    report = _run(iw.run, s, bk, body.recipe, _choices(body))
     saved = None
     if body.save_as and body.save_as.strip():
         saved = iw.recipe_view(_commit(s, _run(iw.save_recipe, s, body.save_as, meta.get("fingerprint", ""), report["recipe"])))
@@ -103,6 +116,17 @@ def _commit(s: Session, row):
     s.commit()
     s.refresh(row)
     return row
+
+
+@router.get(B + "/account-matches")
+def list_matches(s: Session = Depends(get_session)):
+    """Accounts in bank files that you sent to an account with another name, remembered for the next import."""
+    return {"matches": iw.account_matches(s)}
+
+
+@router.delete(B + "/account-matches")
+def forget_match(key: str, s: Session = Depends(get_session)):
+    return {"matches": iw.forget_match(s, key)}
 
 
 @router.get(B + "/recipes")

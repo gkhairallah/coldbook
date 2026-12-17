@@ -689,7 +689,7 @@ def test_demo_mode_lets_you_look_and_blocks_every_write(client, fake_keychain, m
     token, recipe = _good(client)
     monkeypatch.setattr(demo, "ACTIVE", True)
     tok = "A" * 32
-    writes = [("POST", f"{B}/run"), ("POST", f"{B}/suggest"), ("PUT", f"{B}/recipes/1"), ("DELETE", f"{B}/recipes/1"),
+    writes = [("POST", f"{B}/run"), ("POST", f"{B}/suggest"), ("PUT", f"{B}/recipes/1"), ("DELETE", f"{B}/recipes/1"), ("DELETE", f"{B}/account-matches"),
               ("PUT", "/api/settings/ai-import"), ("DELETE", "/api/settings/ai-import")]
     looks = [("POST", f"{B}/inspect"), ("POST", f"{B}/preview"), ("DELETE", f"{B}/{tok}")]
     with respx.mock:
