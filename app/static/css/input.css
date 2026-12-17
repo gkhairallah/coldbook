@@ -2704,6 +2704,10 @@ html.light .pf-tiles-wrap.is-pinned .pf-tile { background: #fff; }
 .plg-body > .cp-tx { border-top: 0; padding-top: 0; }
 .is-folded { padding-bottom: 8px !important; }
 .plg-ico { width: 19px; height: 19px; }
+.plg-plaid { display: block; background: currentColor; -webkit-mask: url("/static/icons/plugins/plaid.png") center / contain no-repeat; mask: url("/static/icons/plugins/plaid.png") center / contain no-repeat; }
+.plg-mono[data-plg="copilot_money"] { background: none; border-color: transparent; overflow: hidden; }
+.plg-img { width: 36px; height: 36px; border-radius: 10px; }
+.plg.is-on .plg-mono[data-plg="copilot_money"] { background: none; border-color: transparent; }
 .plg-mono[data-plg="ai_import"] { color: #d97757; }
 .plg.is-on .plg-mono[data-plg="ai_import"] { color: #d97757; background: color-mix(in oklab, #d97757 14%, transparent); border-color: color-mix(in oklab, #d97757 32%, transparent); }
 .pf-tiles-wrap.is-pinned .pf-tile-part { display: none; }
