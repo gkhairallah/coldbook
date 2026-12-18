@@ -23,7 +23,7 @@ from sqlmodel import Session, select
 
 from app.assets import CASH
 from app.models import CoinbaseTx, TaxImport
-from app.services.tax import CB, CB2, PRO
+from app.services.tax import CB, CB2, LEDGER, OUTSIDE, PRO
 
 USDLIKE = set(CASH)
 PriceFn = Callable[[str, datetime], float | None]
@@ -93,7 +93,7 @@ def parse(text: str, file_name: str, session: Session | None = None, price_fn: P
         out, skipped = _coinbase_history(rows, file_name, session, _login_of(text))
         return "Coinbase transaction history", out, skipped
     if {"date", "asset", "type", "quantity"} <= set(head):
-        return "Your own records", _generic(rows, file_name), 0
+        return "Your own records", _generic(rows, file_name, session), 0
     raise ImportError_("This file's columns aren't recognised. Use a Coinbase Pro fills or account statement, "
                        "a Coinbase transaction history CSV, or columns: date, asset, type, quantity, usd.")
 
@@ -167,23 +167,112 @@ def _login_of(text: str) -> str | None:
 ORDINAL = {2: "2nd", 3: "3rd"}
 
 
-def _wallet_for_login(session: Session | None, login: str | None) -> str:
-    """Each extra Coinbase login gets its own wallet name, remembered across imports."""
+def _wallet_for_login(session: Session | None, login: str | None) -> tuple[str, str]:
+    """Each extra Coinbase login gets its own wallet, remembered across imports.
+
+    Returns (first name, current name). The first name ("Coinbase (2nd login)", ...) never changes and keeps
+    row ids stable; the current name is what you renamed it to (Taxes → Method & imports → Wallets)."""
     if session is None or not login:
-        return CB2
+        return CB2, CB2
     import json
 
     from app.models import Setting
 
     key = hashlib.sha256(login.encode()).hexdigest()[:16]  # never store the name itself
-    row = session.get(Setting, "tax:logins") or Setting(key="tax:logins", value="{}")
+    row = session.get(Setting, LOGINS_KEY) or Setting(key=LOGINS_KEY, value="{}")
     logins = json.loads(row.value)
     if key not in logins:
         n = len(logins) + 2
         logins[key] = CB2 if n == 2 else f"Coinbase ({ORDINAL.get(n, f'{n}th')} login)"
         row.value = json.dumps(logins)
         session.add(row)
-    return logins[key]
+    first = logins[key]
+    return first, wallet_names(session).get(first, first)
+
+
+# ---------------------------------------------------------------------------
+# Wallet names: imported wallets can be renamed or merged; built-in ones keep their names.
+# ---------------------------------------------------------------------------
+
+LOGINS_KEY, NAMES_KEY = "tax:logins", "tax:wallet_names"
+FIXED = {CB, PRO, LEDGER, OUTSIDE}  # filled by the Coinbase API, Coinbase Pro files and the Ledger sync
+
+
+class WalletError(ValueError):
+    pass
+
+
+def _get_json(session: Session, key: str) -> dict:
+    import json
+
+    from app.models import Setting
+
+    row = session.get(Setting, key)
+    return json.loads(row.value) if row and row.value else {}
+
+
+def _put_json(session: Session, key: str, value) -> None:
+    import json
+
+    from app.models import Setting
+
+    row = session.get(Setting, key) or Setting(key=key, value="")
+    row.value = json.dumps(value)
+    session.add(row)
+
+
+def wallet_names(session: Session) -> dict[str, str]:
+    """The name each imported wallet was first given → the name it has now."""
+    return _get_json(session, NAMES_KEY)
+
+
+def known_logins(session: Session) -> set[str]:
+    """First names of the wallets made so far for other Coinbase logins."""
+    return set(_get_json(session, LOGINS_KEY).values())
+
+
+def login_wallets(session: Session) -> set[str]:
+    """Current names of the wallets made for other Coinbase logins (still Coinbase accounts on Form 8949)."""
+    names = wallet_names(session)
+    return {names.get(w, w) for w in {CB2, *_get_json(session, LOGINS_KEY).values()}}
+
+
+def rename_wallet(session: Session, old: str, new: str, merge: bool = False) -> int:
+    """Rename an imported wallet, or with merge=True fold it into another imported wallet.
+    Updates its imported rows, your owner rules and future imports of the same login or file. Returns rows changed."""
+    from app.services import tax as taxsvc
+
+    new = " ".join((new or "").split())
+    if not new or len(new) > 60:
+        raise WalletError("Use a name of 1 to 60 characters.")
+    if old in FIXED:
+        raise WalletError(f"{old} is filled in automatically, so its name can't change.")
+    if new.casefold() in {w.casefold() for w in FIXED}:
+        raise WalletError(f"{new} is a built-in wallet. Pick another name.")
+    rows = list(session.exec(select(TaxImport).where(TaxImport.wallet == old)).all())
+    if not rows:
+        raise WalletError("That wallet has no imported rows.")
+    existing = {w for w in session.exec(select(TaxImport.wallet).distinct()).all()}
+    clash = next((w for w in existing if w.casefold() == new.casefold() and w != old), None)
+    if merge:
+        if clash is None:
+            raise WalletError("Pick a wallet to merge into.")
+        new = clash
+    elif clash is not None:
+        raise WalletError(f"There's already a wallet called {clash}. Use Merge to combine them.")
+    if new == old:
+        return 0
+    for r in rows:
+        r.wallet = new
+        session.add(r)
+    names = {k: (new if v == old else v) for k, v in wallet_names(session).items()}
+    names.setdefault(old, new)
+    _put_json(session, NAMES_KEY, {k: v for k, v in names.items() if k != v})
+    rules = taxsvc.owner_rules(session)
+    if any(r.get("wallet") == old for r in rules):
+        _put_json(session, taxsvc.RULES_KEY, [{**r, "wallet": new} if r.get("wallet") == old else r for r in rules])
+    session.commit()
+    return len(rows)
 
 
 def _coinbase_history(rows, file_name, session, login=None) -> tuple[list[TaxImport], int]:
@@ -232,21 +321,23 @@ def _coinbase_history(rows, file_name, session, login=None) -> tuple[list[TaxImp
     # another Coinbase login: keep it as its own wallet so balances and lots don't mix.
     # The API returns the whole history of its own login, so a file sharing none of it is another login.
     if out and not skipped and known:
-        wallet = _wallet_for_login(session, login)
+        first, wallet = _wallet_for_login(session, login)
         for it in out:
             it.wallet = wallet
-            it.id = _id(it.id, wallet)
+            it.id = _id(it.id, first)  # the first name, so renaming doesn't change row ids
     return out, skipped
 
 
-def _generic(rows, file_name) -> list[TaxImport]:
+def _generic(rows, file_name, session: Session | None = None) -> list[TaxImport]:
+    names = wallet_names(session) if session is not None else {}
     out = []
     for n, r in enumerate(rows, 2):
         kind = r["type"].upper()
         if kind not in ("BUY", "SELL", "INCOME", "IN", "OUT"):
             raise ImportError_(f"Row {n}: type must be BUY, SELL, INCOME, IN or OUT")
         usd = r.get("usd") or r.get("usd value") or ""
-        out.append(TaxImport(id=_id("own", file_name, n, *r.values()), file_name=file_name, wallet=r.get("wallet") or "Other",
+        out.append(TaxImport(id=_id("own", file_name, n, *r.values()), file_name=file_name,
+                             wallet=names.get(r.get("wallet") or "Other", r.get("wallet") or "Other"),
                              kind=kind, asset=r["asset"].upper(), qty=str(abs(_num(r["quantity"]))),
                              usd=float(abs(_num(usd))) if usd else None, ts=_ts(r["date"]), note=r.get("note"),
                              network_hash=r.get("hash") or None))

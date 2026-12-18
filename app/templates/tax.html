@@ -413,6 +413,50 @@
             </template>
           </div>
         </div>
+        <div class="rounded-2xl border border-line bg-white/[0.015] p-5 mt-3" x-show="wallets.length">
+          <div class="text-[14px] font-semibold">Wallets</div>
+          <p class="text-[12.5px] text-fg-3 mt-1 leading-relaxed">Cost basis is tracked separately in each wallet. A Coinbase statement from a login your API key can't see gets a wallet of its own, first named by count ("Coinbase (2nd login)"), because Coldbook never stores the name on the statement. Rename it after its account holder; the new name sticks for later imports of the same login. Merge only when two wallets are really one account: it changes which coins are sold first.</p>
+          <div class="mt-3 rounded-xl border border-line-strong bg-ink-2 px-3 py-3 text-[12.5px]" x-show="newWallet" x-cloak>
+            <div class="text-fg">This statement is from another Coinbase login. What should its wallet be called?</div>
+            <div class="mt-2 flex flex-wrap items-center gap-2">
+              <input class="input !pl-3 w-72" x-model="newWalletName" maxlength="60" placeholder="e.g. Coinbase – Jane Doe" @keydown.enter="renameWallet(newWallet, newWalletName)">
+              <button class="btn btn-primary" :disabled="walletBusy" @click="renameWallet(newWallet, newWalletName)">Save name</button>
+              <button class="text-fg-3 hover:text-fg transition-colors" @click="newWallet = null">Keep "<span x-text="newWallet"></span>"</button>
+            </div>
+          </div>
+          <template x-for="w in wallets" :key="w.name">
+            <div class="mt-2 rounded-xl bg-ink-2 border border-line px-3 py-2 text-[12.5px]">
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <span class="min-w-0"><span class="text-fg font-medium" x-text="w.name"></span>
+                  <span class="text-fg-3" x-text="` · ${w.source}`"></span>
+                  <span class="text-fg-3" x-show="w.was.length" x-text="` · ${w.was.length > 1 ? 'from' : 'was'} ${w.was.join(' and ')}`"></span>
+                  <span class="block text-fg-3 num" x-text="`${w.rows} rows · ${w.assets.join(', ')} · ${w.first} to ${w.last}`"></span></span>
+                <span class="flex items-center gap-3 flex-none" x-show="w.editable && walletEdit?.name !== w.name">
+                  <button class="text-fg-3 hover:text-fg transition-colors" @click="walletEdit = { name: w.name, mode: 'rename', value: w.name, into: '' }; walletErr = ''">Rename</button>
+                  <button class="text-fg-3 hover:text-fg transition-colors" x-show="mergeTargets(w.name).length" @click="walletEdit = { name: w.name, mode: 'merge', value: '', into: '' }; walletErr = ''">Merge…</button>
+                </span>
+              </div>
+              <template x-if="walletEdit?.name === w.name && walletEdit?.mode === 'rename'">
+              <div class="mt-2 flex flex-wrap items-center gap-2">
+                <input class="input !pl-3 w-72" x-model="walletEdit.value" maxlength="60" x-init="$nextTick(() => $el.focus())" @keydown.enter="renameWallet(w.name, walletEdit.value)" @keydown.escape="walletEdit = null">
+                <button class="btn btn-primary" :disabled="walletBusy" @click="renameWallet(w.name, walletEdit.value)">Save</button>
+                <button class="text-fg-3 hover:text-fg transition-colors" @click="walletEdit = null">Cancel</button>
+              </div>
+              </template>
+              <template x-if="walletEdit?.name === w.name && walletEdit?.mode === 'merge'">
+              <div class="mt-2 flex flex-wrap items-center gap-2">
+                <span class="text-fg-2">Move all of its rows into</span>
+                <select class="input !pl-3 w-72" x-model="walletEdit.into"><option value="">Pick a wallet…</option>
+                  <template x-for="t in mergeTargets(w.name)" :key="t"><option :value="t" x-text="t"></option></template></select>
+                <button class="btn btn-primary" :disabled="walletBusy || !walletEdit?.into" @click="renameWallet(w.name, walletEdit.into, true)">Merge</button>
+                <button class="text-fg-3 hover:text-fg transition-colors" @click="walletEdit = null">Cancel</button>
+                <span class="w-full text-fg-3">Both wallets' coins then share one first-in, first-out queue. To undo it, remove and re-import the files.</span>
+              </div>
+              </template>
+            </div>
+          </template>
+          <div class="text-[12.5px] text-danger mt-2" x-show="walletErr" x-text="walletErr"></div>
+        </div>
         <div class="rounded-2xl border border-line bg-white/[0.015] p-5 mt-3" x-show="own && own.owners.length > 1">
           <div class="text-[14px] font-semibold">Who owns which history</div>
           <p class="text-[12.5px] text-fg-3 mt-1 leading-relaxed">Each owner has separate books, so a sale only uses that owner's coins. Coinbase rows follow their portfolio's owner and Ledger rows their account's owner (Settings → Ownership on the dashboard). Everything else, like older Coinbase history and imported files, starts as <b class="text-fg-2" x-text="own?.default_name"></b>, the owner of the Primary portfolio. Add rules below for history that belongs to someone else; later rules win, and a change made on a single sale wins over all rules.</p>

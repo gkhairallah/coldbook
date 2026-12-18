@@ -28,6 +28,7 @@
       toast: "",
       // Owner filter (Settings → Ownership): "all", "me" or a business id
       entity: new URLSearchParams(location.search).get("entity") || localStorage.getItem("taxEntity") || "all",
+      wallets: [], walletEdit: null, walletErr: "", walletBusy: false, newWallet: null, newWalletName: "",
       own: null, ruleForm: { entity: "", asset: "", wallet: "", start: "", end: "", note: "" }, ruleErr: "", ruleBusy: false,
 
       async init() {
@@ -43,6 +44,7 @@
         api("/api/tax/method").then((m) => (this.method = m)).catch(() => {});
         this.loadImports();
         this.loadOwners();
+        this.loadWallets();
         fetch("/api/about").then((r) => r.json()).then((a) => (this.about = a)).catch(() => {});
       },
       async load() {
@@ -156,19 +158,41 @@
           try {
             const text = await file.text();
             const res = await api("/api/tax/import", { method: "POST", body: JSON.stringify({ file_name: file.name, text }) });
+            if (res.new_wallet) { this.newWallet = res.new_wallet; this.newWalletName = ""; }
             msgs.push(`${file.name}: ${res.format}, ${res.added} new row${res.added === 1 ? "" : "s"}` + (res.skipped ? ` (${res.skipped} already synced from Coinbase)` : ""));
           } catch (e) { this.importErr = `${file.name}: ${e.message}`; }
         }
         this.importMsg = msgs.join(" · ");
         this.importing = false;
         await this.loadImports();
+        this.loadWallets(); this.loadOwners();
         await this.load();
       },
       async removeImport(name) {
         await api("/api/tax/imports/remove", { method: "POST", body: JSON.stringify({ file_name: name }) });
         await this.loadImports();
         await this.load();
+        this.loadWallets(); this.loadOwners();
         this.flash("Import removed.");
+      },
+
+      // ---- wallets ---------------------------------------------------------------
+      async loadWallets() { try { this.wallets = await api("/api/tax/wallets"); } catch { this.wallets = []; } },
+      mergeTargets(name) { return this.wallets.filter((w) => w.editable && w.name !== name).map((w) => w.name); },
+      async renameWallet(old, name, merge = false) {
+        this.walletErr = "";
+        if (!String(name || "").trim()) { this.walletErr = "Type a name."; return; }
+        this.walletBusy = true;
+        try {
+          const res = await api("/api/tax/wallets/rename", { method: "POST", body: JSON.stringify({ old, new: name, merge }) });
+          this.wallets = res.wallets;
+          if (this.newWallet === old) this.newWallet = null;
+          this.walletEdit = null;
+          await Promise.all([this.load(), this.loadImports(), this.loadOwners()]);
+          if (this.now) this.loadNow();
+          this.flash(merge ? `Merged into ${name}. Reports are updated.` : `Renamed to ${name.trim()}.`);
+        } catch (e) { this.walletErr = e.message; }
+        this.walletBusy = false;
       },
 
       // ---- owners (taxes by entity) -------------------------------------------------
