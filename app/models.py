@@ -443,8 +443,17 @@ class ManualBalance(SQLModel, table=True):
 
 
 class MetalItem(SQLModel, table=True):
-    """Physical gold, silver, platinum or palladium you own. Your own data: never rebuilt.
-    Pure metal = quantity × weight (troy oz) × purity; value = pure oz × spot × (1 + premium)."""
+    """Physical gold, silver, platinum or palladium you own. Your own data: never rebuilt; columns added later are
+    nullable and added in place (app/db.py). A graded coin is one row per holder (quantity 1).
+    Pure metal = quantity × gross weight (troy oz) × purity, the only way metal content is worked out.
+    Value = your market estimate when you entered one (it already includes the metal), else pure oz × spot ×
+    (1 + premium). Invoice fields (ref_*) are evidence only: they never set what you paid."""
+
+    __table_args__ = (
+        # The same grading-service certificate can't be in the inventory twice. Uncertified twins are fine.
+        Index("uq_metalitem_cert", "grader", "serial", unique=True,
+              sqlite_where=text("grader IS NOT NULL AND serial IS NOT NULL")),
+    )
 
     id: int | None = Field(default=None, primary_key=True)
     metal: str = "gold"  # gold | silver | platinum | palladium
@@ -457,8 +466,24 @@ class MetalItem(SQLModel, table=True):
     premium_pct: float = 0.0  # optional collector premium over melt value
     purchase_date: date | None = None
     cost_usd: float | None = None  # total paid for all pieces
-    location: str | None = None
+    location: str | None = None  # a location code ("HV1"); the name it stands for is kept in the OS keychain
     notes: str | None = None
+    # Coin details (0.12.0)
+    issue: str | None = None  # year and mintmark as on the holder: "1883-S", "1901", "1910-?" (mark unreadable)
+    grader: str | None = None  # PCGS, NGC, ...; empty = raw coin or bar
+    grade: str | None = None  # exactly as written: "MS64+"
+    serial: str | None = None  # certificate or bar serial, text so leading zeros survive
+    tag: str | None = None  # your own short label (tray position, photo id)
+    # Market estimate for all pieces in the row, metal included (replaces premium_pct when set)
+    market_usd: float | None = None
+    market_as_of: date | None = None
+    market_source: str | None = None
+    # Invoice evidence (never copied into cost_usd)
+    ref_invoice: str | None = None  # dealer and order, e.g. "Acme Coins 1001"
+    ref_line: int | None = None
+    ref_label: str | None = None  # the invoice's own wording for the line, e.g. "MS63*"
+    ref_price_usd: float | None = None  # reference price per piece
+    ref_match: str | None = None  # aligned | probable | printed_only | unmatched
     created_at: datetime = Field(default_factory=utcnow)
     updated_at: datetime = Field(default_factory=utcnow)
 

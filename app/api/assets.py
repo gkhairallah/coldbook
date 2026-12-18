@@ -4,15 +4,28 @@ from __future__ import annotations
 from datetime import date, datetime
 
 from fastapi import APIRouter, Depends, HTTPException, Request
-from fastapi.responses import HTMLResponse
+from fastapi.responses import HTMLResponse, Response
 from pydantic import BaseModel, Field
 from sqlmodel import Session
 
+from app.api.auth import require_recent_auth
 from app.db import get_session
 from app.models import ManualAccount, MetalItem
+from app.services import auth as auth_service
 from app.services import manual_assets as ma
+from app.services import metal_locations as locs
 
 router = APIRouter()
+STEP_UP = Depends(require_recent_auth)  # confirm with password or passkey within 5 minutes
+
+
+def _step_up_to_see_names(request: Request) -> None:
+    """Showing location names needs a fresh password or passkey. Demo mode's names are made up, and demo mode has
+    no password to confirm, so it shows them directly (every change to them is blocked there anyway)."""
+    from app import demo
+
+    if not demo.ACTIVE:
+        require_recent_auth(request)
 
 
 def _prices():
@@ -85,8 +98,21 @@ class MetalIn(BaseModel):
     premium_pct: float | None = Field(default=None, ge=-50, le=10000)
     purchase_date: date | None = None
     cost_usd: float | None = Field(default=None, ge=0)
-    location: str | None = Field(default=None, max_length=80)
+    location: str | None = Field(default=None, max_length=20)
     notes: str | None = Field(default=None, max_length=500)
+    issue: str | None = Field(default=None, max_length=16)
+    grader: str | None = Field(default=None, max_length=12)
+    grade: str | None = Field(default=None, max_length=12)
+    serial: str | None = Field(default=None, max_length=40)
+    tag: str | None = Field(default=None, max_length=20)
+    market_usd: float | None = Field(default=None, ge=0)
+    market_as_of: date | None = None
+    market_source: str | None = Field(default=None, max_length=80)
+    ref_invoice: str | None = Field(default=None, max_length=80)
+    ref_line: int | None = Field(default=None, ge=1)
+    ref_label: str | None = Field(default=None, max_length=80)
+    ref_price_usd: float | None = Field(default=None, ge=0)
+    ref_match: str | None = Field(default=None, max_length=12)
 
 
 @router.get("/api/metals")
@@ -150,9 +176,113 @@ def metals_settings(body: MetalSettings, s: Session = Depends(get_session)):
 
 
 @router.get("/metals/print", response_class=HTMLResponse)
-def metals_print(request: Request, s: Session = Depends(get_session)):
+def metals_print(request: Request, names: bool = False, s: Session = Depends(get_session)):
+    """The count sheet. Location codes only, unless `names=1` and you confirmed it's you in the last 5 minutes."""
     from app.api.routes import _asset_version, templates
 
     v = ma.metals_view(s, _prices())
+    where = {}
+    if names:
+        _step_up_to_see_names(request)
+        where = _reveal(s)
     return templates.TemplateResponse(request, "metals_print.html", {"m": v, "today": datetime.now().date(),
-                                                                     "v": _asset_version()})
+                                                                     "names": where, "v": _asset_version()})
+
+
+# ---- metals CSV -----------------------------------------------------------
+
+
+@router.get("/api/metals/export.csv")
+def metals_export(s: Session = Depends(get_session)):
+    from app.services import metals_csv
+
+    name = f"coldbook-metals-{datetime.now().date().isoformat()}.csv"
+    return Response(metals_csv.export_csv(s), media_type="text/csv; charset=utf-8",
+                    headers={"Content-Disposition": f'attachment; filename="{name}"'})
+
+
+class ImportIn(BaseModel):
+    text: str = Field(max_length=2_000_000)
+
+
+@router.post("/api/metals/import/preview")
+def metals_import_preview(body: ImportIn, s: Session = Depends(get_session)):
+    from app.services import metals_csv
+
+    try:
+        return metals_csv.public(metals_csv.preview(s, body.text))
+    except ValueError as exc:
+        raise HTTPException(400, str(exc)) from None
+
+
+@router.post("/api/metals/import")
+def metals_import(body: ImportIn, s: Session = Depends(get_session)):
+    from app.services import metals_csv
+
+    try:
+        out = metals_csv.commit(s, body.text)
+    except ValueError as exc:
+        raise HTTPException(400, str(exc)) from None
+    return {**out, "metals": ma.metals_view(s, _prices())}
+
+
+# ---- location codes (names in the OS keychain, shown only after step-up) ----
+
+
+def _reveal(s: Session) -> dict:
+    from app.services.accounts import KeychainUnavailable
+
+    try:
+        return locs.reveal(s)
+    except KeychainUnavailable as exc:
+        raise HTTPException(503, str(exc)) from None
+
+
+@router.get("/api/metals/locations")
+def locations_list(s: Session = Depends(get_session)):
+    return locs.summary(s)
+
+
+@router.post("/api/metals/locations/reveal", dependencies=[Depends(_step_up_to_see_names)])
+def locations_reveal(s: Session = Depends(get_session)):
+    return {"names": _reveal(s), "seconds": auth_service.STEP_UP_SECONDS}
+
+
+class LocationIn(BaseModel):
+    code: str | None = Field(default=None, max_length=8)
+    name: str | None = Field(default=None, max_length=locs.NAME_MAX)
+
+
+def _loc_call(fn, *a):
+    from app.services.accounts import KeychainUnavailable
+
+    try:
+        return fn(*a)
+    except LookupError as exc:
+        raise HTTPException(404, str(exc).strip("'\"")) from None
+    except (ValueError, KeychainUnavailable) as exc:
+        raise HTTPException(400, str(exc)) from None
+
+
+@router.post("/api/metals/locations", dependencies=[STEP_UP])
+def locations_add(body: LocationIn, s: Session = Depends(get_session)):
+    _loc_call(locs.add, s, body.code or "", body.name or "")
+    return {**locs.summary(s), "names": _reveal(s)}
+
+
+@router.put("/api/metals/locations/{code}", dependencies=[STEP_UP])
+def locations_edit(code: str, body: LocationIn, s: Session = Depends(get_session)):
+    _loc_call(locs.update, s, code, body.name, body.code)
+    return {**locs.summary(s), "names": _reveal(s)}
+
+
+@router.delete("/api/metals/locations/{code}", dependencies=[STEP_UP])
+def locations_delete(code: str, s: Session = Depends(get_session)):
+    _loc_call(locs.delete, s, code)
+    return {**locs.summary(s), "names": _reveal(s)}
+
+
+@router.post("/api/metals/locations/convert", dependencies=[STEP_UP])
+def locations_convert(s: Session = Depends(get_session)):
+    made = _loc_call(locs.convert_plain, s)
+    return {**locs.summary(s), "names": _reveal(s), "converted": made}

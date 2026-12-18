@@ -26,28 +26,29 @@
   <h1>Precious metals inventory</h1>
   <div class="sub">Printed {{ today.strftime("%B %-d, %Y") }}{% if m.last_counted %} · last counted {{ m.last_counted }}{% endif %}</div>
   <table>
-    <thead><tr><th></th><th>Item</th><th class="n">Qty</th><th class="n">Pure metal</th><th>Kept in</th><th>Bought</th><th class="n">Value today</th></tr></thead>
+    <thead><tr><th></th><th>Item</th><th>Grade</th><th class="n">Qty</th><th class="n">Pure metal</th><th>Kept in</th><th>Bought</th><th class="n">Value today</th></tr></thead>
     <tbody>
     {% for i in m["items"] %}
       <tr>
         <td><span class="box"></span></td>
-        <td>{{ i.product }}<div class="note">{{ i.metal|capitalize }} {{ i.form }} · {{ "%g"|format(i.weight) }} {{ i.weight_unit }} · {{ "%.2f"|format(i.purity * 100) }}%{% if i.notes %} · {{ i.notes }}{% endif %}</div></td>
+        <td>{% if i.issue %}{{ i.issue }} {% endif %}{{ i.product }}{% if i.tag %} <span class="note">({{ i.tag }})</span>{% endif %}<div class="note">{{ i.metal|capitalize }} {{ i.form }} · {{ "%g"|format(i.weight) }} {{ i.weight_unit }} · {{ "%.2f"|format(i.purity * 100) }}%{% if i.notes %} · {{ i.notes }}{% endif %}</div></td>
+        <td>{% if i.grader or i.grade %}{{ i.grader or "" }} {{ i.grade or "" }}{% endif %}{% if i.serial %}<div class="note">#{{ i.serial }}</div>{% endif %}</td>
         <td class="n">{{ "%g"|format(i.quantity) }}</td>
-        <td class="n">{{ "%.4f"|format(i.fine_oz) }} oz</td>
-        <td>{{ i.location or "" }}</td>
+        <td class="n">{{ "%.5f"|format(i.fine_oz) }} oz</td>
+        <td>{{ i.location or "" }}{% if names and i.location and names.get(i.location) %}<div class="note">{{ names[i.location] }}</div>{% endif %}</td>
         <td>{{ i.purchase_date or "" }}</td>
-        <td class="n">{% if i.value_usd is not none %}${{ "{:,.2f}".format(i.value_usd) }}{% else %}—{% endif %}</td>
+        <td class="n">{% if i.value_usd is not none %}${{ "{:,.2f}".format(i.value_usd) }}{% if i.value_basis == "estimate" %}<div class="note">your estimate</div>{% endif %}{% else %}—{% endif %}</td>
       </tr>
     {% endfor %}
     </tbody>
     <tfoot>
     {% for b in m.by_metal %}
-      <tr><td></td><td>{{ b.label }}</td><td class="n">{{ "%g"|format(b.pieces) }}</td><td class="n">{{ "%.4f"|format(b.fine_oz) }} oz</td><td></td><td></td><td class="n">${{ "{:,.2f}".format(b.value_usd) }}</td></tr>
+      <tr><td></td><td>{{ b.label }}</td><td></td><td class="n">{{ "%g"|format(b.pieces) }}</td><td class="n">{{ "%.5f"|format(b.fine_oz) }} oz<div class="note">{{ "{:,.3f}".format(b.fine_g) }} g</div></td><td></td><td></td><td class="n">${{ "{:,.2f}".format(b.value_usd) }}</td></tr>
     {% endfor %}
-      <tr><td></td><td>Total</td><td></td><td></td><td></td><td></td><td class="n">${{ "{:,.2f}".format(m.total_usd) }}</td></tr>
+      <tr><td></td><td>Total</td><td></td><td></td><td></td><td></td><td></td><td class="n">${{ "{:,.2f}".format(m.total_usd) }}{% if m.melt_usd != m.total_usd %}<div class="note">metal alone ${{ "{:,.2f}".format(m.melt_usd) }}</div>{% endif %}</td></tr>
     </tfoot>
   </table>
-  <p class="note">Values are pure metal × spot price{% for k, p in m.spot.items() if p %} · {{ k|capitalize }} ${{ "{:,.2f}".format(p.price) }}/oz ({{ p.source }}){% endfor %}, plus any premium you entered.</p>
+  <p class="note">Values are pure metal × spot price{% for k, p in m.spot.items() if p %} · {{ k|capitalize }} ${{ "{:,.2f}".format(p.price) }}/oz ({{ p.source }}){% endfor %}, plus any premium you entered, or your own market estimate where you entered one.{% if not names %} Locations are shown as codes.{% endif %}</p>
   <div class="sign"><div>Counted by</div><div>Date</div></div>
 </body>
 </html>

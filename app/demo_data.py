@@ -571,7 +571,8 @@ class Demo:
 def demo_keychain(seed: int = DEFAULT_SEED) -> dict:
     """What demo mode's stand-in Keychain holds: the sample's Ledger accounts, derived from the seed each time, so
     no key (not even a made-up one) is stored in the sample file. Coinbase keys are placeholders made at runtime."""
-    return {"LEDGER_ACCOUNTS": Demo(seed, date(2026, 1, 1)).ledger}
+    return {"LEDGER_ACCOUNTS": Demo(seed, date(2026, 1, 1)).ledger,
+            "location:HS1": "Home safe", "location:BX2": "Bank deposit box"}  # metals location names
 
 
 def build(path: Path, seed: int = DEFAULT_SEED, as_of: date | None = None) -> dict:
@@ -753,8 +754,8 @@ def _other_assets(s: Session, demo: Demo, kv) -> None:
     s.add(PropertyEstimate(property_id=rental.id, source="Broker opinion", value=345_000.0, as_of=when - timedelta(days=60)))
     kv(f"own:acct:property:{rental.id}", {"include": True, "business": BUSINESS["id"]})
 
-    metals = [
-        ("gold", "Gold Eagle 1 oz", "coin", 6, 1.0, "ozt", 0.9167, 2019),
+    metals = [  # gross weight per piece: a 1 oz Gold Eagle weighs 1.0909 oz at 0.9167 fine
+        ("gold", "Gold Eagle 1 oz", "coin", 6, 1.0909, "ozt", 0.9167, 2019),
         ("gold", "Gold Maple Leaf 1 oz", "coin", 4, 1.0, "ozt", 0.9999, 2021),
         ("gold", "Gold bar 10 g", "bar", 3, 10.0, "g", 0.9999, 2023),
         ("silver", "Silver Eagle 1 oz", "coin", 120, 1.0, "ozt", 0.999, 2020),
@@ -765,7 +766,17 @@ def _other_assets(s: Session, demo: Demo, kv) -> None:
         then = {"gold": 1_850.0, "silver": 23.5}[metal] * (1 + (year - 2019) * 0.06)
         s.add(MetalItem(metal=metal, product=product, form=form, quantity=qty, weight=w, weight_unit=unit, purity=purity,
                         purchase_date=date(year, demo.rng.randint(1, 12), demo.rng.randint(1, 28)),
-                        cost_usd=round(oz * then * 1.05, 2), location="Home safe"))
+                        cost_usd=round(oz * then * 1.05, 2), location="HS1" if metal == "gold" else "BX2"))
+    # Two graded coins, one per holder: made-up certificates, an invoice reference, one market estimate, one
+    # cost nobody recorded. Location names live in the stand-in keychain (demo_keychain below), never here.
+    for cert, est, cost in (("000123", 4_200.0, None), ("000124", None, 3_150.0)):
+        s.add(MetalItem(metal="gold", product="$20 Liberty Head Double Eagle", form="coin", quantity=1, weight=1.075,
+                        weight_unit="ozt", purity=0.900, issue="1904", grader="PCGS", grade="MS63", serial=cert,
+                        cost_usd=cost, purchase_date=date(2021, 3, 15) if cost else None, market_usd=est,
+                        market_as_of=when - timedelta(days=40) if est else None,
+                        market_source="Price guide" if est else None, ref_invoice="Acme Coins 1001", ref_line=3,
+                        ref_label="MS63", ref_price_usd=3_150.0, ref_match="aligned", location="HS1"))
+    kv("metals:locations", ["BX2", "HS1"])
     kv("metals:spot", {m: {"price": p, "as_of": when.isoformat(), "source": "Demo prices"} for m, p in METALS_NOW.items()})
     kv("metals:spot_checked", "9999999999")  # never refreshed (demo mode makes no network calls anyway)
     s.commit()

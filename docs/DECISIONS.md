@@ -183,6 +183,27 @@ A release is the version in `pyproject.toml`, the matching top entry in `app/rel
 
 ---
 
+## ADR-015: Metals location names in the OS keychain
+
+**Date:** 2026-12-18 · **Status:** Accepted · **Owner:** Maintainer
+
+### Context
+Where physical metals are kept is sensitive. The inventory is printed, exported, backed up and shown on screen.
+
+### Alternatives Considered
+Plain text on each item (the old way); names encrypted inside the database, which backups would then carry.
+
+### Decision
+Items carry a short code (`metalitem.location`). The list of codes is the `setting` row `metals:locations`. Each name is a keychain item `location:<CODE>` (service `coldbook`, one item per code, so Windows' 2,560-byte limit never matters). Names are returned only by step-up routes (`/api/metals/locations/*`, `/metals/print?names=1`), held in page memory only, and hidden again after five minutes.
+
+### Consequences
+- The database, backups, CSV exports, the count sheet, logs and screenshots show codes only.
+- Restoring a backup on another computer brings back codes but not names; they are typed again there.
+- Reset Database with "remove keys" removes the names too.
+- It doesn't protect against someone who can sign in to the computer and to Coldbook.
+
+---
+
 ## Template for New Decisions
 
 ```
@@ -214,3 +235,4 @@ A release is the version in `pyproject.toml`, the matching top entry in `app/rel
 | 012 | Accounts page amounts as floats | Accepted |
 | 013 | Product website in the same repository | Accepted |
 | 014 | Releases from a version tag | Accepted |
+| 015 | Metals location names in the OS keychain | Accepted |

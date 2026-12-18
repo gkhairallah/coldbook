@@ -70,7 +70,7 @@ def networth(s: Session = Depends(get_session), view: str = "all"):
             metals["total_usd"] = scale(metals["total_usd"], mf)
             metals["gain_usd"] = scale(metals.get("gain_usd"), mf)
             for b in metals["by_metal"]:
-                for k in ("value_usd", "cost_usd", "fine_oz"):
+                for k in ("value_usd", "melt_usd", "cost_usd", "fine_oz", "fine_g"):
                     if isinstance(b.get(k), (int, float)):
                         b[k] = scale(b[k], mf)
         metals["ownership"] = sh.info("metals")
