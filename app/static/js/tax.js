@@ -121,13 +121,23 @@
         if (!f.acquired_on || f.cost_usd === "") { this.formErr[n.key] = "Enter the purchase date and what you paid."; return; }
         this.saving = n.key;
         try {
-          await api("/api/tax/basis", { method: "POST", body: JSON.stringify({ event_key: n.key, qty: f.qty, acquired_on: f.acquired_on,
+          await api(f.id ? `/api/tax/basis/${f.id}` : "/api/tax/basis", { method: f.id ? "PUT" : "POST", body: JSON.stringify({ event_key: n.key, qty: f.qty, acquired_on: f.acquired_on,
             cost_usd: Number(String(f.cost_usd).replace(/[$,]/g, "")), note: f.note || null }) });
           delete this.forms[n.key];
           await this.load();
           this.flash("Saved. Your report is updated.");
         } catch (e) { this.formErr[n.key] = e.message; }
         this.saving = null;
+      },
+      editBasis(n, e) {
+        this.formErr[n.key] = "";
+        this.forms[n.key] = { id: e.id, qty: String(e.qty), acquired_on: e.acquired_on, cost_usd: String(e.cost_usd), note: e.note || "" };
+      },
+      carriedText(n) {
+        const from = (n.carried_from || []).map((c) => `${c.wallet} on ${this.date(c.date)}`);
+        const where = [...new Set(from)].join(" and ");
+        return `${this.qty(n.received)} ${n.asset} arrived. ${this.qty(n.carried)} ${n.asset} of it is matched to ${n.asset} you sent from ${where || "a tracked wallet"} `
+          + "to a wallet outside this app, so it keeps that purchase's basis. Only the rest needs your entry.";
       },
       async removeBasis(id) {
         await api(`/api/tax/basis/${id}`, { method: "DELETE" });

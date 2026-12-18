@@ -1,7 +1,8 @@
 """USD prices for every coin (public endpoints, no keys).
 
 Current:    Coinbase public exchange rates (one call covers every coin); for BTC mempool.space too.
-Historical: BTC from mempool.space /v1/historical-price; every coin (and BTC as a fallback) from
+Historical: BTC from mempool.space /v1/historical-price when it has that hour (it keeps only weekly
+            prices for older dates; those are not used); every coin (and BTC as a fallback) from
             Coinbase Exchange candles. One candle request returns up to 300 hours, and all of them
             are cached, so a wallet's history needs few requests.
 Daily:      closes for the net worth history (app/services/history.py) from Coinbase Exchange daily candles,
@@ -137,7 +138,13 @@ class PriceService:
         try:
             data = self.client.get(f"/v1/historical-price?currency=USD&timestamp={int(hour.timestamp())}", attempts=3)
             prices = data.get("prices") or []
-            return float(prices[0]["USD"]) if prices else None
+            if not prices:
+                return None
+            # For older dates mempool.space only keeps one price a week and answers with the nearest one,
+            # which can be days off (Dec 21, 2020 came back as Dec 17's price). Only use an hourly answer.
+            if abs(int(prices[0].get("time", 0)) - int(hour.timestamp())) > 3600:
+                return None
+            return float(prices[0]["USD"])
         except Exception as exc:
             log.warning("BTC historical price unavailable for %s: %s", hour, exc)
             return None

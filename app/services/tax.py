@@ -245,6 +245,7 @@ class Lot:
     covered: bool = False  # bought at Coinbase from 2026 and never left: Coinbase reports its basis
     entity: str = own.ME
     flags: set = field(default_factory=set)  # manual, income, via_outside, unknown, dust
+    sent_out: tuple | None = None  # (when, from wallet) these coins last left for a wallet outside this app
 
     def unit(self) -> float | None:
         return None if self.cost is None or not self.qty else self.cost / float(self.qty)
@@ -302,6 +303,9 @@ class Engine:
         self.issues: list[dict] = []
         self.owner_moves: list[dict] = []  # coins that went from one owner to another
         self.pending_migration: dict[tuple[str, str], list[Lot]] = defaultdict(list)
+        # Per event with coins this app can't trace: how much needed a basis before your entries, how much
+        # your entries cover, and (for coins arriving from outside) what was matched to coins sent out earlier.
+        self.basis_events: dict[str, dict] = {}
         self._pairs()
 
     # -- transfer matching ---------------------------------------------------
@@ -376,25 +380,42 @@ class Engine:
 
     def _unknown(self, ev: Event, asset: str, wallet: str, qty: Decimal, ts: datetime, shortfall=False) -> list[Lot]:
         lots, need = [], qty
+        info = self.basis_events.setdefault(ev.key, {
+            "key": ev.key, "kind": "sold_untracked" if shortfall else "basis_needed", "asset": asset, "wallet": wallet,
+            "ts": ev.ts, "label": ev.label, "hash": ev.hash, "entity": ev.entity, "needed": Decimal(0),
+            "yours": Decimal(0), "open": Decimal(0), "value_then": None, "received": None, "carried": Decimal(0),
+            "carried_from": []})
+        info["needed"] += qty
+        prior = info["yours"]  # entries already used by an earlier part of this same event
+        left_by_entry, skip = [], prior
         for m in self.manual.get(ev.key, []):
+            q = D(m.qty)
+            take_skip = min(q, skip)
+            skip -= take_skip
+            left_by_entry.append((m, q - take_skip))
+        for m, avail in left_by_entry:
             if need <= 0:
                 break
-            mq = min(D(m.qty), need)
+            mq = min(avail, need)
             if mq <= 0:
                 continue
             frac = float(mq / D(m.qty)) if D(m.qty) else 1.0
             lots.append(Lot(asset, wallet, utc(m.acquired_on), mq, m.cost_usd * frac, m.note or "Your entry", ev.key,
                             flags={"manual"}, entity=ev.entity))
             need -= mq
+            info["yours"] += mq
+        px = self.price_hint(asset, ev)
+        if ev.usd is not None and ev.qty:
+            px = ev.usd / float(ev.qty)
+        if px:
+            info["value_then"] = float(info["needed"]) * px
         if need > 0:
-            px = self.price_hint(asset, ev)
-            if ev.usd is not None and ev.qty:
-                px = ev.usd / float(ev.qty)
             value = float(need) * px if px else None
             dust = (value is not None and value < DUST_USD) or (value is None and need < Decimal("0.000001"))
             lots.append(Lot(asset, wallet, ts, need, 0.0 if dust else None, ev.label, ev.key,
                             flags={"dust"} if dust else {"unknown"}, entity=ev.entity))
             if not dust:
+                info["open"] += need
                 self.issues.append({"entity": ev.entity,
                     "kind": "sold_untracked" if shortfall else "basis_needed", "key": ev.key, "asset": asset,
                     "wallet": wallet, "qty": need, "ts": ev.ts, "label": ev.label, "value_then": value,
@@ -474,8 +495,15 @@ class Engine:
         for l in lots:
             if src == OUTSIDE:
                 l.flags.add("via_outside")
+        carried = defaultdict(Decimal)
+        for l in lots:
+            if l.sent_out:
+                carried[l.sent_out] += l.qty
         if e.qty - take > 0:
             lots += self._unknown(e, e.asset, e.wallet, e.qty - take, e.ts)
+            info = self.basis_events[e.key]
+            info["received"], info["carried"] = e.qty, take
+            info["carried_from"] = [{"ts": ts, "wallet": w, "qty": q} for (ts, w), q in sorted(carried.items())]
         self._put(lots, e.asset, e.wallet, moved=True, entity=e.entity)
         self.transfers.append({"ts": e.ts, "asset": e.asset, "qty": e.qty, "from": src, "to": e.wallet,
                                "hash": e.hash, "matched": False, "fee": Decimal(0), "label": e.label,
@@ -498,6 +526,9 @@ class Engine:
             if known and extra:
                 known[-1].cost += extra  # fee cost rides with the coins that arrived
         dest_entity = dest_ev.entity if dest_ev else e.entity
+        if dest == OUTSIDE:
+            for l in moved:
+                l.sent_out = (e.ts, e.wallet)
         self._put(moved, e.asset, dest, moved=True, entity=dest_entity)
         self.transfers.append({"ts": e.ts, "asset": e.asset, "qty": arrived, "from": e.wallet, "to": dest,
                                "hash": e.hash or (dest_ev.hash if dest_ev else None), "matched": bool(dest_ev),
