@@ -135,6 +135,15 @@ def init_db() -> None:
         with engine.begin() as conn:
             conn.execute(text("INSERT OR REPLACE INTO setting (key, value) VALUES ('schema_version', :v)"),
                          {"v": str(SCHEMA_VERSION)})
+    # 0.10.3: mempool.space answered old BTC price lookups (before 2022) with its weekly price, days off the
+    # real hour. Forget those cached hours and the Ledger prices made from them; the next sync prices them again.
+    with engine.begin() as conn:
+        done = conn.execute(text("SELECT 1 FROM setting WHERE key = 'fix:btc_weekly_prices'")).first()
+        if not done:
+            conn.execute(text("DELETE FROM pricecache WHERE asset = 'BTC' AND hour_utc < '2022-06-01'"))
+            conn.execute(text('UPDATE "transaction" SET usd_price = NULL, fiat_value_usd = NULL, fee_usd = NULL '
+                              "WHERE asset = 'BTC' AND source = 'LEDGER' AND timestamp_utc < '2022-06-01'"))
+            conn.execute(text("INSERT INTO setting (key, value) VALUES ('fix:btc_weekly_prices', '1')"))
     # 0.10.1: accounts you updated by hand in Settings → Net worth (CalPERS and the like) move to the Accounts page.
     try:
         from app.services import ledger

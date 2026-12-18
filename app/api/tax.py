@@ -186,8 +186,7 @@ class BasisIn(BaseModel):
     note: str | None = Field(default=None, max_length=300)
 
 
-@router.post("/api/tax/basis")
-def add_basis(body: BasisIn, s: Session = Depends(get_session)):
+def _basis_fields(body: BasisIn, s: Session):
     from decimal import Decimal, InvalidOperation
 
     try:
@@ -196,10 +195,27 @@ def add_basis(body: BasisIn, s: Session = Depends(get_session)):
         raise HTTPException(422, "Quantity must be a number")
     if q <= 0:
         raise HTTPException(422, "Quantity must be more than zero")
-    tz = tz_of(s)
-    acquired = datetime.combine(body.acquired_on, time(12), tz).astimezone(timezone.utc)
+    return q, datetime.combine(body.acquired_on, time(12), tz_of(s)).astimezone(timezone.utc)
+
+
+@router.post("/api/tax/basis")
+def add_basis(body: BasisIn, s: Session = Depends(get_session)):
+    q, acquired = _basis_fields(body, s)
     m = ManualBasis(event_key=body.event_key, qty=str(q), acquired_on=acquired, cost_usd=round(body.cost_usd, 2),
                     note=(body.note or "").strip() or None)
+    s.add(m)
+    s.commit()
+    return {"ok": True, "id": m.id}
+
+
+@router.put("/api/tax/basis/{entry_id}")
+def edit_basis(entry_id: int, body: BasisIn, s: Session = Depends(get_session)):
+    m = s.get(ManualBasis, entry_id)
+    if not m:
+        raise HTTPException(404, "That entry no longer exists")
+    q, acquired = _basis_fields(body, s)
+    m.qty, m.acquired_on, m.cost_usd = str(q), acquired, round(body.cost_usd, 2)
+    m.note = (body.note or "").strip() or None
     s.add(m)
     s.commit()
     return {"ok": True, "id": m.id}

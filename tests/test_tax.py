@@ -225,9 +225,16 @@ def test_tax_api(client, s):
     # writes need the app header (CSRF guard)
     body = {"event_key": need["key"], "qty": "0.5", "acquired_on": "2018-12-20", "cost_usd": 2000}
     assert client.post("/api/tax/basis", json=body).status_code == 403
-    assert client.post("/api/tax/basis", json=body, headers=H).status_code == 200
+    entry_id = client.post("/api/tax/basis", json=body, headers=H).json()["id"]
     r = client.get("/api/tax/report/2025").json()
     assert r["summary"]["complete"]
+    # an entry can be edited in place
+    edited = {**body, "cost_usd": 2500, "note": "Statement Dec 2018"}
+    assert client.put(f"/api/tax/basis/{entry_id}", json=edited).status_code == 403
+    assert client.put(f"/api/tax/basis/{entry_id}", json=edited, headers=H).status_code == 200
+    [card] = [x for x in client.get("/api/tax/report/2025").json()["needs_input"] if x["key"] == need["key"]]
+    assert card["kind"] == "resolved" and card["entries"][0]["cost_usd"] == 2500
+    assert client.put("/api/tax/basis/9999", json=edited, headers=H).status_code == 404
 
     m = client.post("/api/tax/method", json={"method": "HIFO"}, headers=H).json()
     assert m["current"] == "HIFO" and len(m["history"]) == 1
@@ -499,3 +506,36 @@ def test_own_file_wallet_can_be_renamed_and_stays_renamed(client, s):
     assert {x.wallet for x in s.exec(select(TaxImport)).all()} == {"Kraken (Jane Doe)"}
     w = {w["name"]: w for w in client.get("/api/tax/wallets").json()}["Kraken (Jane Doe)"]
     assert w["editable"] and not w["broker"]
+
+
+def test_deposit_card_counts_entries_once_and_explains_coins_matched_from_outside(s):
+    from app.services.tax import tz_of
+    from app.services.tax_report import needs_input
+
+    # 1 BTC bought and sent to a wallet outside this app, then 5 BTC arrive on the Ledger from outside
+    cb(s, "BTC", "buy", "1", 7_000, ts(2020, 4, 1))
+    cb(s, "BTC", "send", "-1", -7_000, ts(2020, 4, 10), network_hash="aa01")
+    ledger(s, "BTC", TxType.TRANSFER_IN, 500_000_000, ts(2020, 12, 21), "bb02")
+    s.commit()
+    [card] = [c for c in needs_input(s, build_engine(s).run(), tz_of(s)) if c["kind"] == "basis_needed"]
+    assert card["qty"] == "4" and card["received"] == "5" and card["carried"] == "1"
+    assert card["carried_from"] == [{"date": "2020-04-10", "wallet": "Coinbase", "qty": "1"}]
+
+    # filled in two parts: the card still asks for 4 in total, so "left to fill" = 4 - 1.5 - 1 = 1.5
+    for q, cost in (("1.5", 3_000), ("1", 2_000)):
+        s.add(ManualBasis(event_key="ledger:BTC:bb02", qty=q, acquired_on=ts(2019, 1, 1), cost_usd=cost))
+    s.commit()
+    eng = build_engine(s).run()
+    [card] = [c for c in needs_input(s, eng, tz_of(s)) if c["key"] == "ledger:BTC:bb02"]
+    assert card["kind"] == "basis_needed" and card["qty"] == "4" and len(card["entries"]) == 2
+    [issue] = [i for i in eng.issues if i["key"] == "ledger:BTC:bb02"]
+    assert issue["qty"] == Decimal("1.5")
+
+    # fully covered: the card stays, with the deposit's details, so it can be found and edited
+    s.add(ManualBasis(event_key="ledger:BTC:bb02", qty="1.5", acquired_on=ts(2019, 1, 1), cost_usd=3_000))
+    s.commit()
+    [card] = [c for c in needs_input(s, build_engine(s).run(), tz_of(s)) if c["key"] == "ledger:BTC:bb02"]
+    assert card["kind"] == "resolved" and card["asset"] == "BTC" and card["hash"] == "bb02" and card["qty"] == "4"
+    # ...also when the report is filtered to the deposit's owner
+    [card] = [c for c in needs_input(s, build_engine(s).run(), tz_of(s), "me") if c["key"] == "ledger:BTC:bb02"]
+    assert card["kind"] == "resolved"

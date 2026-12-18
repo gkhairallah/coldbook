@@ -13,8 +13,8 @@ ROOT = Path(__file__).resolve().parent.parent
 
 RELEASES: list[dict] = [
     {
-        "version": "0.10.3",
-        "build": 44,
+        "version": "0.10.4",
+        "build": 45,
         "date": "2026-12-18",
         "title": "Name your tax wallets",
         "highlights": [
@@ -24,6 +24,20 @@ RELEASES: list[dict] = [
         ],
         "fixes": [
             "Coins bought in 2026 on a third or later Coinbase login now count as covered on Form 8949, like the second login's.",
+        ],
+    },
+    {
+        "version": "0.10.3",
+        "build": 44,
+        "date": "2026-12-18",
+        "title": "Clearer missing cost basis, and entries you can edit",
+        "highlights": [
+            ("Edit what you entered", "On Taxes → Needs your input, each purchase you entered has an Edit button next to Remove. A deposit you have fully covered keeps its card, with its amount, date and transaction ID, marked Covered by your entries, and it shows under its owner as well as under All."),
+            ("Why a deposit asks for less than arrived", "When some of a deposit is matched to coins you sent earlier to a wallet outside Coldbook, its card now says how much arrived, how much was matched and when you sent it. Only the rest needs your entry."),
+        ],
+        "fixes": [
+            "Bitcoin values for dates before 2022 used a weekly price, which could be days off (a Dec 21, 2020 deposit was valued at Dec 17's price). They now use the price for that hour. Older Ledger transactions are priced again at your next sync.",
+            "Filling one deposit in two or more parts no longer counts your first entry twice, so Left to fill is right and the form stays until the whole amount is covered.",
         ],
     },
     {

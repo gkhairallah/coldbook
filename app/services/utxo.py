@@ -357,6 +357,7 @@ class UtxoSync:
                     p.notes = (p.notes or "") + " (no longer found; may have been replaced)"
         self.s.commit()
         self._backfill_accounts(txs, ours)
+        reprice_missing(self.s, self.prices, self.asset)
         return len(txs)
 
     BACKFILL_PER_SYNC = 300
@@ -410,3 +411,23 @@ def upsert_tx(s: Session, prices, asset: str, tx_hash: str, ts: datetime, tx_typ
         row.fiat_value_usd = round(amount / base * row.usd_price, 2)
         row.fee_usd = round(fee / base * row.usd_price, 2)
     return row
+
+
+def reprice_missing(s: Session, prices, asset: str, limit: int = 200) -> int:
+    """Price confirmed Ledger transactions that have no USD price yet (the lookup failed before, or a repair
+    cleared a wrong one). At most `limit` per sync, so a long history is filled in over a few syncs."""
+    rows = s.exec(select(Transaction).where(
+        Transaction.source == Source.LEDGER, Transaction.asset == asset, Transaction.confirmed == True,  # noqa: E712
+        Transaction.usd_price == None).limit(limit)).all()  # noqa: E711
+    done = 0
+    for row in rows:
+        px = prices.historical_usd(s, asset, row.timestamp_utc)
+        if not px:
+            continue
+        base = ASSETS[asset].base
+        row.usd_price = px
+        row.fiat_value_usd = round(row.amount_base / base * px, 2)
+        row.fee_usd = round(row.fee_base / base * px, 2)
+        done += 1
+    s.commit()
+    return done

@@ -197,6 +197,19 @@ def needs_input(s: Session, eng: Engine, tz, entity: str | None = None) -> list[
     for d in eng.disposals:
         if d["cost"] is None:
             affects[d["origin_key"]].add(local_date(d["sold"], tz).year)
+    def card(key, kind, ev_info, i=None):
+        src = ev_info or i
+        q = ev_info["needed"] if ev_info else i["qty"]
+        row = {"key": key, "kind": kind, "date": local_date(src["ts"], tz).isoformat(), "asset": src["asset"],
+               "wallet": src["wallet"], "qty": _d(q), "label": src["label"], "detail": (i or {}).get("detail", ""),
+               "value_then": _m(src["value_then"]), "hash": src.get("hash"), "entries": manual.get(key, []),
+               "years": sorted(affects.get(key, set())), "received": "", "carried": "", "carried_from": []}
+        if ev_info and ev_info.get("received") is not None and ev_info["carried"] > 0:
+            row["received"], row["carried"] = _d(ev_info["received"]), _d(ev_info["carried"])
+            row["carried_from"] = [{"date": local_date(c["ts"], tz).isoformat(), "wallet": c["wallet"], "qty": _d(c["qty"])}
+                                   for c in ev_info["carried_from"]]
+        return row
+
     out, seen = [], set()
     for i in eng.issues:
         if i["kind"] not in ("basis_needed", "sold_untracked") or i["key"] in seen:
@@ -204,17 +217,20 @@ def needs_input(s: Session, eng: Engine, tz, entity: str | None = None) -> list[
         if entity and i.get("entity") != entity:
             continue
         seen.add(i["key"])
-        q = i["qty"]
-        out.append({"key": i["key"], "kind": i["kind"], "date": local_date(i["ts"], tz).isoformat(), "asset": i["asset"],
-                    "wallet": i["wallet"], "qty": _d(q), "label": i["label"], "detail": i["detail"],
-                    "value_then": _m(i["value_then"]), "hash": i.get("hash"), "entries": manual.get(i["key"], []),
-                    "years": sorted(affects.get(i["key"], set()))})
-    # Entries already covering a whole transfer no longer raise an issue; still list them so they can be edited.
+        # qty is everything this event needed a basis for, before your entries, so "left to fill" counts each once
+        out.append(card(i["key"], i["kind"], eng.basis_events.get(i["key"]), i))
+    # Events your entries fully cover no longer raise an issue; still list them, with their details, so they can be edited.
+    for key, info in eng.basis_events.items():
+        if key in seen or not info["yours"] or info["open"] > 0 or (entity and info.get("entity") != entity):
+            continue
+        seen.add(key)
+        out.append(card(key, "resolved", info))
+    # Entries for an event that no longer exists (e.g. a transaction that went away after a re-sync)
     for key, entries in manual.items():
         if key not in seen and not entity:
             out.append({"key": key, "kind": "resolved", "date": entries[0]["acquired_on"], "asset": "", "wallet": "",
-                        "qty": "", "label": "Your entries", "detail": "", "value_then": None, "hash": None,
-                        "entries": entries, "years": []})
+                        "qty": "", "label": "", "detail": "", "value_then": None, "hash": None,
+                        "entries": entries, "years": [], "received": "", "carried": "", "carried_from": []})
     out.sort(key=lambda r: (r["kind"] == "resolved", r["date"]))
     return out
 
