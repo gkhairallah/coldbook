@@ -163,6 +163,18 @@
               <li>Money can't be moved between your login and the business's with <b>Move</b>, because they're two separate accounts. Send it on coinbase.com. The Taxes page recognizes a send between your own Coinbase accounts as a transfer, not income.</li>
               <li>If Primary changes hands at the same time (for example it held the business's money and now becomes yours), set Primary's new owner in Settings → Ownership. Then, in Taxes → Method &amp; imports, say who owned Primary before and their last day, so past history stays in their books.</li>
             </ul>
+            <h3>Switching a business over to its own Coinbase account, step by step</h3>
+            <p>For when a business's money sat in your Primary portfolio and the business now gets its own Coinbase Business account. Its past history stays readable and in its own tax books.</p>
+            <ol>
+              <li><b>Open the account.</b> Open the Coinbase Business account and link the business's bank account there.</li>
+              <li><b>Make three keys.</b> While signed in to the Business account (not your own login), create three API keys with the ECDSA signature algorithm: one with <b>View</b> only, one with <b>View + Trade</b>, one with <b>View + Transfer</b>.</li>
+              <li><b>Add them to Coldbook.</b> Settings → Coinbase → <b>Coinbase Business account</b>: add the Business View, Trade and Transfer keys. Coldbook checks each one with Coinbase. Then sync, and the account shows on the Coinbase card as <b>Coinbase · Business</b>.</li>
+              <li><b>Set the owners.</b> Settings → Ownership: set <b>Coinbase · Business</b> to the business, and <b>Coinbase · Primary</b> to its new owner (for example Mine).</li>
+              <li><b>Move the business's money.</b> Coins: in Coldbook, Coinbase → Receive, pick the Business account and copy its address, then send to it from your Primary portfolio on coinbase.com. Cash: withdraw it to the business's bank account and wire it into the Business account. Note the day.</li>
+              <li><b>Keep the past in the business's books.</b> After the next sync, Taxes → Method &amp; imports → Who owns which history → <b>Earlier owner of Coinbase Primary</b>: pick the business, and as the last day the day its coins and cash left Primary. Everything in Primary up to that day stays the business's.</li>
+              <li><b>Check.</b> Taxes → Method &amp; imports → Wallets lists <b>Coinbase Business</b>. The send from Primary shows as a transfer that keeps its cost basis, not as income or a sale. Recurring buys that were for the business: remove them and create them again with the Business account picked.</li>
+              <li><b>Ask your CPA</b> to confirm the switch-over day before you file.</li>
+            </ol>
           </div>
 
           <!-- Trade -->
