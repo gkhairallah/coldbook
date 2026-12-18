@@ -4,10 +4,20 @@ window.AssetsMixin = function () {
   const num = (v) => { const n = parseFloat(String(v ?? "").replace(/[$,\s]/g, "")); return Number.isFinite(n) ? n : null; };
   const blankManual = () => ({ id: null, name: "", category: "retirement", balance: "", as_of: today(), remind_days: 90, counted: true, notes: "" });
   const blankMetal = () => ({ id: null, preset: "", metal: "gold", form: "coin", product: "", quantity: "1", weight: "1", weight_unit: "ozt",
-                              purity: "0.9999", premium_pct: "", purchase_date: "", cost_usd: "", location: "", notes: "" });
+                              purity: "0.9999", premium_pct: "", purchase_date: "", cost_usd: "", location: "", notes: "",
+                              issue: "", grader: "", grade: "", serial: "", tag: "", market_usd: "", market_as_of: "", market_source: "",
+                              ref_invoice: "", ref_line: "", ref_label: "", ref_price_usd: "", ref_match: "",
+                              showCoin: false, showMarket: false, showRef: false });
+  const OZT = { ozt: 1, g: 1 / 31.1034768, kg: 1000 / 31.1034768 };
+  const str = (v) => (v == null ? "" : String(v));
   return {
     man: [], manForm: null, manErr: "", manBusy: false,
     met: null, metForm: null, metErr: "", metBusy: false, metPrices: { platinum: "", palladium: "" },
+    metFilter: { location: "", grader: "" },
+    // Location names: page memory only (never localStorage), shown for a few minutes after you confirm it's you.
+    locNames: null, locHideAt: 0, locForm: null, locErr: "", locEdit: null,
+    metImport: null, metImportText: "", metImportBusy: false, metImportErr: "",
+    metMatches: [["aligned", "Aligned"], ["probable", "Probable"], ["printed_only", "Printed only"], ["unmatched", "Unmatched"]],
     manCats: [["retirement", "Retirement & pension"], ["investment", "Investments"], ["cash", "Cash"], ["other", "Other asset"], ["loan", "Loan (debt)"]],
     remindOpts: [[0, "Never"], [30, "After a month"], [90, "After 3 months"], [180, "After 6 months"], [365, "After a year"]],
 
@@ -60,9 +70,12 @@ window.AssetsMixin = function () {
     newMetal() { this.metErr = ""; this.metForm = blankMetal(); },
     editMetal(i) {
       this.metErr = "";
-      this.metForm = { ...i, preset: "", quantity: String(i.quantity), weight: String(i.weight), purity: String(i.purity),
-                       premium_pct: i.premium_pct ? String(i.premium_pct) : "", cost_usd: i.cost_usd == null ? "" : String(i.cost_usd),
-                       purchase_date: i.purchase_date || "", location: i.location || "", notes: i.notes || "" };
+      const f = { ...blankMetal() };
+      for (const k of Object.keys(f)) if (k in i) f[k] = str(i[k]);
+      Object.assign(f, { id: i.id, preset: "", premium_pct: i.premium_pct ? String(i.premium_pct) : "",
+                         showCoin: !!(i.grader || i.grade || i.serial || i.issue || i.tag), showMarket: i.market_usd != null,
+                         showRef: !!(i.ref_invoice || i.ref_line || i.ref_price_usd != null) });
+      this.metForm = f;
     },
     pickPreset(id) {
       const p = (this.met?.presets || []).find((x) => x.id === id);
@@ -71,25 +84,142 @@ window.AssetsMixin = function () {
     },
     metFineOz() {
       const f = this.metForm; if (!f) return null;
-      const per = { ozt: 1, g: 1 / 31.1034768, kg: 1000 / 31.1034768 }[f.weight_unit] || 1;
       const q = num(f.quantity), w = num(f.weight), p = num(f.purity);
-      return q && w && p ? q * w * per * p : null;
+      return q && w && p ? q * w * (OZT[f.weight_unit] || 1) * p : null;
     },
-    async saveMetal() {
+    // Same check as weight_warning() in app/services/manual_assets.py: a pure weight typed as the gross weight.
+    metWeightWarning() {
+      const f = this.metForm; if (!f) return "";
+      const w = (num(f.weight) || 0) * (OZT[f.weight_unit] || 1), p = num(f.purity);
+      if (!(w > 0 && p > 0 && p < 0.999)) return "";
+      for (const x of this.met?.presets || []) {
+        if (x.metal !== f.metal || x.purity >= 0.999 || Math.abs(x.purity - p) > 0.0005) continue;
+        const gross = x.weight * OZT[x.weight_unit], pure = gross * x.purity;
+        if (Math.abs(w - pure) <= pure * 0.002 && Math.abs(w - gross) > gross * 0.002)
+          return `${x.label} holds ${+pure.toPrecision(5)} oz pure in ${+gross.toPrecision(5)} oz gross. This looks like the pure weight with purity applied again (${+(w * p).toPrecision(5)} oz). Enter the gross weight.`;
+      }
+      return "";
+    },
+    metBody() {
+      const f = this.metForm, t = (v) => (str(v).trim() || null);
+      return { metal: f.metal, form: f.form, product: f.product, quantity: num(f.quantity), weight: num(f.weight),
+               weight_unit: f.weight_unit, purity: num(f.purity), premium_pct: num(f.premium_pct) ?? 0,
+               purchase_date: f.purchase_date || null, cost_usd: num(f.cost_usd), location: t(f.location), notes: t(f.notes),
+               issue: t(f.issue), grader: t(f.grader), grade: t(f.grade), serial: t(f.serial), tag: t(f.tag),
+               market_usd: num(f.market_usd), market_as_of: f.market_usd !== "" && f.market_as_of ? f.market_as_of : null, market_source: t(f.market_source),
+               ref_invoice: t(f.ref_invoice), ref_line: num(f.ref_line), ref_label: t(f.ref_label), ref_price_usd: num(f.ref_price_usd),
+               ref_match: t(f.ref_match) };
+    },
+    async saveMetal(another = false) {
       const f = this.metForm;
-      const body = { metal: f.metal, form: f.form, product: f.product, quantity: num(f.quantity), weight: num(f.weight),
-                     weight_unit: f.weight_unit, purity: num(f.purity), premium_pct: num(f.premium_pct) ?? 0,
-                     purchase_date: f.purchase_date || null, cost_usd: num(f.cost_usd), location: f.location || null, notes: f.notes || null };
+      const body = this.metBody();
       if (!body.quantity) return (this.metErr = "Enter how many pieces");
       if (!body.weight) return (this.metErr = "Enter the weight of one piece");
       if (!body.purity || body.purity > 1) return (this.metErr = "Purity is a fraction, e.g. 0.9999");
       this.metBusy = true; this.metErr = "";
       try {
         this.applyMetals(await this.send(f.id ? "PUT" : "POST", f.id ? `/api/metals/items/${f.id}` : "/api/metals/items", body));
-        this.metForm = null; this.notify("Saved"); this.loadNetworth();
+        this.notify("Saved"); this.loadNetworth();
+        if (another) {  // the next holder of the same coin: keep what they share, clear what is unique to each
+          this.metForm = { ...f, id: null, serial: "", tag: "" };
+        } else this.metForm = null;
       } catch (e) { this.metErr = e.message; }
       this.metBusy = false;
     },
+    metItems() {
+      const f = this.metFilter;
+      return (this.met?.items || []).filter((i) => (!f.location || (i.location || "") === f.location) && (!f.grader || (f.grader === "-" ? !i.grader : i.grader === f.grader)));
+    },
+    metTitle(i) { return (i.issue ? i.issue + " " : "") + i.product; },
+    metCoinLine(i) {
+      const bits = [];
+      if (i.grader || i.grade) bits.push([i.grader, i.grade].filter(Boolean).join(" "));
+      if (i.serial) bits.push("#" + i.serial);
+      if (i.tag) bits.push(i.tag);
+      return bits.join(" · ");
+    },
+    metPieces(n) { return (+n).toLocaleString() + (+n === 1 ? " piece" : " pieces"); },
+    metCoverage() {
+      const c = this.met?.cost_coverage; if (!c || !c.pieces) return "";
+      if (!c.without_cost) return "What you paid is recorded for every piece.";
+      return `No cost recorded for ${this.metPieces(c.without_cost)} of ${(+c.pieces).toLocaleString()} (${this.oz(c.without_cost_oz)}).` +
+             (c.with_cost ? " The gain covers only the pieces with a cost." : "");
+    },
+    locLabel(code) {
+      if (!code) return "";
+      const n = this.locNames && this.locNames[code];
+      return n ? `${code} (${n})` : code;
+    },
+    // ---- location codes ----
+    async revealLocations() {
+      try {
+        const r = await this.send("POST", "/api/metals/locations/reveal");
+        this.showLocNames(r.names, r.seconds);
+      } catch (e) { this.notify(e.message); }
+    },
+    showLocNames(names, seconds = 300) {
+      this.locNames = names || {};
+      this.locHideAt = Date.now() + seconds * 1000;
+      clearTimeout(this._locT);
+      this._locT = setTimeout(() => this.hideLocations(), seconds * 1000);
+      if (!this._locVis) {
+        this._locVis = () => { if (document.hidden) this.hideLocations(); };
+        document.addEventListener("visibilitychange", this._locVis);
+      }
+    },
+    hideLocations() { this.locNames = null; this.locForm = null; this.locEdit = null; clearTimeout(this._locT); },
+    async locSend(method, url, body) {
+      this.locErr = "";
+      try {
+        const r = await this.send(method, url, body);
+        this.met.locations = { codes: r.codes, plain_items: r.plain_items };
+        if (r.names) this.showLocNames(r.names);
+        return r;
+      } catch (e) { this.locErr = e.message; return null; }
+    },
+    async addLocation() {
+      const f = this.locForm;
+      if (await this.locSend("POST", "/api/metals/locations", { code: f.code, name: f.name })) { this.locForm = null; this.notify("Location added"); }
+    },
+    startLocEdit(c) { this.locErr = ""; this.locEdit = { code: c.code, new_code: c.code, name: (this.locNames || {})[c.code] || "" }; },
+    async saveLocEdit() {
+      const f = this.locEdit;
+      const r = await this.locSend("PUT", `/api/metals/locations/${encodeURIComponent(f.code)}`, { name: f.name, code: f.new_code !== f.code ? f.new_code : null });
+      if (r) { this.locEdit = null; await this.loadAssets(); this.notify("Saved"); }
+    },
+    async deleteLocation(c) {
+      if (!confirm(`Remove location ${c.code}?`)) return;
+      if (await this.locSend("DELETE", `/api/metals/locations/${encodeURIComponent(c.code)}`)) { this.locEdit = null; this.notify("Location removed"); }
+    },
+    async convertLocations() {
+      const r = await this.locSend("POST", "/api/metals/locations/convert");
+      if (r) { await this.loadAssets(); this.notify(`${Object.keys(r.converted || {}).length} location(s) now use codes`); }
+    },
+    printWithNames() { window.open("/metals/print?names=1", "_blank", "noopener"); },  // only offered while names are shown
+    // ---- CSV import ----
+    async pickMetImport(ev) {
+      const file = ev.target.files && ev.target.files[0];
+      ev.target.value = "";
+      if (!file) return;
+      this.metImportErr = ""; this.metImport = null;
+      if (file.size > 2000000) return (this.metImportErr = "The file is too large (over 2 MB)");
+      this.metImportText = await file.text();
+      this.metImportBusy = true;
+      try { this.metImport = { ...(await this.send("POST", "/api/metals/import/preview", { text: this.metImportText })), file: file.name }; }
+      catch (e) { this.metImportErr = e.message; }
+      this.metImportBusy = false;
+    },
+    async confirmMetImport() {
+      this.metImportBusy = true; this.metImportErr = "";
+      try {
+        const r = await this.send("POST", "/api/metals/import", { text: this.metImportText });
+        this.applyMetals(r.metals); this.loadNetworth();
+        this.metImport = null; this.metImportText = "";
+        this.notify(`Added ${r.added} item${r.added === 1 ? "" : "s"}`);
+      } catch (e) { this.metImportErr = e.message; }
+      this.metImportBusy = false;
+    },
+    cancelMetImport() { this.metImport = null; this.metImportText = ""; this.metImportErr = ""; },
     async deleteMetal(i) {
       if (!confirm(`Remove ${i.quantity} × ${i.product} from the inventory?`)) return;
       try { this.applyMetals(await this.send("DELETE", `/api/metals/items/${i.id}`)); this.metForm = null; this.loadNetworth(); }

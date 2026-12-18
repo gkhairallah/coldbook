@@ -425,6 +425,7 @@ BLOCKED: list[tuple[set[str] | None, re.Pattern, str]] = [
     (_WRITE, re.compile(r"^/api/plaid(/|$)"), "Linking banks through Plaid"),
     (_WRITE, re.compile(r"^/api/properties/\d+/rentcast$"), "Fetching property estimates"),
     (_WRITE, re.compile(r"^/api/metals/refresh$"), "Fetching metal prices"),
+    (_WRITE, re.compile(r"^/api/metals/locations(?!/reveal$)"), "Changing metals locations"),
     (_WRITE, re.compile(r"^/api/auth/(password|recovery|passkey/register.*|settings)$"), "Changing your login"),
     ({"DELETE"}, re.compile(r"^/api/auth/passkey/"), "Changing your login"),
     (_WRITE, re.compile(r"^/api/terms/accept$"), "Accepting the terms"),

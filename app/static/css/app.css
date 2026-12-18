@@ -2276,3 +2276,18 @@ html.light .pf-tiles-wrap.is-pinned .pf-tile { background: #fff; }
 /* Taxes: earlier owner of Coinbase Primary (two fields and a button on one row) */
 .owner-rule-row label { min-width: 180px; }
 .owner-rule-row label > span { display: block; font-size: 11.5px; font-weight: 600; color: var(--color-fg-3); margin-bottom: 4px; }
+
+/* Precious metals 0.12.0: folds in the item form, filters, location codes, import preview */
+.met-wrap { overflow-wrap: anywhere; }
+.met-filters { display: flex; flex-wrap: wrap; gap: 12px; padding-bottom: 8px; border-bottom: 1px solid var(--color-line); margin-bottom: 4px; }
+.met-filters label { display: flex; align-items: center; gap: 8px; font-size: 12px; font-weight: 600; color: var(--color-fg-3); }
+.met-filters select { width: auto; min-width: 120px; }
+.met-fold { border-top: 1px solid var(--color-line); padding-top: 10px; }
+.met-fold-h { display: flex; align-items: baseline; gap: 6px; font-size: 12.5px; font-weight: 600; color: var(--color-fg-2); text-align: left; }
+.met-fold-h:hover { color: var(--color-fg); }
+.met-fold-h > span:first-child { width: 10px; color: var(--color-fg-3); }
+.met-code { font-family: var(--font-mono); font-size: 12px; font-weight: 700; letter-spacing: .04em; padding: 3px 8px; border-radius: 7px;
+  background: var(--color-ink-3); color: var(--color-fg); border: 1px solid var(--color-line-strong); flex: none; }
+.met-code-in { width: 96px; font-family: var(--font-mono); text-transform: uppercase; }
+.met-import-list { max-height: 220px; overflow-y: auto; display: flex; flex-direction: column; gap: 4px; }
+html.light .met-code { background: #f1f1f4; color: #18181b; border-color: #d4d4d8; }

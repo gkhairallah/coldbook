@@ -143,6 +143,10 @@ def reset_database(body: ResetBody):
     if not sync_mod._sync_lock.acquire(blocking=False):
         raise HTTPException(409, "A sync is running. Try again when it finishes.")
     try:
+        with Session(engine) as s:  # read before the tables go: which keychain items hold location names
+            from app.services import metal_locations
+
+            location_items = metal_locations.keychain_names(s)
         backup = _backup_to(BACKUP_DIR / f"crypto-{_stamp()}.db")
         with engine.begin() as conn:
             conn.execute(text("PRAGMA foreign_keys=OFF"))
@@ -161,7 +165,7 @@ def reset_database(body: ResetBody):
 
     removed = 0
     if body.remove_keys:
-        for item in keychain_items():
+        for item in keychain_items() + location_items:
             try:
                 if acc.keychain.get(item) is not None:
                     acc.keychain.delete(item)

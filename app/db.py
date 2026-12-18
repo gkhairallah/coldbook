@@ -131,7 +131,21 @@ def init_db() -> None:
         # Accounts page (your own data): "remind me to update this balance every N days" (0 = never).
         with engine.begin() as conn:
             conn.execute(text("ALTER TABLE ledgeraccount ADD COLUMN remind_days INTEGER NOT NULL DEFAULT 0"))
+    if "metalitem" in tables:
+        # Precious metals (your own data), 0.12.0: coin details, a market estimate and invoice evidence. All
+        # nullable, so existing rows keep their values and older versions of the app ignore the new columns.
+        cols = {c["name"] for c in inspect(engine).get_columns("metalitem")}
+        adds = {"issue": "VARCHAR", "grader": "VARCHAR", "grade": "VARCHAR", "serial": "VARCHAR", "tag": "VARCHAR",
+                "market_usd": "FLOAT", "market_as_of": "DATE", "market_source": "VARCHAR", "ref_invoice": "VARCHAR",
+                "ref_line": "INTEGER", "ref_label": "VARCHAR", "ref_price_usd": "FLOAT", "ref_match": "VARCHAR"}
+        with engine.begin() as conn:
+            for name, typ in adds.items():
+                if name not in cols:
+                    conn.execute(text(f'ALTER TABLE metalitem ADD COLUMN "{name}" {typ}'))
     SQLModel.metadata.create_all(engine)
+    with engine.begin() as conn:  # create_all makes indexes only with a new table
+        conn.execute(text("CREATE UNIQUE INDEX IF NOT EXISTS uq_metalitem_cert ON metalitem (grader, serial) "
+                          "WHERE grader IS NOT NULL AND serial IS NOT NULL"))
     if version < SCHEMA_VERSION:
         with engine.begin() as conn:
             conn.execute(text("INSERT OR REPLACE INTO setting (key, value) VALUES ('schema_version', :v)"),

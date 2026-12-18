@@ -13,6 +13,24 @@ ROOT = Path(__file__).resolve().parent.parent
 
 RELEASES: list[dict] = [
     {
+        "version": "0.12.0",
+        "build": 49,
+        "date": "2026-12-18",
+        "title": "Graded coins and hidden locations",
+        "highlights": [
+            ("Graded coins", "Settings → Precious metals can now hold certified coins one holder at a time: year and mintmark, grading service, grade exactly as on the label (MS64+), certificate number and your own tag. The same certificate can't be entered twice. Presets for US gold before 1933 ($20, $10, $5 and $2.50) use exact troy-ounce weights."),
+            ("Melt and market value", "A coin can carry your own market estimate, with its date and source. It replaces melt plus premium and no longer moves with spot. The summary shows the metal's melt value beside the total, and flags estimates over a year old."),
+            ("Unknown costs stay unknown", "Pieces without a cost are counted in ounces and value, but not in the gain. The summary says how many pieces have no cost recorded, instead of counting them as $0."),
+            ("Invoices", "Each item can point to a dealer invoice and line, with the invoice's own wording and price per piece. An Invoices card adds them up by invoice and match. Invoice prices are evidence only: they never become what you paid."),
+            ("Location codes", "Items now carry a short location code, like HV1. What it stands for is kept in your computer's keychain, not in the database, backups, CSV files or the printed list. Showing or changing the names asks for your password or passkey. Older plain-text locations can be turned into codes in one step."),
+            ("CSV import and export", "Export the inventory to CSV, or import a list after a preview that shows new rows, rows already in the inventory and rows with a problem. Importing the same file twice adds nothing."),
+        ],
+        "fixes": [
+            "A gross weight typed as the pure weight (so purity was applied twice) is now pointed out under the weight and in the list.",
+            "The sample data's Gold Eagles were entered at 1 oz gross and showed 8% less gold than they hold.",
+        ],
+    },
+    {
         "version": "0.11.0",
         "build": 48,
         "date": "2026-12-18",
