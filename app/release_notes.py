@@ -13,6 +13,16 @@ ROOT = Path(__file__).resolve().parent.parent
 
 RELEASES: list[dict] = [
     {
+        "version": "0.10.5",
+        "build": 46,
+        "date": "2026-12-18",
+        "title": "Bitcoin sync works again",
+        "highlights": [],
+        "fixes": [
+            "Syncing Bitcoin and Litecoin stopped with \"name 'ASSETS' is not defined\" after 0.10.3. Fixed, and older Ledger transactions get their corrected prices on the next sync.",
+        ],
+    },
+    {
         "version": "0.10.4",
         "build": 45,
         "date": "2026-12-18",

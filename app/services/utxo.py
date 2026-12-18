@@ -43,6 +43,7 @@ from embit import base58, bip32, script
 from embit.networks import NETWORKS
 from sqlmodel import Session, select
 
+from app.assets import ASSETS
 from app.models import Setting, Source, Transaction, TxType, WalletAddress, utcnow
 from app.services.esplora import EsploraClient
 
