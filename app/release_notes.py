@@ -13,6 +13,19 @@ ROOT = Path(__file__).resolve().parent.parent
 
 RELEASES: list[dict] = [
     {
+        "version": "0.12.1",
+        "build": 50,
+        "date": "2026-12-18",
+        "title": "Location names stay hidden",
+        "highlights": [
+            ("Codes only in lists", "Location pickers, filters and the inventory list now always show the code (HV1), never what it stands for. Names appear only in Settings → Precious metals → Locations and on the printed list with names."),
+            ("Password every time", "Show names now asks for your password or passkey every time, even right after you sign in or confirm something else. The names hide again after five minutes, when you click Hide names or when you leave the page."),
+        ],
+        "fixes": [
+            "Right after signing in, Show names opened without asking, and the names then appeared in every location picker.",
+        ],
+    },
+    {
         "version": "0.12.0",
         "build": 49,
         "date": "2026-12-18",
