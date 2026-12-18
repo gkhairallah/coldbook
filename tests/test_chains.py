@@ -225,3 +225,20 @@ def test_btc_weekly_mempool_price_is_not_used(engine):
                       http=httpx.Client(transport=httpx.MockTransport(candles)))
     with Session(engine) as s:
         assert ps.historical_usd(s, "BTC", datetime(2024, 5, 1, 13, tzinfo=timezone.utc)) == 64000.0
+
+
+def test_reprice_missing_fills_ledger_values(engine):
+    """Ledger rows whose USD price was cleared (0.10.3 repair) get priced again at the next sync."""
+    from app.services.utxo import reprice_missing
+
+    class Px:
+        def historical_usd(self, s, asset, ts):
+            return 20_000.0
+
+    with Session(engine) as s:
+        s.add(Transaction(asset="BTC", tx_hash="r1", timestamp_utc=T0, source=Source.LEDGER,
+                          tx_type=TxType.TRANSFER_IN, amount_base=50_000_000, fee_base=1_000, confirmed=True))
+        s.commit()
+        assert reprice_missing(s, Px(), "BTC") == 1
+        row = s.exec(select(Transaction)).one()
+        assert row.usd_price == 20_000.0 and row.fiat_value_usd == 10_000.0 and row.fee_usd == 0.2
