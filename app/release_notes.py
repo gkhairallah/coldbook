@@ -13,6 +13,16 @@ ROOT = Path(__file__).resolve().parent.parent
 
 RELEASES: list[dict] = [
     {
+        "version": "0.10.6",
+        "build": 47,
+        "date": "2026-12-18",
+        "title": "Sends from Personal stay yours on Taxes",
+        "highlights": [],
+        "fixes": [
+            "Moving coins from your Personal portfolio into Primary so you can send them no longer counts on Taxes as giving them to the business. When you send them on as yours, they keep their purchase and the send no longer shows as missing a cost basis.",
+        ],
+    },
+    {
         "version": "0.10.5",
         "build": 46,
         "date": "2026-12-18",
