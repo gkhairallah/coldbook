@@ -38,7 +38,7 @@ FLAG_TEXT = {
 
 METHOD_NOTES = [
     "Cost basis is the USD amount paid, including fees. Proceeds are the USD received, net of fees.",
-    "Basis is tracked per wallet: Coinbase, Coinbase Pro, Ledger, and outside wallets (addresses this app does "
+    "Basis is tracked per wallet: Coinbase, a Coinbase Business account, Coinbase Pro, Ledger, and outside wallets (addresses this app does "
     "not track, assumed to be the taxpayer's own). This follows Rev. Proc. 2024-28 for 2025 onward.",
     "Units are taken first in, first out within each wallet unless a 'highest cost first' standing order was "
     "recorded before the sale (books-and-records identification, Notices 2025-7 and 2026-20). Each sale lists "

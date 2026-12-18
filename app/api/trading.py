@@ -75,8 +75,8 @@ def _portfolios(s: Session, keys: dict) -> list[dict]:
     sh = Shares(s)
     out = []
     for pid, p in acc.PORTFOLIOS.items():
-        if pid != "primary" and not (keys.get(p["view"] or "", {}).get("configured")
-                                     or keys.get(p["trade"], {}).get("configured")):
+        if pid != "primary" and not any(keys.get(r or "", {}).get("configured")
+                                        for r in (p["view"], p["trade"], p["transfer"])):
             continue
         info = sh.info(p["own_key"])
         bal = {r.currency: float(r.balance or 0) for r in s.exec(
@@ -84,6 +84,7 @@ def _portfolios(s: Session, keys: dict) -> list[dict]:
         out.append({"id": pid, "name": acc.pref(s, f"cb_portfolio_name_{pid}", "") or p["label"],
                     "can_trade": bool(keys.get(p["trade"], {}).get("configured")), "cash": _cash(s, pid),
                     "can_transfer": bool(keys.get(p["transfer"], {}).get("configured")), "balances": bal,
+                    "login": p["login"], "default": p["default"],
                     "entity": info["business_name"] or ("Not mine" if not info["include"] else "Personal")})
     return out
 
@@ -190,7 +191,7 @@ def save_write_key(role: str, body: WriteKey, s: Session = Depends(get_session))
 def delete_write_key(role: str, s: Session = Depends(get_session)):
     if role not in acc.WRITE_ROLES:
         raise HTTPException(404, "Unknown key type")
-    if role in ("trade", "personal_trade"):
+    if role in acc.TRADE_ROLES:
         trading.stop_all(s)  # nothing should keep running on a key that's gone
         trading.resume(s)
     acc.remove_write_key(role)
@@ -386,6 +387,7 @@ def delete_plan(pid: int, s: Session = Depends(get_session)):
 
 class AssetBody(BaseModel):
     asset: str
+    portfolio: str = Field(default="primary", max_length=20)
 
 
 class SendBody(BaseModel):
@@ -393,6 +395,7 @@ class SendBody(BaseModel):
     amount: str = Field(max_length=40)
     account: str = Field(max_length=80)
     entity: str | None = Field(default=None, max_length=80)
+    portfolio: str = Field(default="primary", max_length=20)
 
 
 class SendConfirm(BaseModel):
@@ -404,15 +407,17 @@ class SendConfirm(BaseModel):
 @router.post("/api/transfers/receive")
 @guarded
 def receive(body: AssetBody, s: Session = Depends(get_session)):
-    return transfers.receive_address(s, body.asset)
+    return transfers.receive_address(s, body.asset, body.portfolio)
 
 
 @router.get("/api/transfers/destinations")
-def destinations(asset: str, s: Session = Depends(get_session)):
+def destinations(asset: str, portfolio: str = "primary", s: Session = Depends(get_session)):
     if asset not in ASSETS:
         raise HTTPException(422, "Unsupported coin")
+    if portfolio not in acc.send_portfolios():
+        raise HTTPException(422, "Sends only leave from a Coinbase account's default portfolio")
     row = s.exec(select(CoinbaseAccount).where(CoinbaseAccount.currency == asset,
-                                               CoinbaseAccount.portfolio == "primary")).first()
+                                               CoinbaseAccount.portfolio == portfolio)).first()
     from decimal import Decimal
 
     from app.api.routes import _prices
@@ -420,8 +425,8 @@ def destinations(asset: str, s: Session = Depends(get_session)):
     bal = Decimal(row.balance) if row else None
     return {"asset": asset, "destinations": transfers.destinations(s, asset),
             "coinbase_balance": float(bal) if bal is not None else None,
-            **transfers.fee_info(s, asset, bal, _prices.usd_of(asset)), **transfers.owners(s),
-            "moved_in": transfers.moved_in(s, asset, bal)}
+            **transfers.fee_info(s, asset, bal, _prices.usd_of(asset)), **transfers.owners(s, portfolio),
+            "moved_in": transfers.moved_in(s, asset, bal) if portfolio == "primary" else {}}
 
 
 @router.post("/api/transfers/preview")
@@ -430,7 +435,7 @@ def preview_send(body: SendBody, s: Session = Depends(get_session)):
     from app.api.routes import _prices
 
     return transfers.preview_send(s, body.asset, body.amount, body.account, _prices.usd_of(body.asset),
-                                  body.entity)
+                                  body.entity, body.portfolio)
 
 
 @router.post("/api/transfers/confirm", dependencies=[STEP_UP])

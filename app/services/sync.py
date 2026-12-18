@@ -435,24 +435,36 @@ def run_sync(s: Session, settings: Settings | None = None, *, clients: dict | No
                 s.commit()
 
             try:
-                from app.services.accounts import view_credentials
+                from app.services.accounts import PORTFOLIOS, view_credentials
                 from app.services.coinbase import v3_accounts
 
                 client = clients.get("COINBASE") or CoinbaseClient(*creds)
-                p_creds = view_credentials("personal") if "COINBASE_PERSONAL" not in clients else None
-                p_client = clients.get("COINBASE_PERSONAL") or (CoinbaseClient(*p_creds) if p_creds else None)
+                # Other portfolios with a View key: Personal (same login as Primary) and a separate Business login.
+                others: dict[str, CoinbaseClient] = {}
+                for slot in PORTFOLIOS:
+                    if slot == "primary":
+                        continue
+                    name = f"COINBASE_{slot.upper()}"
+                    o_creds = view_credentials(slot) if name not in clients else None
+                    o_client = clients.get(name) or (CoinbaseClient(*o_creds) if o_creds else None)
+                    if o_client is not None:
+                        others[slot] = o_client
                 only_ids = None
-                if p_client is not None:
+                if any(PORTFOLIOS[p]["login"] == "main" for p in others):
                     # Keep the Personal portfolio's wallets out of Primary (Primary's key sees only its own).
                     only_ids = {a["uuid"] for a in v3_accounts(client) if a.get("uuid")}
                 n = CoinbaseSync(s, client, cb_progress, full=full_scan, only_ids=only_ids).run()
-                if p_client is not None:
-                    n += CoinbaseSync(s, p_client, cb_progress, full=full_scan, portfolio="personal").run()
+                for slot in PORTFOLIOS:
+                    if slot == "primary":
+                        continue
+                    if slot in others:
+                        n += CoinbaseSync(s, others[slot], cb_progress, full=full_scan, portfolio=slot).run()
+                    else:
+                        _purge_portfolio(s, slot)
+                if "personal" in others:
                     from app.services.moves import match_legs
 
                     match_legs(s)
-                else:
-                    _purge_portfolio(s, "personal")
                 st.tx_found = base_txs + n
                 done.append("COINBASE")
                 log.info("Coinbase synced: %d transaction(s) updated", n)

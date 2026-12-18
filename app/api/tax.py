@@ -128,11 +128,41 @@ def tax_owners(s: Session = Depends(get_session)):
         rules.append({**r, "owner": names.get(r.get("entity"), "(removed owner)"), "matches": n,
                       "active": r.get("entity") in names})
     default = taxsvc.default_owner(s)
+    before = taxsvc.primary_before(s)
+    if before:
+        before = {**before, "name": names.get(before["entity"], "(removed owner)"),
+                  "active": before["entity"] in names}
     return {"owners": [{"id": k, "name": v, "events": counts.get(k, 0)} for k, v in names.items()
                        if k != taxsvc.OTHER or counts.get(k)],
-            "default": default, "default_name": names.get(default), "rules": rules,
+            "default": default, "default_name": names.get(default), "rules": rules, "primary_before": before,
             "tags": [{"key": k, "entity": v, "owner": names.get(v, "")} for k, v in taxsvc.owner_tags(s).items()],
             "assets": sorted({e.asset for e in eng.events}), "wallets": sorted({e.wallet for e in eng.events})}
+
+
+class PrimaryBeforeIn(BaseModel):
+    entity: str | None = Field(default=None, max_length=80)  # None clears it
+    until: date | None = None
+
+
+@router.put("/api/tax/owners/primary-before")
+def set_primary_before(body: PrimaryBeforeIn, s: Session = Depends(get_session)):
+    """Coinbase Primary changed hands: up to `until` (included) it belonged to `entity`."""
+    if body.entity is None:
+        row = s.get(Setting, taxsvc.PRIMARY_BEFORE_KEY)
+        if row:
+            s.delete(row)
+            s.commit()
+        return tax_owners(s)
+    if body.entity not in taxsvc.owner_names(s) or body.entity == taxsvc.OTHER:
+        raise HTTPException(400, "Pick Personal or one of your businesses")
+    if body.until is None:
+        raise HTTPException(400, "Pick the last day it belonged to them")
+    if body.entity == taxsvc.default_owner(s):
+        raise HTTPException(400, "That's who owns Primary now. Change Primary's owner in Settings → Ownership "
+                                 "first, then say who owned it before.")
+    _save_setting(s, taxsvc.PRIMARY_BEFORE_KEY, {"entity": body.entity, "until": body.until.isoformat()})
+    log.info("Coinbase Primary earlier owner set")
+    return tax_owners(s)
 
 
 @router.post("/api/tax/owners/rules")
@@ -300,6 +330,7 @@ def import_csv(body: ImportIn, s: Session = Depends(get_session)):
 # -- wallets ------------------------------------------------------------------
 
 SOURCE_TEXT = {taxsvc.CB: "Coinbase, synced with your API key", taxsvc.PRO: "Coinbase Pro, from imported files",
+               taxsvc.CBB: "Your Coinbase Business account, synced with its own keys",
                taxsvc.LEDGER: "Ledger, synced from your xpubs and addresses"}
 
 
@@ -330,8 +361,8 @@ def tax_wallets(s: Session = Depends(get_session)):
                     "editable": name in imported and name not in taximp.FIXED, "broker": name in eng.brokers,
                     "was": sorted(merged_from.get(name, []) + ([name] if name in merged_from and name in firsts and name not in names else []),
                                   key=str.casefold)})
-    order = {taxsvc.CB: 0, taxsvc.PRO: 1, taxsvc.LEDGER: 2}
-    return sorted(out, key=lambda w: (order.get(w["name"], 3), w["name"].casefold()))
+    order = {taxsvc.CB: 0, taxsvc.CBB: 1, taxsvc.PRO: 2, taxsvc.LEDGER: 3}
+    return sorted(out, key=lambda w: (order.get(w["name"], 4), w["name"].casefold()))
 
 
 class WalletRenameIn(BaseModel):

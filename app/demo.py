@@ -166,8 +166,10 @@ class DemoKeychain:
                 from app.services import accounts as acc
 
                 pem = _placeholder_pem()
+                # The sample has no Coinbase Business account, so its keys stay unset.
                 names = [(acc.CB_NAME_ITEM, acc.CB_KEY_ITEM, "view")] + [
-                    (n, k, role) for role, (n, k, *_) in acc.WRITE_ROLES.items()]
+                    (n, k, role) for role, (n, k, *_) in acc.WRITE_ROLES.items()
+                    if acc.PORTFOLIOS[acc.ROLE_PORTFOLIO[role]]["login"] == "main"]
                 for name_item, key_item, role in names:
                     self._items[name_item] = f"organizations/demo/apiKeys/demo-{role}"
                     self._items[key_item] = pem

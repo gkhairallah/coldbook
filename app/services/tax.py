@@ -38,7 +38,9 @@ from app.services import ownership as own
 CASH = set(CASH_CODES)
 CB, PRO, LEDGER, OUTSIDE = "Coinbase", "Coinbase Pro", "Ledger", "Outside wallets"
 CB2 = "Coinbase (2nd login)"  # a Coinbase statement CSV from a login the API key can't see
-BROKERS = {CB, PRO, CB2}
+CBB = "Coinbase Business"  # a separate Coinbase Business login, synced with its own keys: its own wallet
+BROKERS = {CB, PRO, CB2, CBB}
+PORTFOLIO_WALLET = {"business": CBB}  # Primary and Personal are portfolios of one login: one wallet, "Coinbase"
 DUST_USD = 1.00  # untraceable amounts worth less than this are treated as zero basis, not flagged
 
 
@@ -111,6 +113,7 @@ def norm_hash(h: str | None) -> str | None:
 def coinbase_events(rows: list[CoinbaseTx]) -> tuple[list[Event], list[dict]]:
     evs, unknown = [], []
     for c in rows:
+        wallet = PORTFOLIO_WALLET.get(c.portfolio or "primary", CB)
         cur = c.currency.upper()
         if c.status != "completed" or cur in CASH:
             continue
@@ -119,7 +122,7 @@ def coinbase_events(rows: list[CoinbaseTx]) -> tuple[list[Event], list[dict]]:
             continue
         q, val = abs(amt), (abs(c.native_usd) if c.native_usd is not None else None)
         key, t = f"cb:{c.id}", c.type
-        base = dict(key=key, ts=utc(c.created_at), asset=cur, wallet=CB, qty=q, usd=val)
+        base = dict(key=key, ts=utc(c.created_at), asset=cur, wallet=wallet, qty=q, usd=val)
         side = (c.side or "").upper()
         if t == "buy" or (t == "advanced_trade_fill" and side == "BUY") or (t == "trade" and amt > 0):
             cost = (val or 0) + (c.commission or 0 if t == "advanced_trade_fill" else 0)
@@ -140,7 +143,7 @@ def coinbase_events(rows: list[CoinbaseTx]) -> tuple[list[Event], list[dict]]:
                              label="From Coinbase Pro" if amt > 0 else "To Coinbase Pro"))
         elif t in ("send", "receive"):
             if amt > 0 and not c.network_hash:
-                evs.append(Event(**base, kind="INCOME", label="Received inside Coinbase",
+                evs.append(Event(**base, kind="INCOME", label=INTERNAL_IN,
                                  review="Received with no blockchain transfer: usually a Coinbase reward or airdrop. "
                                         "Counted as income; tell your CPA if it was a gift or your own coins."))
             elif amt > 0:
@@ -152,7 +155,38 @@ def coinbase_events(rows: list[CoinbaseTx]) -> tuple[list[Event], list[dict]]:
             unknown.append({"key": key, "type": t, "asset": cur, "qty": str(amt), "ts": utc(c.created_at)})
             evs.append(Event(**base, kind="IN" if amt > 0 else "OUT", label=f"Coinbase {t.replace('_', ' ')}",
                              review=f"Coinbase type “{t}” isn't recognised; treated as a transfer."))
+    link_coinbase_logins(evs)
     return evs, unknown
+
+
+INTERNAL_IN = "Received inside Coinbase"
+
+
+def link_coinbase_logins(evs: list[Event]) -> None:
+    """A send between two of your own Coinbase logins (e.g. Primary → Coinbase Business) happens inside Coinbase,
+    with no blockchain transfer. The receiving side would look like a reward ("Received inside Coinbase"), so when
+    the same coin left another of your Coinbase wallets just before, in about the same amount, it is a transfer:
+    the coins keep their basis and nothing is income."""
+    outs = [e for e in evs if e.kind == "OUT" and not e.hash and e.wallet.startswith("Coinbase")]
+    used: set[str] = set()
+    for i in sorted((e for e in evs if e.kind == "INCOME" and e.label == INTERNAL_IN), key=lambda e: e.ts):
+        best = None
+        for o in outs:
+            if o.key in used or o.asset != i.asset or o.wallet == i.wallet:
+                continue
+            dt = (i.ts - o.ts).total_seconds()
+            gap = o.qty - i.qty
+            if not (-600 <= dt <= 48 * 3600) or gap < 0 or gap > max(o.qty * Decimal("0.005"), Decimal("0.00000001")):
+                continue
+            if best is None or abs(dt) < abs((best.ts - i.ts).total_seconds()):
+                best = o
+        if best is None:
+            continue
+        used.add(best.key)
+        best.hint = i.wallet
+        best.label = f"Sent to {i.wallet}"
+        i.kind, i.hint, i.review = "IN", best.wallet, None
+        i.label = f"Received from {best.wallet}"
 
 
 def _income_label(t: str) -> str:
@@ -620,6 +654,37 @@ def default_owner(s: Session, sh: own.Shares | None = None) -> str:
     return own.ME if e is None else e
 
 
+PRIMARY_BEFORE_KEY = "tax:primary_before"
+
+
+def primary_before(s: Session) -> dict | None:
+    """An earlier owner of the Coinbase Primary portfolio: {"entity", "until": "YYYY-MM-DD"} (local dates, the
+    last day included). Set when Primary changes hands, e.g. a business moves to its own Coinbase Business
+    account and Primary becomes yours: history up to that day stays in the business's books."""
+    row = s.get(Setting, PRIMARY_BEFORE_KEY)
+    try:
+        v = json.loads(row.value) if row else None
+    except ValueError:
+        return None
+    if not isinstance(v, dict) or not v.get("entity") or not v.get("until"):
+        return None
+    try:
+        date.fromisoformat(v["until"])
+    except (TypeError, ValueError):
+        return None
+    return {"entity": str(v["entity"]), "until": v["until"]}
+
+
+def primary_owner_at(s: Session, sh: own.Shares | None = None, tz: ZoneInfo | None = None):
+    """owner(ts) of the Primary portfolio, following an earlier owner up to its last day."""
+    now = default_owner(s, sh)
+    before = primary_before(s)
+    if before is None or before["entity"] not in owner_names(s):
+        return lambda ts: now
+    tz = tz or tz_of(s)
+    return lambda ts: before["entity"] if local_date(ts, tz).isoformat() <= before["until"] else now
+
+
 def owner_rules(s: Session) -> list[dict]:
     row = s.get(Setting, RULES_KEY)
     try:
@@ -663,7 +728,7 @@ def _move_leg_keys(s: Session) -> set[str]:
     return keys
 
 
-def portfolio_move_events(s: Session, port_owner: dict[str, str]) -> list[Event]:
+def portfolio_move_events(s: Session, port_owner) -> list[Event]:
     """Coins moved between Coinbase portfolios with the app. Between portfolios of the same owner nothing changes;
     between owners the coins change hands with their basis (Coinbase's own legs of the move are left out).
     Your owner rules apply to both legs (e.g. a buy you marked Personal that sits in Primary and is moved to the
@@ -671,7 +736,8 @@ def portfolio_move_events(s: Session, port_owner: dict[str, str]) -> list[Event]
     out = []
     for m in s.exec(select(PortfolioMove).where(PortfolioMove.status == "completed")).all():
         cur = m.currency.upper()
-        src, dst = port_owner.get(m.source), port_owner.get(m.target)
+        when = utc(m.created_at)
+        src, dst = port_owner(m.source, when), port_owner(m.target, when)
         if cur in CASH or not src or not dst or src == dst:
             continue
         qty = abs(D(m.amount))
@@ -684,13 +750,24 @@ def portfolio_move_events(s: Session, port_owner: dict[str, str]) -> list[Event]
     return out
 
 
+def own_portfolios() -> dict[str, dict]:
+    from app.services.accounts import PORTFOLIOS  # local: keeps this module light for the report code
+
+    return PORTFOLIOS
+
+
 def build_engine(s: Session, prices: dict[str, float] | None = None) -> Engine:
     sh = own.Shares(s)
     default = default_owner(s, sh)
+    primary_at = primary_owner_at(s, sh)
     cb_rows = list(s.exec(select(CoinbaseTx)).all())
     cb, _ = coinbase_events(cb_rows)
-    port_owner = {"primary": default, "personal": _norm(sh.entity("coinbase:personal"))}
-    by_port = {f"cb:{c.id}": port_owner.get(c.portfolio or "primary", default) for c in cb_rows}
+    fixed_owner = {p: _norm(sh.entity(v["own_key"])) for p, v in own_portfolios().items() if p != "primary"}
+
+    def port_owner(slot: str | None, ts: datetime) -> str | None:
+        return primary_at(ts) if (slot or "primary") == "primary" else fixed_owner.get(slot)
+
+    by_port = {f"cb:{c.id}": port_owner(c.portfolio, utc(c.created_at)) or default for c in cb_rows}
     # Coins sent for someone else ("Not mine") leave the portfolio owner's books; the Not-mine Ledger account
     # receiving them makes that an owner move for the CPA.
     sent_by = {f"cb:{r.coinbase_tx_id}": r.entity for r in s.exec(select(SendRequest)).all()
@@ -714,7 +791,7 @@ def build_engine(s: Session, prices: dict[str, float] | None = None) -> Engine:
     led = ledger_events(list(s.exec(select(Transaction).where(Transaction.source == Source.LEDGER)).all()), ledger_owner)
     imp = import_events(list(s.exec(select(TaxImport)).all()))
     for e in imp:
-        e.entity = default
+        e.entity = primary_at(e.ts)
     events = cb + led + imp
     apply_owner_rules(events, owner_rules(s), owner_tags(s), set(owner_names(s)), tz_of(s))
     legs = defaultdict(dict)

@@ -11,7 +11,7 @@ Stored in the Setting table (user data; never dropped):
   own:businesses        JSON list [{"id": "b1", "name": "Acme LLC", "pct": 50.0}]
   own:acct:<key>        JSON {"include": bool, "business": "b1" | null}
 Account keys: ledger:<account id> (a Ledger hardware wallet account), coinbase (the Primary portfolio),
-coinbase:personal, copilot:<id>, manual:<id>, ledger_account:<id> (an account kept on the Accounts page),
+coinbase:personal, coinbase:business, copilot:<id>, manual:<id>, ledger_account:<id> (an account kept on the Accounts page),
 property:<id>, metals.
 """
 from __future__ import annotations

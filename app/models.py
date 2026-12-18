@@ -180,7 +180,7 @@ class DcaPlan(SQLModel, table=True):
     id: int | None = Field(default=None, primary_key=True)
     asset: str = "BTC"
     funding: str = "USD"  # USD | USDC
-    portfolio: str = "primary"  # Coinbase portfolio it buys in (primary | personal)
+    portfolio: str = "primary"  # Coinbase portfolio it buys in (primary | personal | business)
     amount_usd: float = 0.0
     frequency: str = "weekly"  # daily | weekly | biweekly | monthly
     weekday: int = 0  # 0 = Monday (weekly, biweekly)
@@ -205,7 +205,7 @@ class TradeOrder(SQLModel, table=True):
     plan_id: int | None = Field(default=None, index=True)
     asset: str
     funding: str = "USD"
-    portfolio: str = "primary"  # Coinbase portfolio the order was placed in (primary | personal)
+    portfolio: str = "primary"  # Coinbase portfolio the order was placed in (primary | personal | business)
     product_id: str
     amount_usd: float
     mode: str = "maker"
@@ -254,6 +254,7 @@ class SendRequest(SQLModel, table=True):
     address: str
     ledger_account: str  # account fingerprint (never the xpub)
     coinbase_account_id: str
+    portfolio: str = "primary"  # Coinbase account it left from: primary | business (each login's default)
     entity: str | None = None  # whose coins: "me" or a business id (Settings → Ownership)
     coinbase_tx_id: str | None = None
     status: str = Field(default="pending", index=True)  # pending | completed | failed | cancelled
@@ -273,7 +274,7 @@ class CoinbaseAccount(SQLModel, table=True):
 
     id: str = Field(primary_key=True)  # Coinbase account uuid
     currency: str = Field(index=True)
-    portfolio: str = Field(default="primary", index=True)  # Coinbase portfolio slot: primary | personal
+    portfolio: str = Field(default="primary", index=True)  # Coinbase portfolio slot: primary | personal | business
     name: str | None = None
     kind: str | None = None  # wallet | fiat | vault
     balance: str = "0"
@@ -287,7 +288,7 @@ class CoinbaseTx(SQLModel, table=True):
     id: str = Field(primary_key=True)  # Coinbase transaction uuid
     account_id: str = Field(index=True)
     currency: str = Field(index=True)
-    portfolio: str = Field(default="primary", index=True)  # Coinbase portfolio slot: primary | personal
+    portfolio: str = Field(default="primary", index=True)  # Coinbase portfolio slot: primary | personal | business
     type: str = Field(index=True)  # buy, sell, send, receive, advanced_trade_fill, fiat_deposit, trade, ...
     status: str = "completed"
     amount: str = "0"  # signed, in `currency`

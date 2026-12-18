@@ -114,11 +114,23 @@ def _labels() -> dict[str, str]:
         return {}
 
 
-def _coinbase_account(s: Session, asset: str) -> str:
-    row = s.exec(select(CoinbaseAccount).where(CoinbaseAccount.currency == asset, CoinbaseAccount.portfolio == "primary")).first()
+def transfer_role(portfolio: str) -> str:
+    """The Transfer key of an account that can receive and send (Primary, or a separate Business login)."""
+    if portfolio not in acc.send_portfolios():
+        raise TradingError("Sends and deposits only work from a Coinbase account's default portfolio.")
+    return acc.PORTFOLIOS[portfolio]["transfer"]
+
+
+def _balance_row(s: Session, asset: str, portfolio: str) -> CoinbaseAccount | None:
+    return s.exec(select(CoinbaseAccount).where(CoinbaseAccount.currency == asset,
+                                                CoinbaseAccount.portfolio == portfolio)).first()
+
+
+def _coinbase_account(s: Session, asset: str, portfolio: str = "primary") -> str:
+    row = _balance_row(s, asset, portfolio)
     if row:
         return row.id
-    c = client("transfer")
+    c = client(transfer_role(portfolio))
     for page in c.pages("/v2/accounts"):
         for a in page:
             cur = a.get("currency")
@@ -141,11 +153,11 @@ def qr_svg(text: str) -> str | None:
     return segno.make(text, error="m").svg_data_uri(scale=6, border=2, dark="#0a0a0c", light="#ffffff")
 
 
-def receive_address(s: Session, asset: str) -> dict:
+def receive_address(s: Session, asset: str, portfolio: str = "primary") -> dict:
     if asset not in ASSETS:
         raise TradingError("Unsupported coin")
-    c = client("transfer")
-    acct = _coinbase_account(s, asset)
+    c = client(transfer_role(portfolio))
+    acct = _coinbase_account(s, asset, portfolio)
     try:
         d = (c.post(f"/v2/accounts/{acct}/addresses", {"name": "Portfolio dashboard"}) or {}).get("data") or {}
     except CoinbaseApiError as exc:
@@ -163,7 +175,7 @@ def receive_address(s: Session, asset: str) -> dict:
     elif asset == "ETH" and network and network.lower() not in ("ethereum", "eth"):
         warn = f"This address is on the {network} network. Only send from that network."
     return {"asset": asset, "address": address, "network": network, "destination_tag": tag, "warning": warn,
-            "qr": qr_svg(address)}
+            "qr": qr_svg(address), "portfolio": portfolio}
 
 
 # ---------------------------------------------------------------------------
@@ -180,17 +192,23 @@ def entity_name(sh: own.Shares, e: str | None) -> str:
     return "Personal" if e == own.ME else (sh.biz.get(e) or {}).get("name") or "a business"
 
 
-def owners(s: Session) -> dict:
-    """Who the coins in the Primary portfolio belong to, and the entities a send can be made for."""
+def owners(s: Session, portfolio: str = "primary") -> dict:
+    """Who the coins in the sending portfolio belong to, and the entities a send can be made for.
+
+    From Primary any owner's coins can go (after they were moved into Primary inside Coinbase). A Business login
+    has no other portfolio to move coins in from, so it only sends its own owner's coins."""
     sh = own.Shares(s)
-    primary = sh.entity("coinbase") or OTHER
+    src = _slot_entity(sh, portfolio)
     ents = [{"id": own.ME, "name": "Personal"}] + [{"id": b["id"], "name": b["name"]} for b in sh.biz.values()] + \
         [{"id": OTHER, "name": "Not mine"}]
-    return {"primary_entity": primary, "primary_name": entity_name(sh, primary), "entities": ents}
+    if portfolio != "primary":
+        ents = [e for e in ents if e["id"] == src]
+    return {"primary_entity": src, "primary_name": entity_name(sh, src), "entities": ents, "portfolio": portfolio,
+            "portfolio_name": acc.PORTFOLIOS[portfolio]["label"] if portfolio in acc.PORTFOLIOS else portfolio}
 
 
 def _slot_entity(sh: own.Shares, slot: str) -> str:
-    return (sh.entity("coinbase" if slot == "primary" else f"coinbase:{slot}")) or OTHER
+    return sh.entity(acc.PORTFOLIOS[slot]["own_key"] if slot in acc.PORTFOLIOS else f"coinbase:{slot}") or OTHER
 
 
 def moved_in(s: Session, asset: str, primary_balance: Decimal | None) -> dict[str, dict]:
@@ -275,17 +293,21 @@ def _dest_owner(sh: own.Shares, account: str) -> dict:
     return {"entity": e, "entity_name": entity_name(sh, e)}
 
 
-def _check_owner(s: Session, account: str, label: str, entity: str | None) -> dict:
+def _check_owner(s: Session, account: str, label: str, entity: str | None, portfolio: str = "primary") -> dict:
     """Same-owner rule: coins may only go to a Ledger account of the entity they belong to.
 
-    Sends always leave from the Primary portfolio, so coins that belong to anyone other than Primary's owner
-    must first be moved into Primary inside Coinbase; the caller then has to confirm that. Coins you hold for
-    someone else ("Not mine") may go to a Ledger account marked Not mine."""
+    Sends leave from a login's default portfolio. From Primary, coins that belong to anyone other than Primary's
+    owner must first be moved into Primary inside Coinbase; the caller then has to confirm that. Coins you hold
+    for someone else ("Not mine") may go to a Ledger account marked Not mine. A Business login sends only its
+    owner's coins."""
     sh = own.Shares(s)
-    primary = sh.entity("coinbase") or OTHER
+    primary = _slot_entity(sh, portfolio)
     src = entity or primary
     if src not in (own.ME, OTHER) and src not in sh.biz:
         raise TradingError("That owner no longer exists. Pick whose coins these are again.")
+    if portfolio != "primary" and src != primary:
+        raise TradingError(f"The {acc.PORTFOLIOS[portfolio]['label']} account holds {entity_name(sh, primary)} coins, "
+                           f"so it only sends {entity_name(sh, primary)} coins.")
     dest = sh.entity(f"ledger:{account}") or OTHER
     if dest != src:
         raise TradingError(f"These are {entity_name(sh, src)} coins, but {label} belongs to {entity_name(sh, dest)}. "
@@ -306,8 +328,9 @@ QUOTE_TTL = 300
 
 
 def preview_send(s: Session, asset: str, amount: str, account: str, price_usd: float | None,
-                 entity: str | None = None) -> dict:
+                 entity: str | None = None, portfolio: str = "primary") -> dict:
     ensure_enabled(s)
+    transfer_role(portfolio)
     if limits(s)["paused"]:
         raise TradingError("Trading and sends are stopped. Turn them back on in Settings → Coinbase trading.")
     try:
@@ -319,7 +342,7 @@ def preview_send(s: Session, asset: str, amount: str, account: str, price_usd: f
     dest = next((d for d in destinations(s, asset) if d["account"] == account), None)
     if dest is None:
         raise TradingError("That Ledger account wasn't found. Sync first so its addresses are known.")
-    who = _check_owner(s, account, dest["label"], entity)
+    who = _check_owner(s, account, dest["label"], entity, portfolio)
     if not price_usd:
         raise TradingError(f"No {asset} price right now, so the send limit can't be checked. Try again shortly.")
     usd = float(amt) * price_usd
@@ -330,13 +353,14 @@ def preview_send(s: Session, asset: str, amount: str, account: str, price_usd: f
     if usd > left:
         raise TradingError(f"That would pass your 24-hour send limit of ${lim['max_send_day_usd']:,.0f} "
                            f"(${max(left, 0):,.0f} left).")
-    cb = s.exec(select(CoinbaseAccount).where(CoinbaseAccount.currency == asset, CoinbaseAccount.portfolio == "primary")).first()
+    cb = _balance_row(s, asset, portfolio)
     have = Decimal(cb.balance) if cb else None
     token = secrets.token_urlsafe(16)
     fi = fee_info(s, asset, have, price_usd)
     fee = Decimal(str(fi["network_fee"])) if fi["network_fee"] is not None else None
     parked = moved_in(s, asset, have).get(who["entity"], {}).get("amount", 0.0) if who["needs_move_ack"] else 0.0
     q = {"token": token, "asset": asset, "amount": format(amt.normalize(), "f"), "usd_value": round(usd, 2),
+         "portfolio": portfolio, "portfolio_name": acc.PORTFOLIOS[portfolio]["label"],
          "moved_in": parked, "move_covered": bool(who["needs_move_ack"] and parked > 0 and Decimal(str(parked)) >= amt),
          "account": account, "label": dest["label"], "address": dest["address"], "path_hint": dest["path_hint"],
          "coinbase_balance": float(have) if have is not None else None,
@@ -362,7 +386,7 @@ def confirm_send(s: Session, token: str, address_checked: bool, moved_checked: b
     if not hit or time.time() - hit[0] > QUOTE_TTL:
         raise TradingError("This send expired. Review it again.")
     q = hit[1]
-    who = _check_owner(s, q["account"], q["label"], q["entity"])  # ownership may have changed since the review
+    who = _check_owner(s, q["account"], q["label"], q["entity"], q["portfolio"])  # ownership may have changed
     if who["needs_move_ack"] != q["needs_move_ack"]:
         raise TradingError("The owner of the Primary portfolio changed. Review the send again.")
     ensure_enabled(s)
@@ -371,12 +395,12 @@ def confirm_send(s: Session, token: str, address_checked: bool, moved_checked: b
     dest = next((d for d in destinations(s, q["asset"]) if d["account"] == q["account"]), None)
     if dest is None or dest["address"] != q["address"]:
         raise TradingError("The Ledger address changed (a new deposit arrived). Review the send again.")
-    c = client("transfer")
+    c = client(transfer_role(q["portfolio"]))
     with _lock:
-        cb_acct = _coinbase_account(s, q["asset"])
+        cb_acct = _coinbase_account(s, q["asset"], q["portfolio"])
         req = SendRequest(idem=str(uuid.uuid4()), asset=q["asset"], amount=q["amount"], usd_value=q["usd_value"],
                           address=q["address"], ledger_account=q["account"], coinbase_account_id=cb_acct,
-                          entity=q["entity"])
+                          portfolio=q["portfolio"], entity=q["entity"])
         s.add(req)
         s.commit()
         s.refresh(req)
@@ -403,8 +427,8 @@ def confirm_send(s: Session, token: str, address_checked: bool, moved_checked: b
         s.add(req)
         s.commit()
         s.refresh(req)
-    log.info("Send %s of %s %s to Ledger account %s: %s", req.id, req.amount, req.asset, req.ledger_account[:6],
-             req.status)
+    log.info("Send %s of %s %s from %s to Ledger account %s: %s", req.id, req.amount, req.asset, req.portfolio,
+             req.ledger_account[:6], req.status)
     return req
 
 
@@ -461,11 +485,17 @@ def tick_sends(s: Session) -> int:
     pending = s.exec(select(SendRequest).where(SendRequest.status == "pending")).all()
     if not pending:
         return 0
-    try:
-        c = client("transfer")
-    except TradingError:
-        return len(pending)
+    clients: dict[str, object] = {}
     for r in pending:
+        slot = r.portfolio or "primary"
+        if slot not in clients:
+            try:
+                clients[slot] = client(transfer_role(slot))
+            except TradingError:
+                clients[slot] = None
+        c = clients[slot]
+        if c is None:
+            continue
         if not r.coinbase_tx_id:
             try:
                 _confirm(s, c, r)
@@ -491,7 +521,7 @@ def tick_sends(s: Session) -> int:
 def send_view(r: SendRequest) -> dict:
     return {"id": r.id, "asset": r.asset, "amount": float(Decimal(r.amount)), "usd_value": r.usd_value,
             "address": r.address, "label": _labels().get(r.ledger_account) or "Ledger account", "status": r.status,
-            "entity": r.entity,
+            "entity": r.entity, "portfolio": r.portfolio or "primary",
             "network_hash": r.network_hash, "error": r.error, "created_at": _iso(r.created_at),
             "explorer": (ASSETS[r.asset].explorer_tx.format(hash=r.network_hash)
                          if r.network_hash and r.asset in ASSETS else None)}

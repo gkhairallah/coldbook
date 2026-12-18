@@ -13,6 +13,19 @@ ROOT = Path(__file__).resolve().parent.parent
 
 RELEASES: list[dict] = [
     {
+        "version": "0.11.0",
+        "build": 47,
+        "date": "2026-12-18",
+        "title": "A Coinbase Business account",
+        "highlights": [
+            ("Business keys", "Settings → Coinbase has a new, optional Coinbase Business account with its own View, Trade and Transfer keys, for a business that has its own Coinbase login. Settings checks each key with Coinbase and refuses one made in your own login."),
+            ("Its own account everywhere", "Once its View key is saved, the business account syncs with the rest and shows on the Coinbase card and in Settings → Ownership. Buy and Recurring can spend its cash, and Receive and Send have a Coinbase account switch. It only sends to Ledger accounts of its own owner."),
+            ("Taxes", "The business account is a wallet of its own on the Taxes page. A send from your Coinbase to the business account (inside Coinbase, with no blockchain transfer) now counts as a transfer that keeps its cost basis, not as income."),
+            ("Primary can change hands", "When Primary stops being the business's and becomes yours, set its new owner in Settings → Ownership. Then, in Taxes → Method & imports, say who owned it before and their last day. History up to that day stays in their books."),
+        ],
+        "fixes": [],
+    },
+    {
         "version": "0.10.5",
         "build": 46,
         "date": "2026-12-18",
