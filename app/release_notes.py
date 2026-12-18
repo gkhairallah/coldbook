@@ -14,7 +14,7 @@ ROOT = Path(__file__).resolve().parent.parent
 RELEASES: list[dict] = [
     {
         "version": "0.11.0",
-        "build": 47,
+        "build": 48,
         "date": "2026-12-18",
         "title": "A Coinbase Business account",
         "highlights": [
@@ -24,6 +24,16 @@ RELEASES: list[dict] = [
             ("Primary can change hands", "When Primary stops being the business's and becomes yours, set its new owner in Settings → Ownership. Then, in Taxes → Method & imports, say who owned it before and their last day. History up to that day stays in their books."),
         ],
         "fixes": [],
+    },
+    {
+        "version": "0.10.6",
+        "build": 47,
+        "date": "2026-12-18",
+        "title": "Sends from Personal stay yours on Taxes",
+        "highlights": [],
+        "fixes": [
+            "Moving coins from your Personal portfolio into Primary so you can send them no longer counts on Taxes as giving them to the business. When you send them on as yours, they keep their purchase and the send no longer shows as missing a cost basis.",
+        ],
     },
     {
         "version": "0.10.5",

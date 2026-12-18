@@ -732,7 +732,14 @@ def portfolio_move_events(s: Session, port_owner) -> list[Event]:
     """Coins moved between Coinbase portfolios with the app. Between portfolios of the same owner nothing changes;
     between owners the coins change hands with their basis (Coinbase's own legs of the move are left out).
     Your owner rules apply to both legs (e.g. a buy you marked Personal that sits in Primary and is moved to the
-    Personal portfolio the same day); a move that ends up with the same owner on both sides is dropped."""
+    Personal portfolio the same day); a move that ends up with the same owner on both sides is dropped.
+
+    Coins can only be sent from Primary, so a move into Primary that the same owner later sends on (a Send marked
+    as theirs, after the move) is part of that send: the coins stay theirs and the move is dropped too."""
+    sends: dict[tuple[str, str], list[datetime]] = defaultdict(list)  # (owner, coin) -> when they sent
+    for r in s.exec(select(SendRequest)).all():
+        if r.entity and r.status not in ("failed", "cancelled"):
+            sends[(_norm(r.entity), r.asset.upper())].append(utc(r.created_at))
     out = []
     for m in s.exec(select(PortfolioMove).where(PortfolioMove.status == "completed")).all():
         cur = m.currency.upper()
@@ -740,6 +747,8 @@ def portfolio_move_events(s: Session, port_owner) -> list[Event]:
         src, dst = port_owner(m.source, when), port_owner(m.target, when)
         if cur in CASH or not src or not dst or src == dst:
             continue
+        if m.target == "primary" and any(t >= utc(m.created_at) for t in sends.get((src, cur), [])):
+            continue  # moved into Primary to send them on: still the owner's coins
         qty = abs(D(m.amount))
         if qty <= 0:
             continue

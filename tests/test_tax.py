@@ -539,3 +539,33 @@ def test_deposit_card_counts_entries_once_and_explains_coins_matched_from_outsid
     # ...also when the report is filtered to the deposit's owner
     [card] = [c for c in needs_input(s, build_engine(s).run(), tz_of(s), "me") if c["key"] == "ledger:BTC:bb02"]
     assert card["kind"] == "resolved"
+
+
+def test_move_into_primary_to_send_keeps_the_owner(client, s):
+    """Coins can only be sent from Primary. A Personal buy moved into Primary and then sent as yours stays yours:
+    the move isn't a hand-over to the business, so the send uses your purchase instead of coming up short."""
+    from app.models import PortfolioMove, SendRequest
+    from app.services import ownership as own
+
+    biz = own.save_business(s, "Acme LLC", 50)["id"]
+    own.set_account(s, "coinbase", True, biz)
+    cb(s, "BTC", "buy", "1", 30_000, ts(2026, 1, 2))                                          # business BTC in Primary
+    cb(s, "BTC", "advanced_trade_fill", "0.06", 3_000, ts(2026, 12, 14, 17), side="BUY", portfolio="personal")
+    s.add(PortfolioMove(idem="m", source="personal", target="primary", currency="BTC", amount="0.06",
+                        note="For transfer to hardware wallet", status="completed", created_at=ts(2026, 12, 14, 20)))
+    cb(s, "BTC", "send", "-0.06", -3_000, ts(2026, 12, 14, 21), network_hash="ff2")
+    s.add(SendRequest(idem="y", asset="BTC", amount="0.06", address="bc1me", ledger_account="L-me",
+                      coinbase_account_id="a-BTC", coinbase_tx_id=f"t{n}", entity="me", status="completed",
+                      created_at=ts(2026, 12, 14, 21)))
+    s.commit()
+    e = build_engine(s).run()
+    assert not [i for i in e.issues if i["kind"] in ("basis_needed", "sold_untracked")] and not e.owner_moves
+    out = next(t for t in e.transfers if t["from"] == "Coinbase")
+    assert out["from_entity"] == "me"
+    assert sum(l.qty for l in e.holdings() if l.entity == biz) == 1  # the business keeps only its own coin
+
+    # without a send of yours after it, the same move still hands the coins to the business
+    s.delete(s.exec(select(SendRequest)).one())
+    s.commit()
+    e = build_engine(s).run()
+    assert [(m["from_entity"], m["to_entity"]) for m in e.owner_moves] == [("me", biz)]
