@@ -30,12 +30,12 @@ FINE_TOLERANCE_OZ = 0.00001  # per piece
 
 COLUMNS = ["metal", "product", "form", "quantity", "weight", "weight_unit", "purity", "fine_oz", "issue", "grader",
            "grade", "serial", "tag", "purchase_date", "cost_usd", "premium_pct", "market_usd", "market_as_of",
-           "market_source", "ref_invoice", "ref_line", "ref_label", "ref_price_usd", "ref_match", "location", "notes"]
+           "market_source", "pcgs_no", "ref_invoice", "ref_line", "ref_label", "ref_price_usd", "ref_match", "location", "notes"]
 
 ALIASES = {
     "description": "description", "qty": "quantity", "unit": "weight_unit", "fineness": "purity",
     "gross_weight": "weight", "fine_gold_ozt": "fine_oz", "fine_ozt": "fine_oz", "fine_oz": "fine_oz",
-    "grading_service": "grader", "certification_number": "serial", "cert": "serial", "cert_number": "serial",
+    "pcgs_number": "pcgs_no", "pcgs": "pcgs_no", "pcgs_coin_number": "pcgs_no", "grading_service": "grader", "certification_number": "serial", "cert": "serial", "cert_number": "serial",
     "certificate": "serial", "photo_id": "tag", "acquisition_date": "purchase_date", "personal_cost_usd": "cost_usd",
     "cost": "cost_usd", "market_value_usd": "market_usd", "reference_order": "ref_invoice", "invoice": "ref_invoice",
     "invoice_line": "ref_line", "invoice_grade": "ref_label", "reference_price_usd": "ref_price_usd",

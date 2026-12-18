@@ -479,6 +479,7 @@ class MetalItem(SQLModel, table=True):
     market_as_of: date | None = None
     market_source: str | None = None
     # Invoice evidence (never copied into cost_usd)
+    pcgs_no: str | None = None  # PCGS coin number, for price-guide lookups by grade
     ref_invoice: str | None = None  # dealer and order, e.g. "Acme Coins 1001"
     ref_line: int | None = None
     ref_label: str | None = None  # the invoice's own wording for the line, e.g. "MS63*"
@@ -492,6 +493,21 @@ class MetalItem(SQLModel, table=True):
 # History: what every counted item was worth, one row per item per day (your own data, never rebuilt)
 # ---------------------------------------------------------------------------
 
+
+
+class MetalDoc(SQLModel, table=True):
+    """A source document (invoice PDF or photo) for a metals invoice, kept inside the database so it travels with
+    every backup. User data: never dropped by a schema change."""
+
+    id: int | None = Field(default=None, primary_key=True)
+    invoice: str = Field(index=True)  # the items' `ref_invoice`, e.g. "Acme Coins 1001"
+    filename: str
+    mime: str
+    size: int
+    sha256: str = Field(index=True)
+    data: bytes
+    note: str | None = None
+    added_at: datetime = Field(default_factory=utcnow)
 
 class Snapshot(SQLModel, table=True):
     """The value of one net worth item on one local calendar day (see app/services/history.py).

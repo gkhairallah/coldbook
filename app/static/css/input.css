@@ -2732,3 +2732,16 @@ html.light .pf-tiles-wrap.is-pinned .pf-tile { background: #fff; }
 .met-code-in { width: 96px; font-family: var(--font-mono); text-transform: uppercase; }
 .met-import-list { max-height: 220px; overflow-y: auto; display: flex; flex-direction: column; gap: 4px; }
 html.light .met-code { background: #f1f1f4; color: #18181b; border-color: #d4d4d8; }
+
+/* Metals: the item form opens at the top of Inventory and is scrolled to, clear of the top bar */
+.met-form { scroll-margin-top: 96px; }
+
+/* Metals: invoice documents */
+.met-docs { display: flex; flex-direction: column; gap: 4px; padding: 0 0 8px 0; }
+.met-doc { display: flex; align-items: center; gap: 8px; }
+.met-doc-name { display: flex; align-items: baseline; gap: 6px; min-width: 0; flex: 1; text-align: left; font-size: 12.5px; padding: 4px 0; }
+.met-doc-name:hover .met-wrap { text-decoration: underline; }
+.met-docs .btn { align-self: flex-start; }
+
+/* Metals: PCGS lookup button beside the coin number */
+.met-pcgs-act { display: flex; align-items: flex-end; gap: 8px; flex-wrap: wrap; padding-bottom: 2px; }

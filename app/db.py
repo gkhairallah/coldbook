@@ -137,7 +137,7 @@ def init_db() -> None:
         cols = {c["name"] for c in inspect(engine).get_columns("metalitem")}
         adds = {"issue": "VARCHAR", "grader": "VARCHAR", "grade": "VARCHAR", "serial": "VARCHAR", "tag": "VARCHAR",
                 "market_usd": "FLOAT", "market_as_of": "DATE", "market_source": "VARCHAR", "ref_invoice": "VARCHAR",
-                "ref_line": "INTEGER", "ref_label": "VARCHAR", "ref_price_usd": "FLOAT", "ref_match": "VARCHAR"}
+                "ref_line": "INTEGER", "ref_label": "VARCHAR", "ref_price_usd": "FLOAT", "ref_match": "VARCHAR", "pcgs_no": "VARCHAR"}
         with engine.begin() as conn:
             for name, typ in adds.items():
                 if name not in cols:

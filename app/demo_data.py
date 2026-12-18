@@ -776,10 +776,36 @@ def _other_assets(s: Session, demo: Demo, kv) -> None:
                         market_as_of=when - timedelta(days=40) if est else None,
                         market_source="Price guide" if est else None, ref_invoice="Acme Coins 1001", ref_line=3,
                         ref_label="MS63", ref_price_usd=3_150.0, ref_match="aligned", location="HS1"))
+    from app.models import MetalDoc
+
+    pdf = _sample_pdf(["Acme Coins - sample invoice 1001", "Made-up demo document, not a real invoice.",
+                       "Line 3: 2 x 1904 $20 Liberty, PCGS MS63"])
+    s.add(MetalDoc(invoice="Acme Coins 1001", filename="Acme Coins 1001.pdf", mime="application/pdf", size=len(pdf),
+                   sha256=hashlib.sha256(pdf).hexdigest(), data=pdf, added_at=when - timedelta(days=40)))
     kv("metals:locations", ["BX2", "HS1"])
     kv("metals:spot", {m: {"price": p, "as_of": when.isoformat(), "source": "Demo prices"} for m, p in METALS_NOW.items()})
     kv("metals:spot_checked", "9999999999")  # never refreshed (demo mode makes no network calls anyway)
     s.commit()
+
+
+def _sample_pdf(lines: list[str]) -> bytes:
+    """A one-page PDF with a few lines of Helvetica, built by hand (no PDF library needed)."""
+    text = "BT /F1 14 Tf 72 720 Td 18 TL " + " ".join(
+        "(" + ln.replace("\\", "\\\\").replace("(", "\\(").replace(")", "\\)") + ") '" for ln in lines) + " ET"
+    objs = ["<< /Type /Catalog /Pages 2 0 R >>", "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+            "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R "
+            "/Resources << /Font << /F1 5 0 R >> >> >>",
+            f"<< /Length {len(text)} >>\nstream\n{text}\nendstream",
+            "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>"]
+    out, offsets = b"%PDF-1.4\n", []
+    for i, o in enumerate(objs, 1):
+        offsets.append(len(out))
+        out += f"{i} 0 obj\n{o}\nendobj\n".encode("latin-1")
+    xref = len(out)
+    out += f"xref\n0 {len(objs) + 1}\n0000000000 65535 f \n".encode()
+    out += b"".join(f"{o:010d} 00000 n \n".encode() for o in offsets)
+    out += f"trailer\n<< /Size {len(objs) + 1} /Root 1 0 R >>\nstartxref\n{xref}\n%%EOF\n".encode()
+    return out
 
 
 def _book(s: Session, demo: Demo) -> None:

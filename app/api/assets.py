@@ -136,6 +136,7 @@ class MetalIn(BaseModel):
     ref_label: str | None = Field(default=None, max_length=80)
     ref_price_usd: float | None = Field(default=None, ge=0)
     ref_match: str | None = Field(default=None, max_length=12)
+    pcgs_no: str | None = Field(default=None, max_length=12)
 
 
 @router.get("/api/metals")
@@ -215,6 +216,98 @@ def metals_print(request: Request, names: bool = False, s: Session = Depends(get
 
 
 # ---- metals CSV -----------------------------------------------------------
+
+
+# ---- PCGS price guide (market estimates for graded coins) ---------------------
+
+
+class TokenIn(BaseModel):
+    token: str = Field(max_length=4000)
+
+
+@router.put("/api/metals/pcgs/token", dependencies=[STEP_UP])
+def pcgs_token(body: TokenIn, s: Session = Depends(get_session)):
+    from app.services import metals_pcgs
+    from app.services.accounts import KeychainUnavailable
+
+    try:
+        metals_pcgs.set_token(body.token)
+    except (ValueError, KeychainUnavailable) as exc:
+        raise HTTPException(400, str(exc)) from None
+    return metals_pcgs.status(s)
+
+
+@router.delete("/api/metals/pcgs/token", dependencies=[STEP_UP])
+def pcgs_token_remove(s: Session = Depends(get_session)):
+    from app.services import metals_pcgs
+
+    metals_pcgs.clear_token()
+    return metals_pcgs.status(s)
+
+
+@router.post("/api/metals/items/{mid}/pcgs")
+def pcgs_lookup(mid: int, s: Session = Depends(get_session)):
+    from app.services import metals_pcgs
+
+    try:
+        found = metals_pcgs.lookup_one(s, mid)
+    except LookupError:
+        raise HTTPException(404, "Item not found") from None
+    except (ValueError, metals_pcgs.PcgsError) as exc:
+        raise HTTPException(400, str(exc)) from None
+    return {**ma.metals_view(s, _prices()), "found": found}
+
+
+@router.post("/api/metals/pcgs/update")
+def pcgs_update_all(s: Session = Depends(get_session)):
+    from app.services import metals_pcgs
+
+    result = metals_pcgs.update_all(s)
+    return {**ma.metals_view(s, _prices()), "result": result}
+
+
+# ---- invoice documents (stored inside the database) ---------------------------
+
+
+@router.post("/api/metals/docs")
+async def doc_add(request: Request, invoice: str, filename: str | None = None, s: Session = Depends(get_session)):
+    from app.services import metal_docs
+
+    size = request.headers.get("content-length")
+    if size and size.isdigit() and int(size) > metal_docs.MAX_BYTES + 1024:
+        raise HTTPException(413, f"Files up to {metal_docs.MAX_BYTES // (1024 * 1024)} MB")
+    data = await request.body()
+    try:
+        metal_docs.add(s, invoice, filename, data)
+    except ValueError as exc:
+        raise HTTPException(400, str(exc)) from None
+    return ma.metals_view(s, _prices())
+
+
+@router.get("/api/metals/docs/{doc_id}")
+def doc_open(doc_id: int, download: bool = False, s: Session = Depends(get_session)):
+    from urllib.parse import quote
+
+    from app.services import metal_docs
+
+    try:
+        d = metal_docs.get(s, doc_id)
+    except LookupError:
+        raise HTTPException(404, "Document not found") from None
+    how = "attachment" if download else "inline"
+    return Response(d.data, media_type=d.mime, headers={
+        "Content-Disposition": f"{how}; filename*=UTF-8''{quote(d.filename)}"})
+
+
+@router.delete("/api/metals/docs/{doc_id}", dependencies=[STEP_UP])
+def doc_delete(doc_id: int, s: Session = Depends(get_session)):
+    from app.services import metal_docs
+
+    try:
+        metal_docs.delete(s, doc_id)
+    except LookupError:
+        raise HTTPException(404, "Document not found") from None
+    return ma.metals_view(s, _prices())
 
 
 @router.get("/api/metals/export.csv")

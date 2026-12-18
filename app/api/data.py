@@ -51,6 +51,9 @@ def keychain_items() -> list[str]:
 
     items = [acc.LEDGER_ITEM, acc.LEGACY_ITEM, acc.CB_NAME_ITEM, acc.CB_KEY_ITEM, RENTCAST_ITEM, AI_ITEM]
     items += plaid_items()
+    from app.services.metals_pcgs import TOKEN_ITEM as PCGS_ITEM
+
+    items.append(PCGS_ITEM)
     for name_item, key_item, *_ in acc.WRITE_ROLES.values():
         items += [name_item, key_item]
     return items

@@ -236,3 +236,22 @@ Items carry a short code (`metalitem.location`). The list of codes is the `setti
 | 013 | Product website in the same repository | Accepted |
 | 014 | Releases from a version tag | Accepted |
 | 015 | Metals location names in the OS keychain | Accepted |
+| 016 | Metals invoice documents inside the database | Accepted |
+
+## ADR-016: Metals invoice documents inside the database
+
+**Date:** 2026-12-18 · **Status:** Accepted · **Owner:** Maintainer
+
+### Context
+An invoice's PDF or photo is the evidence behind the reference prices on metal items. It must survive a restore and move with the data.
+
+### Alternatives Considered
+Files in `data/documents/` that the database points to: a smaller database, but every backup and copy would have to remember the folder, and a missed folder leaves dangling references.
+
+### Decision
+Documents are rows in the user table `metaldoc` (`invoice`, `filename`, `mime`, `size`, `sha256`, `data` BLOB), keyed by the items' `ref_invoice` so every piece on an invoice shares them. Only PDF, JPEG, PNG, WebP and HEIC are accepted, recognised by their first bytes; 20 MB per file, 20 per invoice, the same file once per invoice. Listings never include the bytes. Opening one (`GET /api/metals/docs/{id}`) needs a signed-in session; removing one needs step-up; demo mode blocks both changes.
+
+### Consequences
+- Backups (scheduled, downloaded, before updates) carry the documents; the database grows by the files' size.
+- Deleting the last item of an invoice keeps its documents, listed as loose until removed. Renaming the invoice on its last item moves them along.
+- Reset Database removes them with everything else (a backup is taken first).
