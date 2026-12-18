@@ -13,6 +13,20 @@ ROOT = Path(__file__).resolve().parent.parent
 
 RELEASES: list[dict] = [
     {
+        "version": "0.10.4",
+        "build": 45,
+        "date": "2026-12-18",
+        "title": "Name your tax wallets",
+        "highlights": [
+            ("Wallets on the Taxes page", "Taxes → Method & imports lists every wallet the tax books keep apart, where its history comes from, its coins and its dates."),
+            ("Rename a Coinbase login", "A statement from another Coinbase login used to land in a wallet called \"Coinbase (2nd login)\" with no way to change it. Rename it after its account holder: later statements from that login go to the new name, and your owner rules follow. Importing a statement from a new login now asks for a name right away."),
+            ("Merge two wallets", "When two imported wallets are really one account, Merge folds one into the other. It warns you first, because their coins then share one first-in, first-out queue."),
+        ],
+        "fixes": [
+            "Coins bought in 2026 on a third or later Coinbase login now count as covered on Form 8949, like the second login's.",
+        ],
+    },
+    {
         "version": "0.10.3",
         "build": 44,
         "date": "2026-12-18",

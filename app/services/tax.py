@@ -296,6 +296,7 @@ class Engine:
         self.manual = manual
         self.elections = elections
         self.price_hint = price_hint or (lambda asset, ev: None)  # USD/coin, used only to size "dust"
+        self.brokers = set(BROKERS)  # wallets at a broker (Form 8949 boxes G/H/J/K); build_engine adds renamed logins
         self.lots: dict[tuple[str, str, str], list[Lot]] = defaultdict(list)  # (asset, wallet, owner)
         self.disposals: list[dict] = []
         self.income: list[dict] = []
@@ -454,7 +455,7 @@ class Engine:
     def _ev_buy(self, e: Event) -> None:
         cost = e.usd
         lot = Lot(e.asset, e.wallet, e.ts, e.qty, cost, e.label, e.key,
-                  covered=e.wallet in (CB, CB2) and e.ts >= datetime(2026, 1, 1, tzinfo=timezone.utc), entity=e.entity)
+                  covered=e.wallet in self.brokers and e.wallet != PRO and e.ts >= datetime(2026, 1, 1, tzinfo=timezone.utc), entity=e.entity)
         if cost is None:
             lot.flags.add("unknown")
             self.issues.append({"entity": e.entity, "kind": "basis_needed", "key": e.key, "asset": e.asset, "wallet": e.wallet, "qty": e.qty,
@@ -588,10 +589,10 @@ def is_long(acq: date, sold: date) -> bool:
     return sold > one_year_after(acq)
 
 
-def form_box(wallet: str, sold_year: int, long: bool, covered: bool) -> str:
+def form_box(wallet: str, sold_year: int, long: bool, covered: bool, brokers: set[str] | None = None) -> str:
     if sold_year < 2025:
         return "F" if long else "C"  # no Form 1099-B / 1099-DA was issued for these years
-    if wallet in BROKERS or wallet.startswith("Coinbase"):
+    if wallet in (brokers or BROKERS) or wallet.startswith("Coinbase"):
         if covered and sold_year >= 2026:
             return "J" if long else "G"
         return "K" if long else "H"
@@ -726,4 +727,8 @@ def build_engine(s: Session, prices: dict[str, float] | None = None) -> Engine:
     for m in s.exec(select(ManualBasis).order_by(ManualBasis.id)).all():
         manual[m.event_key].append(m)
     prices = prices or {}
-    return Engine(events, manual, load_elections(s), price_hint=lambda asset, ev: prices.get(asset))
+    eng = Engine(events, manual, load_elections(s), price_hint=lambda asset, ev: prices.get(asset))
+    from app.services.tax_import import login_wallets  # local: tax_import imports this module
+
+    eng.brokers |= login_wallets(s)
+    return eng

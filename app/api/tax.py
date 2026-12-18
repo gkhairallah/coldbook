@@ -17,6 +17,7 @@ import uuid
 
 from app.services import tax as taxsvc
 from app.services.tax import build_engine, load_elections, tz_of, utc
+from app.services import tax_import as taximp
 from app.services.tax_import import ImportError_, parse, save
 from app.services.tax_report import current_lots, export_name, export_zip, needs_input, report
 
@@ -277,6 +278,7 @@ def import_csv(body: ImportIn, s: Session = Depends(get_session)):
         except Exception:
             return None
 
+    logins_before = taximp.known_logins(s)
     try:
         kind, items, skipped = parse(body.text, body.file_name, s, price_fn)
     except ImportError_ as exc:
@@ -289,7 +291,63 @@ def import_csv(body: ImportIn, s: Session = Depends(get_session)):
     s.add(f)
     s.commit()
     log.info("Tax import %s: %s, %d new rows, %d already known", body.file_name, kind, added, skipped)
-    return {"format": kind, "rows": len(items), "added": added, "skipped": skipped}
+    names = taximp.wallet_names(s)
+    new_wallets = sorted({names.get(w, w) for w in taximp.known_logins(s) - logins_before})
+    return {"format": kind, "rows": len(items), "added": added, "skipped": skipped,
+            "new_wallet": new_wallets[0] if new_wallets else None}
+
+
+# -- wallets ------------------------------------------------------------------
+
+SOURCE_TEXT = {taxsvc.CB: "Coinbase, synced with your API key", taxsvc.PRO: "Coinbase Pro, from imported files",
+               taxsvc.LEDGER: "Ledger, synced from your xpubs and addresses"}
+
+
+@router.get("/api/tax/wallets")
+def tax_wallets(s: Session = Depends(get_session)):
+    """Every wallet the tax books keep apart, with where its history comes from."""
+    eng = build_engine(s)
+    logins = taximp.login_wallets(s)
+    names = taximp.wallet_names(s)
+    firsts = taximp.known_logins(s) | {taxsvc.CB2}
+    merged_from: dict[str, list[str]] = {}
+    for first, now in names.items():
+        merged_from.setdefault(now, []).append(first)
+    stats: dict[str, dict] = {}
+    for e in eng.events:
+        w = stats.setdefault(e.wallet, {"rows": 0, "assets": set(), "first": e.ts, "last": e.ts})
+        w["rows"] += 1
+        w["assets"].add(e.asset)
+        w["first"], w["last"] = min(w["first"], e.ts), max(w["last"], e.ts)
+    imported = set(s.exec(select(TaxImport.wallet).distinct()).all())
+    out = []
+    for name, w in stats.items():
+        login = name in logins
+        source = SOURCE_TEXT.get(name) or ("Another Coinbase login, from imported statements" if login
+                                           else "Imported from your own files")
+        out.append({"name": name, "source": source, "rows": w["rows"], "assets": sorted(w["assets"]),
+                    "first": utc(w["first"]).date().isoformat(), "last": utc(w["last"]).date().isoformat(),
+                    "editable": name in imported and name not in taximp.FIXED, "broker": name in eng.brokers,
+                    "was": sorted(merged_from.get(name, []) + ([name] if name in merged_from and name in firsts and name not in names else []),
+                                  key=str.casefold)})
+    order = {taxsvc.CB: 0, taxsvc.PRO: 1, taxsvc.LEDGER: 2}
+    return sorted(out, key=lambda w: (order.get(w["name"], 3), w["name"].casefold()))
+
+
+class WalletRenameIn(BaseModel):
+    old: str = Field(min_length=1, max_length=80)
+    new: str = Field(min_length=1, max_length=80)
+    merge: bool = False
+
+
+@router.post("/api/tax/wallets/rename")
+def rename_tax_wallet(body: WalletRenameIn, s: Session = Depends(get_session)):
+    try:
+        n = taximp.rename_wallet(s, body.old, body.new, merge=body.merge)
+    except taximp.WalletError as exc:
+        raise HTTPException(400, str(exc))
+    log.info("Tax wallet %s (%d rows)", "merged" if body.merge else "renamed", n)
+    return {"rows": n, "wallets": tax_wallets(s)}
 
 
 @router.get("/api/tax/imports")

@@ -227,9 +227,11 @@
               <div><b>Held at year end</b><span>Your lots on December 31.</span></div>
               <div><b>Needs your input</b><span>Missing purchase prices to fill in, and the ones you already entered.</span></div>
               <div><b>Holdings now</b><span>The lots you hold today and their basis.</span></div>
-              <div><b>Method &amp; imports</b><span>Lot method, Coinbase statement CSV imports and who owns which history.</span></div>
+              <div><b>Method &amp; imports</b><span>Lot method, Coinbase statement CSV imports, your wallets and who owns which history.</span></div>
             </div>
             <p>Pick the tax year at the top: the newest years are one click away, older ones are under <b>Earlier</b>.</p>
+            <h3>Wallets</h3>
+            <p>Basis is tracked per wallet. A Coinbase statement from a login your API key can't see (a family member's account, say) gets its own wallet, first called "Coinbase (2nd login)", "(3rd login)" and so on, because Coldbook never stores the name on the statement. Under <b>Method &amp; imports → Wallets</b>, <b>Rename</b> it after its account holder; later statements from the same login go to the new name, and your owner rules follow. <b>Merge</b> folds one imported wallet into another when they are really one account. Coinbase, Coinbase Pro and Ledger keep their names.</p>
             <h3>Separate books per owner</h3>
             <ul>
               <li>With more than one owner, a switch at the top shows each owner's taxes, and the export comes per owner.</li>

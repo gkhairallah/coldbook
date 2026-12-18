@@ -94,7 +94,7 @@ def _disposal_rows(eng: Engine, year: int, tz) -> list[dict]:
             "acquired": acq.isoformat(), "acquired_note": "arrived" if ({"unknown", "manual"} & set(d["flags"])) and unknown else "",
             "sold": sold.isoformat(), "proceeds": _m(d["proceeds"]), "cost": _m(d["cost"]),
             "gain": None if unknown else _m(d["proceeds"] - d["cost"]),
-            "term": "Long" if long else "Short", "box": form_box(d["wallet"], year, long, d["covered"]),
+            "term": "Long" if long else "Short", "box": form_box(d["wallet"], year, long, d["covered"], eng.brokers),
             "wallet": d["wallet"], "method": d["method"], "ref": d["key"], "origin": d["origin"],
             "flags": [FLAG_TEXT[f] for f in d["flags"] if f in FLAG_TEXT], "missing_basis": unknown,
             "entity": d.get("entity"),

@@ -6,11 +6,11 @@ from decimal import Decimal
 
 import pytest
 from fastapi.testclient import TestClient
-from sqlmodel import Session, SQLModel, create_engine
+from sqlmodel import Session, SQLModel, create_engine, select
 from sqlmodel.pool import StaticPool
 
 from app import db
-from app.models import CoinbaseTx, ManualBasis, Source, Transaction, TxType
+from app.models import CoinbaseTx, ManualBasis, Source, TaxImport, Transaction, TxType
 from app.services.tax import Election, build_engine, form_box, is_long
 from app.services.tax_import import parse, save
 from app.services.tax_report import export_zip, report
@@ -427,6 +427,85 @@ def test_personal_buy_in_primary_moved_to_personal_portfolio_same_day(client, s)
     assert not [i for i in e.issues if i["kind"] in ("basis_needed", "sold_untracked")] and not e.owner_moves
     [sale] = e.disposals
     assert sale["entity"] == "me" and sale["cost"] == 3_000
+
+
+STMT = ("ID,Timestamp,Transaction Type,Asset,Quantity Transacted,Spot Price Currency,Spot Price at Transaction,Subtotal,"
+        "Total (inclusive of fees and/or spread),Fees and/or Spread,Notes\n"
+        "{i},2017-06-10T02:45:38Z,Buy,BTC,1.0,USD,2700,2650,2700,50,Bought\n"
+        "{i}s,2025-03-10T02:45:38Z,Sell,BTC,0.5,USD,80000,40000,40000,0,Sold\n")
+
+
+def test_rename_and_merge_login_wallets(client, s):
+    cb(s, "ETH", "buy", "1", 300, ts(2017, 5, 23))
+    s.commit()
+    a = "Transactions\nUser,Jane Doe,aaa111\n" + STMT.format(i="x1")
+    b = "Transactions\nUser,Acme LLC,bbb222\n" + STMT.format(i="y1")
+    first = client.post("/api/tax/import", headers=H, json={"file_name": "jane2017.csv", "text": a}).json()
+    assert first["new_wallet"] == "Coinbase (2nd login)"
+    again = client.post("/api/tax/import", headers=H, json={"file_name": "jane2017.csv", "text": a}).json()
+    assert again["new_wallet"] is None  # the same login is not new the second time
+    ws = {w["name"]: w for w in client.get("/api/tax/wallets").json()}
+    assert ws["Coinbase (2nd login)"]["editable"] and not ws["Coinbase"]["editable"]
+    assert "login" in ws["Coinbase (2nd login)"]["source"]
+
+    rule = {"entity": "me", "wallet": "Coinbase (2nd login)"}
+    assert client.post("/api/tax/owners/rules", headers=H, json=rule).status_code == 200
+    ids_before = {r.id for r in s.exec(select(TaxImport)).all()}
+
+    bad = client.post("/api/tax/wallets/rename", headers=H, json={"old": "Coinbase (2nd login)", "new": "ledger"})
+    assert bad.status_code == 400 and "built-in" in bad.json()["detail"]
+    assert client.post("/api/tax/wallets/rename", headers=H, json={"old": "Coinbase", "new": "X"}).status_code == 400
+    ok = client.post("/api/tax/wallets/rename", headers=H, json={"old": "Coinbase (2nd login)", "new": "  Jane's   Coinbase "})
+    assert ok.status_code == 200 and ok.json()["rows"] == 2
+    s.expire_all()
+    assert {r.wallet for r in s.exec(select(TaxImport)).all()} == {"Jane's Coinbase"}
+    assert {r.id for r in s.exec(select(TaxImport)).all()} == ids_before  # row ids (and tags on them) survive
+    w = {w["name"]: w for w in ok.json()["wallets"]}["Jane's Coinbase"]
+    assert w["was"] == ["Coinbase (2nd login)"] and w["broker"]
+    rules = client.get("/api/tax/owners").json()["rules"]
+    assert any(r.get("wallet") == "Jane's Coinbase" for r in rules)
+
+    # still a Coinbase account on Form 8949 (box H, not I) after the rename
+    rep = client.get("/api/tax/report/2025").json()
+    assert rep["disposals"] and {d["box"] for d in rep["disposals"]} <= {"H", "K"}
+
+    # a later file from the same login lands in the renamed wallet with the same ids
+    client.post("/api/tax/import", headers=H, json={"file_name": "jane2017.csv", "text": a})
+    s.expire_all()
+    assert {r.id for r in s.exec(select(TaxImport)).all()} == ids_before
+    assert {r.wallet for r in s.exec(select(TaxImport)).all()} == {"Jane's Coinbase"}
+
+    # a second login, then merge it into the first
+    second = client.post("/api/tax/import", headers=H, json={"file_name": "acme.csv", "text": b}).json()
+    assert second["new_wallet"] == "Coinbase (3rd login)"
+    clash = client.post("/api/tax/wallets/rename", headers=H, json={"old": "Coinbase (3rd login)", "new": "jane's coinbase"})
+    assert clash.status_code == 400 and "Merge" in clash.json()["detail"]
+    m = client.post("/api/tax/wallets/rename", headers=H,
+                    json={"old": "Coinbase (3rd login)", "new": "Jane's Coinbase", "merge": True})
+    assert m.status_code == 200 and m.json()["rows"] == 2
+    w = {w["name"]: w for w in m.json()["wallets"]}["Jane's Coinbase"]
+    assert w["was"] == ["Coinbase (2nd login)", "Coinbase (3rd login)"]
+    client.post("/api/tax/import", headers=H, json={"file_name": "acme.csv", "text": b})
+    s.expire_all()
+    assert {r.wallet for r in s.exec(select(TaxImport)).all()} == {"Jane's Coinbase"}
+
+    # renaming the merged wallet carries both logins along
+    client.post("/api/tax/wallets/rename", headers=H, json={"old": "Jane's Coinbase", "new": "Family Coinbase"})
+    client.post("/api/tax/import", headers=H, json={"file_name": "acme.csv", "text": b})
+    s.expire_all()
+    assert {r.wallet for r in s.exec(select(TaxImport)).all()} == {"Family Coinbase"}
+
+
+def test_own_file_wallet_can_be_renamed_and_stays_renamed(client, s):
+    text = "date,asset,type,quantity,usd,wallet\n2019-05-01,ETH,BUY,2,400,Kraken\n"
+    client.post("/api/tax/import", headers=H, json={"file_name": "own.csv", "text": text})
+    r = client.post("/api/tax/wallets/rename", headers=H, json={"old": "Kraken", "new": "Kraken (Jane Doe)"})
+    assert r.status_code == 200
+    client.post("/api/tax/import", headers=H, json={"file_name": "own.csv", "text": text})
+    s.expire_all()
+    assert {x.wallet for x in s.exec(select(TaxImport)).all()} == {"Kraken (Jane Doe)"}
+    w = {w["name"]: w for w in client.get("/api/tax/wallets").json()}["Kraken (Jane Doe)"]
+    assert w["editable"] and not w["broker"]
 
 
 def test_deposit_card_counts_entries_once_and_explains_coins_matched_from_outside(s):
