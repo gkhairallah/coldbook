@@ -6,7 +6,7 @@ window.AssetsMixin = function () {
   const blankMetal = () => ({ id: null, preset: "", metal: "gold", form: "coin", product: "", quantity: "1", weight: "1", weight_unit: "ozt",
                               purity: "0.9999", premium_pct: "", purchase_date: "", cost_usd: "", location: "", notes: "",
                               issue: "", grader: "", grade: "", serial: "", tag: "", market_usd: "", market_as_of: "", market_source: "",
-                              ref_invoice: "", ref_line: "", ref_label: "", ref_price_usd: "", ref_match: "",
+                              ref_invoice: "", ref_line: "", ref_label: "", ref_price_usd: "", ref_match: "", pcgs_no: "",
                               showCoin: false, showMarket: false, showRef: false });
   const OZT = { ozt: 1, g: 1 / 31.1034768, kg: 1000 / 31.1034768 };
   const str = (v) => (v == null ? "" : String(v));
@@ -15,7 +15,7 @@ window.AssetsMixin = function () {
     met: null, metForm: null, metErr: "", metBusy: false, metPrices: { platinum: "", palladium: "" },
     metFilter: { location: "", grader: "" },
     // Location names: page memory only (never localStorage), shown for a few minutes after you confirm it's you.
-    locNames: null, locHideAt: 0, locForm: null, locErr: "", locEdit: null,
+    docBusy: null, pcgsBusy: false, pcgsToken: "", pcgsResult: "", locNames: null, locHideAt: 0, locForm: null, locErr: "", locEdit: null,
     metImport: null, metImportText: "", metImportBusy: false, metImportErr: "",
     metMatches: [["aligned", "Aligned"], ["probable", "Probable"], ["printed_only", "Printed only"], ["unmatched", "Unmatched"]],
     manCats: [["retirement", "Retirement & pension"], ["investment", "Investments"], ["cash", "Cash"], ["other", "Other asset"], ["loan", "Loan (debt)"]],
@@ -116,7 +116,7 @@ window.AssetsMixin = function () {
                issue: t(f.issue), grader: t(f.grader), grade: t(f.grade), serial: t(f.serial), tag: t(f.tag),
                market_usd: num(f.market_usd), market_as_of: f.market_usd !== "" && f.market_as_of ? f.market_as_of : null, market_source: t(f.market_source),
                ref_invoice: t(f.ref_invoice), ref_line: num(f.ref_line), ref_label: t(f.ref_label), ref_price_usd: num(f.ref_price_usd),
-               ref_match: t(f.ref_match) };
+               ref_match: t(f.ref_match), pcgs_no: t(f.pcgs_no) };
     },
     async saveMetal(another = false) {
       const f = this.metForm;
@@ -205,6 +205,66 @@ window.AssetsMixin = function () {
     },
     printWithNames() { window.open("/metals/print?names=1", "_blank", "noopener"); },  // only offered while names are shown
     // ---- CSV import ----
+    // ---- PCGS price guide ----
+    async savePcgsToken() {
+      try { this.met.pcgs = await this.send("PUT", "/api/metals/pcgs/token", { token: this.pcgsToken }); this.pcgsToken = ""; this.notify("PCGS token saved"); }
+      catch (e) { this.notify(e.message); }
+    },
+    async removePcgsToken() {
+      if (!confirm("Remove the PCGS token from this computer? Estimates already filled in stay.")) return;
+      try { this.met.pcgs = await this.send("DELETE", "/api/metals/pcgs/token"); this.notify("PCGS token removed"); }
+      catch (e) { this.notify(e.message); }
+    },
+    async lookupPcgs() {
+      const f = this.metForm; if (!f || !f.id) return;
+      this.pcgsBusy = true; this.metErr = "";
+      try {
+        await this.send("PUT", `/api/metals/items/${f.id}`, this.metBody());  // look up what is on screen
+        const r = await this.send("POST", `/api/metals/items/${f.id}/pcgs`);
+        this.applyMetals(r); this.loadNetworth();
+        const i = (r.items || []).find((x) => x.id === f.id);
+        if (i) Object.assign(f, { market_usd: str(i.market_usd), market_as_of: str(i.market_as_of), market_source: str(i.market_source), pcgs_no: str(i.pcgs_no) });
+        this.notify(`PCGS price guide: ${this.usd(r.found.value)} each`);
+      } catch (e) { this.metErr = e.message; }
+      this.pcgsBusy = false;
+    },
+    async updateAllPcgs() {
+      this.pcgsBusy = true; this.pcgsResult = "";
+      try {
+        const r = await this.send("POST", "/api/metals/pcgs/update");
+        this.applyMetals(r); this.loadNetworth();
+        const x = r.result;
+        const parts = [`${x.updated} updated`];
+        if (x.no_price) parts.push(`${x.no_price} without a guide price`);
+        if (x.kept_yours) parts.push(`${x.kept_yours} kept your own estimate`);
+        if (x.skipped) parts.push(`${x.skipped} left for tomorrow (daily limit)`);
+        this.pcgsResult = parts.join(", ") + "." + (x.errors.length ? " " + x.errors.join(" ") : "");
+      } catch (e) { this.pcgsResult = e.message; }
+      this.pcgsBusy = false;
+    },
+    // ---- invoice documents (kept inside the database) ----
+    async attachDoc(invoice, ev) {
+      const file = ev.target.files && ev.target.files[0];
+      ev.target.value = "";
+      if (!file) return;
+      if (file.size > 20 * 1024 * 1024) return this.notify("Files up to 20 MB");
+      this.docBusy = invoice;
+      try {
+        const url = `/api/metals/docs?invoice=${encodeURIComponent(invoice)}&filename=${encodeURIComponent(file.name)}`;
+        const r = await fetch(url, { method: "POST", headers: { "X-Requested-With": "coldbook", "Content-Type": "application/octet-stream" }, body: file });
+        const data = await r.json().catch(() => ({}));
+        if (!r.ok) throw new Error(data.detail || `Upload failed (${r.status})`);
+        this.applyMetals(data); this.notify("Document attached");
+      } catch (e) { this.notify(e.message); }
+      this.docBusy = null;
+    },
+    openDoc(d) { window.open(`/api/metals/docs/${d.id}`, "_blank", "noopener"); },
+    async removeDoc(d) {
+      if (!confirm(`Remove ${d.filename} from Coldbook? This can't be undone, except from a backup.`)) return;
+      try { this.applyMetals(await this.send("DELETE", `/api/metals/docs/${d.id}`)); this.notify("Document removed"); }
+      catch (e) { this.notify(e.message); }
+    },
+    docSize(n) { return n >= 1048576 ? (n / 1048576).toFixed(1) + " MB" : Math.max(1, Math.round(n / 1024)) + " KB"; },
     async pickMetImport(ev) {
       const file = ev.target.files && ev.target.files[0];
       ev.target.value = "";

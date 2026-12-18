@@ -1297,6 +1297,16 @@
                             <label class="block"><span class="text-[12px] font-semibold text-fg-2">Source</span>
                               <input class="input !pl-3 mt-1.5" x-model="metForm.market_source" placeholder="e.g. price guide, dealer quote" maxlength="80"></label>
                           </div>
+                          <div class="form-3">
+                            <label class="block"><span class="text-[12px] font-semibold text-fg-2">PCGS coin number</span>
+                              <input class="input !pl-3 mt-1.5 num" x-model="metForm.pcgs_no" placeholder="e.g. 8950" maxlength="12"></label>
+                            <div class="met-pcgs-act">
+                              <button type="button" class="btn btn-ghost !h-8" x-show="metForm.id && met.pcgs && met.pcgs.has_token" :disabled="pcgsBusy" @click="lookupPcgs()" x-text="pcgsBusy ? 'Looking up…' : 'Look up PCGS value'"></button>
+                              <span class="text-[12px] text-fg-3" x-show="!metForm.id">Save the item first, then look it up.</span>
+                              <span class="text-[12px] text-fg-3" x-show="metForm.id && !(met.pcgs && met.pcgs.has_token)">Add a PCGS token under PCGS price guide below.</span>
+                            </div>
+                          </div>
+                          <p class="text-[12px] text-fg-3 leading-relaxed">A PCGS-graded coin is looked up by its certificate number. Any other graded coin needs its PCGS coin number (find it on <a class="underline" href="https://www.pcgs.com/coinfacts" target="_blank" rel="noopener noreferrer">PCGS CoinFacts</a>) and the grade above; the PCGS guide prices the grade, whoever graded it. Looking up saves the form first.</p>
                         </div>
                       </div>
 
@@ -1359,8 +1369,9 @@
               <section x-show="met.invoices.length">
                 <div class="eyebrow mb-3">Invoices</div>
                 <div class="rounded-2xl border border-line bg-white/[0.02] p-4 space-y-3">
-                  <p class="text-[12px] text-fg-3">Totals of the reference prices on the pieces you linked to each invoice. They are evidence for what was paid, not your cost.</p>
+                  <p class="text-[12px] text-fg-3">Totals of the reference prices on the pieces you linked to each invoice. They are evidence for what was paid, not your cost. Attached documents are kept inside Coldbook's database, so its backups carry them.</p>
                   <template x-for="v in met.invoices" :key="v.invoice">
+                   <div>
                     <div class="metal-row">
                       <div class="min-w-0 flex-1">
                         <div class="text-[13.5px] font-semibold met-wrap" x-text="v.invoice"></div>
@@ -1368,6 +1379,30 @@
                         <div class="text-[12px] text-fg-3 mt-0.5 met-wrap" x-text="Object.entries(v.by_match).map(([k, b]) => ((metMatches.find((m) => m[0] === k) || [k, 'No match set'])[1]) + ' ' + (+b.pieces) + ' · ' + usd(b.ref_usd)).join('  ·  ')"></div>
                       </div>
                       <div class="num text-[13.5px] font-semibold shrink-0" x-text="usd(v.ref_total_usd)"></div>
+                    </div>
+                    <div class="met-docs">
+                      <template x-for="d in v.docs" :key="d.id">
+                        <div class="met-doc">
+                          <button type="button" class="met-doc-name" @click="openDoc(d)" :title="'Open ' + d.filename"><span x-text="d.mime === 'application/pdf' ? 'PDF' : 'Photo'" class="met-code"></span> <span class="met-wrap" x-text="d.filename"></span> <span class="text-fg-3" x-text="docSize(d.size)"></span></button>
+                          <button type="button" class="btn btn-ghost !h-8 !px-2 shrink-0" @click="removeDoc(d)" :aria-label="'Remove ' + d.filename">Remove</button>
+                        </div>
+                      </template>
+                      <label class="btn btn-ghost !h-8 cursor-pointer" :class="docBusy === v.invoice && 'opacity-80 pointer-events-none'">
+                        <span x-text="docBusy === v.invoice ? 'Attaching…' : (v.docs.length ? '+ Attach another document' : '+ Attach the invoice (PDF or photo)')"></span>
+                        <input type="file" class="sr-only" accept="application/pdf,image/jpeg,image/png,image/webp,image/heic,.heic,.pdf" @change="attachDoc(v.invoice, $event)">
+                      </label>
+                    </div>
+                   </div>
+                  </template>
+                  <template x-if="met.loose_docs && met.loose_docs.length">
+                    <div class="pt-2 border-t border-line">
+                      <div class="text-[12px] text-fg-3 mb-1">Documents whose invoice no longer has any item. Point an item at the same invoice to show them there again.</div>
+                      <template x-for="d in met.loose_docs" :key="d.id">
+                        <div class="met-doc">
+                          <button type="button" class="met-doc-name" @click="openDoc(d)"><span class="met-code" x-text="d.invoice"></span> <span class="met-wrap" x-text="d.filename"></span></button>
+                          <button type="button" class="btn btn-ghost !h-8 !px-2 shrink-0" @click="removeDoc(d)">Remove</button>
+                        </div>
+                      </template>
                     </div>
                   </template>
                 </div>
@@ -1466,6 +1501,22 @@
               </section>
 
               <section>
+                <div class="eyebrow mb-3">PCGS price guide</div>
+                <div class="rounded-2xl border border-line bg-white/[0.02] p-4 space-y-3 mb-6">
+                  <p class="text-[12px] text-fg-3 leading-relaxed">Fills in market estimates for graded coins from the PCGS price guide. It needs a token from a free PCGS account: sign in at <a class="underline" href="https://www.pcgs.com/publicapi" target="_blank" rel="noopener noreferrer">pcgs.com/publicapi</a> and copy your API token here. It is kept in your {{ P.keystore }} and never shown again. PCGS allows about <span x-text="met.pcgs ? met.pcgs.daily_limit : 100"></span> lookups a day; identical coins share one. Updating all never replaces an estimate you typed yourself.</p>
+                  <div class="flex flex-wrap items-center gap-2" x-show="met.pcgs && !met.pcgs.has_token">
+                    <input class="input !pl-3 flex-1 min-w-0" type="password" autocomplete="off" x-model="pcgsToken" placeholder="Paste your PCGS API token">
+                    <button class="btn btn-ghost !h-8" :disabled="!pcgsToken" @click="savePcgsToken()">Save token</button>
+                  </div>
+                  <template x-if="met.pcgs && met.pcgs.has_token">
+                    <div class="flex flex-wrap items-center gap-3">
+                      <div class="text-[12.5px] flex-1 min-w-0 met-wrap" x-text="'Token saved. ' + metPieces(met.pcgs.lookupable).replace('piece', 'item') + ' can be looked up' + (met.pcgs.coins_without ? ', ' + met.pcgs.coins_without + ' graded coin(s) need a PCGS coin number' : '') + '. Lookups today: ' + met.pcgs.calls_today + ' of ' + met.pcgs.daily_limit + '.'"></div>
+                      <button class="btn btn-ghost !h-8" :disabled="pcgsBusy || !met.pcgs.lookupable" @click="updateAllPcgs()" x-text="pcgsBusy ? 'Updating…' : 'Update all from PCGS'"></button>
+                      <button class="btn btn-ghost !h-8" @click="removePcgsToken()">Remove token</button>
+                    </div>
+                  </template>
+                  <div class="text-[12.5px]" x-show="pcgsResult" x-text="pcgsResult"></div>
+                </div>
                 <div class="eyebrow mb-3">Platinum and palladium prices</div>
                 <div class="rounded-2xl border border-line bg-white/[0.02] p-4 space-y-3">
                   <p class="text-[12px] text-fg-3">The free price feed covers gold and silver. For platinum or palladium, enter a price per troy ounce and update it now and then.</p>

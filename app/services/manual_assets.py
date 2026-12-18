@@ -240,10 +240,10 @@ def manual_prices(s: Session) -> dict:
 GRADERS = ("PCGS", "NGC", "ANACS", "CACG", "ICG")
 MATCHES = ("aligned", "probable", "printed_only", "unmatched")
 TEXT_FIELDS = {"product": 120, "location": 20, "notes": 500, "issue": 16, "grader": 12, "grade": 12, "serial": 40,
-               "tag": 20, "market_source": 80, "ref_invoice": 80, "ref_label": 80, "ref_match": 12}
+               "tag": 20, "market_source": 80, "ref_invoice": 80, "ref_label": 80, "ref_match": 12, "pcgs_no": 12}
 FIELDS = ("metal", "product", "form", "quantity", "weight", "weight_unit", "purity", "premium_pct", "purchase_date",
           "cost_usd", "location", "notes", "issue", "grader", "grade", "serial", "tag", "market_usd", "market_as_of",
-          "market_source", "ref_invoice", "ref_line", "ref_label", "ref_price_usd", "ref_match")
+          "market_source", "ref_invoice", "ref_line", "ref_label", "ref_price_usd", "ref_match", "pcgs_no")
 STALE_ESTIMATE_DAYS = 365
 G_PER_OZT = 31.1034768
 
@@ -334,7 +334,7 @@ def metals_view(s: Session, prices=None) -> dict:
             "location": m.location, "notes": m.notes,
             "issue": m.issue, "grader": m.grader, "grade": m.grade, "serial": m.serial, "tag": m.tag,
             "market_usd": m.market_usd, "market_as_of": m.market_as_of.isoformat() if m.market_as_of else None,
-            "market_source": m.market_source, "ref_invoice": m.ref_invoice, "ref_line": m.ref_line,
+            "market_source": m.market_source, "pcgs_no": m.pcgs_no, "ref_invoice": m.ref_invoice, "ref_line": m.ref_line,
             "ref_label": m.ref_label, "ref_price_usd": m.ref_price_usd, "ref_match": m.ref_match,
             "fine_oz": round(oz, 6), "fine_g": round(oz * G_PER_OZT, 4),
             "melt_usd": _r(melt), "value_usd": _r(value), "value_basis": basis,
@@ -379,7 +379,11 @@ def metals_view(s: Session, prices=None) -> dict:
         b["melt_usd"], b["value_usd"] = round(b["melt_usd"], 2), round(b["value_usd"], 2)
         # Unknown costs are unknown, not $0: the total paid only exists when every piece has one.
         b["cost_usd"] = None if b["pieces_without_cost"] else round(b["cost_usd"], 2)
+    from app.services import metal_docs, metals_pcgs
+
+    docs = metal_docs.by_invoice(s)
     for inv in invoices.values():
+        inv["docs"] = docs.pop(inv["invoice"], [])
         inv["lines"] = sorted(inv["lines"])
         inv["line_count"] = len(inv["lines"])
         inv["ref_total_usd"] = round(inv["ref_total_usd"], 2)
@@ -402,6 +406,9 @@ def metals_view(s: Session, prices=None) -> dict:
                           "without_cost_oz": round(cov["without_cost_oz"], 6),
                           "without_cost_value": round(cov["without_cost_value"], 2)},
         "invoices": sorted(invoices.values(), key=lambda v: v["invoice"]),
+        # documents whose invoice no longer has any item (kept until you remove them)
+        "loose_docs": [d for ds in docs.values() for d in ds],
+        "pcgs": metals_pcgs.status(s),
         "graders": graders,
         "locations": locs.summary(s),
         "unpriced": [b["label"] for b in by_metal.values() if not b["priced"]],
@@ -468,6 +475,7 @@ def validate_metal(s: Session, m: MetalItem, old_location: str | None = None) ->
 
 def save_metal(s: Session, m: MetalItem, data: dict) -> MetalItem:
     old_location = m.location if m.id is not None else None
+    old_invoice = m.ref_invoice if m.id is not None else None
     for k, v in _clean(data).items():
         setattr(m, k, v)
     if m.market_usd is not None and not m.market_as_of:
@@ -483,5 +491,9 @@ def save_metal(s: Session, m: MetalItem, data: dict) -> MetalItem:
     except IntegrityError:
         s.rollback()
         raise ValueError(f"{m.grader} {m.serial} is already in the inventory.") from None
+    from app.services import metal_docs
+
+    metal_docs.rename_invoice(s, old_invoice, m.ref_invoice)  # the last item moved: its documents follow
+    s.commit()
     s.refresh(m)
     return m

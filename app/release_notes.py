@@ -13,12 +13,14 @@ ROOT = Path(__file__).resolve().parent.parent
 
 RELEASES: list[dict] = [
     {
-        "version": "0.12.2",
+        "version": "0.13.0",
         "build": 51,
         "date": "2026-12-18",
-        "title": "Metals form where you can see it",
+        "title": "Coin values from PCGS and invoice documents",
         "highlights": [
-            ("Add and Edit open in view", "In Settings → Precious metals, + Add item and Edit now open the form at the top of the inventory, scroll to it and put the cursor in its first field, instead of opening below a long list."),
+            ("PCGS price guide", "Settings → Precious metals can fill in market estimates for graded coins from the PCGS price guide, with a token from a free PCGS account (kept in your keychain). A PCGS coin is looked up by its certificate number; any other graded coin by its PCGS coin number and grade. Look up one coin from its form, or update all at once: identical coins share a lookup, PCGS's daily allowance is respected, and an estimate you typed yourself is never replaced."),
+            ("Invoice documents", "Each invoice on the Invoices card can hold its PDF or photo. Documents are kept inside Coldbook's database, so every backup carries them, and open with one click."),
+            ("Add and Edit open in view", "+ Add item and Edit now open the form at the top of the inventory, scroll to it and put the cursor in its first field, instead of opening below a long list."),
         ],
         "fixes": [],
     },
