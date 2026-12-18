@@ -472,6 +472,28 @@
             <template x-for="o in (own?.owners || [])" :key="o.id"><span class="pill bg-white/[0.06] text-fg-2 num" x-text="`${o.name}: ${o.events} rows`"></span></template>
             <span class="pill bg-white/[0.06] text-fg-2" x-show="own?.tags.length" x-text="`${own?.tags.length} single-row change${own?.tags.length === 1 ? '' : 's'}`"></span>
           </div>
+          <div class="mt-3 rounded-xl bg-ink-2 border border-line px-3 py-2.5 text-[12.5px]">
+            <div class="font-semibold text-fg">Earlier owner of Coinbase Primary</div>
+            <template x-if="own?.primary_before">
+              <div class="mt-1 flex items-center justify-between gap-3">
+                <span class="min-w-0 text-fg-2" x-text="'Up to ' + date(own.primary_before.until) + ', Primary and history with no other owner belong to ' + own.primary_before.name + '. After that, to ' + own.default_name + '.'"></span>
+                <button class="text-fg-3 hover:text-danger transition-colors flex-none" :disabled="pbBusy" @click="savePrimaryBefore(true)">Remove</button>
+              </div>
+            </template>
+            <template x-if="!own?.primary_before">
+              <div>
+                <p class="text-fg-3 mt-1 leading-relaxed">If Primary changed hands, for example a business moved to its own Coinbase Business account and Primary became yours: first set Primary's new owner in Settings → Ownership, then say here who owned it before and their last day. Pick the day their coins and cash left Primary, so that send stays in their books.</p>
+                <div class="mt-2 flex flex-wrap items-end gap-2.5 owner-rule-row">
+                  <label><span>Belonged to</span>
+                    <select class="input !pl-3" x-model="pbForm.entity"><option value="">Pick…</option>
+                      <template x-for="o in (own?.owners || []).filter((o) => o.id !== 'other' && o.id !== own?.default)" :key="o.id"><option :value="o.id" x-text="o.name"></option></template></select></label>
+                  <label><span>Up to and including</span><input type="date" class="input !pl-3" x-model="pbForm.until"></label>
+                  <button class="btn btn-primary" :disabled="pbBusy" @click="savePrimaryBefore(false)" x-text="pbBusy ? 'Saving…' : 'Save'"></button>
+                </div>
+              </div>
+            </template>
+            <div class="text-danger mt-2" x-show="pbErr" x-text="pbErr"></div>
+          </div>
           <template x-for="r in (own?.rules || [])" :key="r.id">
             <div class="mt-2 flex items-center justify-between gap-3 rounded-xl bg-ink-2 border border-line px-3 py-2 text-[12.5px]">
               <span class="min-w-0"><span class="text-fg" x-text="ruleText(r)"></span> <span class="text-fg-3" x-text="'→ ' + r.owner + ' · ' + r.matches + ' rows' + (r.note ? ' · ' + r.note : '')"></span></span>

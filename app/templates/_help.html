@@ -156,6 +156,25 @@
               <li>Every Coinbase key only sees the portfolio it was made for. Settings checks this and refuses a key from the wrong portfolio.</li>
               <li>The second portfolio only shows in Coinbase's Advanced view, not the simple one.</li>
             </ul>
+            <h3>A Coinbase Business account</h3>
+            <ul>
+              <li>A business can have its own Coinbase login, for example so it can wire money from its own bank account. Add its <b>Business</b> View, Trade and Transfer keys in Settings → Coinbase, made while signed in to that account. Settings refuses a key from your own login.</li>
+              <li>It shows as its own Coinbase account. Set its owner in Settings → Ownership. Buy, Recurring, Receive and Send then let you pick it, and its sends go only to Ledger accounts of the same owner.</li>
+              <li>Money can't be moved between your login and the business's with <b>Move</b>, because they're two separate accounts. Send it on coinbase.com. The Taxes page recognizes a send between your own Coinbase accounts as a transfer, not income.</li>
+              <li>If Primary changes hands at the same time (for example it held the business's money and now becomes yours), set Primary's new owner in Settings → Ownership. Then, in Taxes → Method &amp; imports, say who owned Primary before and their last day, so past history stays in their books.</li>
+            </ul>
+            <h3>Switching a business over to its own Coinbase account, step by step</h3>
+            <p>For when a business's money sat in your Primary portfolio and the business now gets its own Coinbase Business account. Its past history stays readable and in its own tax books.</p>
+            <ol>
+              <li><b>Open the account.</b> Open the Coinbase Business account and link the business's bank account there.</li>
+              <li><b>Make three keys.</b> While signed in to the Business account (not your own login), create three API keys with the ECDSA signature algorithm: one with <b>View</b> only, one with <b>View + Trade</b>, one with <b>View + Transfer</b>.</li>
+              <li><b>Add them to Coldbook.</b> Settings → Coinbase → <b>Coinbase Business account</b>: add the Business View, Trade and Transfer keys. Coldbook checks each one with Coinbase. Then sync, and the account shows on the Coinbase card as <b>Coinbase · Business</b>.</li>
+              <li><b>Set the owners.</b> Settings → Ownership: set <b>Coinbase · Business</b> to the business, and <b>Coinbase · Primary</b> to its new owner (for example Mine).</li>
+              <li><b>Move the business's money.</b> Coins: in Coldbook, Coinbase → Receive, pick the Business account and copy its address, then send to it from your Primary portfolio on coinbase.com. Cash: withdraw it to the business's bank account and wire it into the Business account. Note the day.</li>
+              <li><b>Keep the past in the business's books.</b> After the next sync, Taxes → Method &amp; imports → Who owns which history → <b>Earlier owner of Coinbase Primary</b>: pick the business, and as the last day the day its coins and cash left Primary. Everything in Primary up to that day stays the business's.</li>
+              <li><b>Check.</b> Taxes → Method &amp; imports → Wallets lists <b>Coinbase Business</b>. The send from Primary shows as a transfer that keeps its cost basis, not as income or a sale. Recurring buys that were for the business: remove them and create them again with the Business account picked.</li>
+              <li><b>Ask your CPA</b> to confirm the switch-over day before you file.</li>
+            </ol>
           </div>
 
           <!-- Trade -->
@@ -213,7 +232,7 @@
             <p class="legal-note warn"><span><strong>US only, not tax advice.</strong> {{ LEGAL.TAX_NOTICE }} State, local and non-US rules aren't covered.</span></p>
             <h3>How cost basis works</h3>
             <ul>
-              <li>Basis is tracked per wallet, as US rules require since 2025. Each Coinbase portfolio and each Ledger account is its own wallet.</li>
+              <li>Basis is tracked per wallet, as US rules require since 2025. Each Coinbase portfolio and each Ledger account is its own wallet, and a Coinbase Business account is a wallet of its own.</li>
               <li>The default method is <b>FIFO</b> (oldest coins sold first). You can record a standing order for <b>HIFO</b> (highest cost first) from a date on, in Method &amp; imports. It never changes past years.</li>
               <li>Coins moved between your own wallets keep their original basis and purchase date.</li>
               <li>When the app can't find what you paid for coins, it says so under <b>Needs your input</b> and never guesses.</li>
@@ -235,7 +254,7 @@
             <h3>Separate books per owner</h3>
             <ul>
               <li>With more than one owner, a switch at the top shows each owner's taxes, and the export comes per owner.</li>
-              <li>Coinbase rows follow their portfolio's owner, Ledger rows their account's owner. Older history starts as the owner of Primary.</li>
+              <li>Coinbase rows follow their portfolio's owner, Ledger rows their account's owner. Older history starts as the owner of Primary, or of its earlier owner up to the day you set under <b>Earlier owner of Coinbase Primary</b>.</li>
               <li>In <b>Method &amp; imports → Who owns which history</b>, add rules for history that was someone else's (by coin, wallet and dates). Later rules win, and a change on a single sale wins over all rules.</li>
               <li>Coins that change owner (a move between portfolios or Ledger wallets of different owners) keep their basis and are listed under <b>Moves between owners</b> for your CPA.</li>
               <li>Moving your own coins into Primary just to send them (a Send marked as yours, after the move) is not a change of owner: the coins stay yours.</li>

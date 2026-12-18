@@ -66,6 +66,9 @@ def move(s: Session, source: str, target: str, currency: str, amount: str, note:
     trading.ensure_enabled(s)
     if source not in acc.PORTFOLIOS or target not in acc.PORTFOLIOS or source == target:
         raise TradingError("Pick two different portfolios")
+    if not acc.same_login(source, target):
+        raise TradingError("These portfolios are in two different Coinbase accounts. A move only works inside one "
+                           "account; between accounts it's a send, made on coinbase.com.")
     for slot in (source, target):
         if not acc.portfolio_configured(slot):
             raise TradingError(f"Add the {acc.PORTFOLIOS[slot]['label']} portfolio's keys in Settings first.")

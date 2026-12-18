@@ -23,7 +23,7 @@ from sqlmodel import Session, select
 
 from app.assets import CASH
 from app.models import CoinbaseTx, TaxImport
-from app.services.tax import CB, CB2, LEDGER, OUTSIDE, PRO
+from app.services.tax import CB, CB2, CBB, LEDGER, OUTSIDE, PRO
 
 USDLIKE = set(CASH)
 PriceFn = Callable[[str, datetime], float | None]
@@ -195,7 +195,7 @@ def _wallet_for_login(session: Session | None, login: str | None) -> tuple[str, 
 # ---------------------------------------------------------------------------
 
 LOGINS_KEY, NAMES_KEY = "tax:logins", "tax:wallet_names"
-FIXED = {CB, PRO, LEDGER, OUTSIDE}  # filled by the Coinbase API, Coinbase Pro files and the Ledger sync
+FIXED = {CB, CBB, PRO, LEDGER, OUTSIDE}  # filled by the Coinbase API, Coinbase Pro files and the Ledger sync
 
 
 class WalletError(ValueError):

@@ -364,20 +364,46 @@ WRITE_ROLES = {
     "personal_trade": ("COINBASE_PERSONAL_TRADE_KEY_NAME", "COINBASE_PERSONAL_TRADE_PRIVATE_KEY", True, False),
     # Only moves funds between portfolios: Coinbase never sends or withdraws from a non-default portfolio.
     "personal_transfer": ("COINBASE_PERSONAL_TRANSFER_KEY_NAME", "COINBASE_PERSONAL_TRANSFER_PRIVATE_KEY", False, True),
+    # Keys of a separate Coinbase Business login (its own account, its own default portfolio). They can only
+    # see and spend that account's money; sends and deposit addresses come from its Transfer key.
+    "business_view": ("COINBASE_BUSINESS_VIEW_KEY_NAME", "COINBASE_BUSINESS_VIEW_PRIVATE_KEY", False, False),
+    "business_trade": ("COINBASE_BUSINESS_TRADE_KEY_NAME", "COINBASE_BUSINESS_TRADE_PRIVATE_KEY", True, False),
+    "business_transfer": ("COINBASE_BUSINESS_TRANSFER_KEY_NAME", "COINBASE_BUSINESS_TRANSFER_PRIVATE_KEY", False, True),
 }
 
 # Coinbase portfolios the app knows. "primary" is the Coinbase default portfolio (deposits land there and
-# sends leave from there); "personal" is a portfolio created in Coinbase Advanced. Ownership keys:
-# "coinbase" (primary, kept for existing ownership settings) and "coinbase:personal".
+# sends leave from there); "personal" is a portfolio created in Coinbase Advanced in the same login. "business"
+# is a separate Coinbase Business login: its own account and default portfolio, so it receives and sends
+# itself, but money only moves between it and the others by a real transfer (not a portfolio move).
+# `login` groups the portfolios of one Coinbase login; `default` marks the portfolio sends leave from.
+# Ownership keys: "coinbase" (primary, kept for existing ownership settings), "coinbase:personal",
+# "coinbase:business".
 PORTFOLIOS = {
-    "primary": {"label": "Primary", "trade": "trade", "transfer": "transfer", "view": None, "own_key": "coinbase"},
+    "primary": {"label": "Primary", "trade": "trade", "transfer": "transfer", "view": None, "own_key": "coinbase",
+                "login": "main", "default": True},
     "personal": {"label": "Personal", "trade": "personal_trade", "transfer": "personal_transfer",
-                 "view": "personal_view", "own_key": "coinbase:personal"},
+                 "view": "personal_view", "own_key": "coinbase:personal", "login": "main", "default": False},
+    "business": {"label": "Business", "trade": "business_trade", "transfer": "business_transfer",
+                 "view": "business_view", "own_key": "coinbase:business", "login": "business", "default": True},
 }
 ROLE_PORTFOLIO = {"trade": "primary", "transfer": "primary", "personal_view": "personal", "personal_trade": "personal",
-                  "personal_transfer": "personal"}
+                  "personal_transfer": "personal", "business_view": "business", "business_trade": "business",
+                  "business_transfer": "business"}
 ROLE_LABEL = {"trade": "Trade", "transfer": "Transfer", "personal_view": "Personal View",
-              "personal_trade": "Personal Trade", "personal_transfer": "Personal Transfer"}
+              "personal_trade": "Personal Trade", "personal_transfer": "Personal Transfer",
+              "business_view": "Business View", "business_trade": "Business Trade",
+              "business_transfer": "Business Transfer"}
+VIEW_ROLES = {p["view"] for p in PORTFOLIOS.values() if p["view"]}
+TRADE_ROLES = {p["trade"] for p in PORTFOLIOS.values()}
+
+
+def send_portfolios() -> list[str]:
+    """Portfolios that can receive deposits and send to a Ledger: each login's default portfolio."""
+    return [p for p, v in PORTFOLIOS.items() if v["default"]]
+
+
+def same_login(a: str, b: str) -> bool:
+    return PORTFOLIOS[a]["login"] == PORTFOLIOS[b]["login"]
 
 
 def trade_role(portfolio: str) -> str:
@@ -396,17 +422,17 @@ def view_credentials(portfolio: str) -> tuple[str, str] | None:
 def check_write_permissions(role: str, perms: dict) -> str | None:
     """`perms` is Coinbase's GET /api/v3/brokerage/key_permissions answer. Returns a reason to refuse."""
     can_trade, can_transfer = bool(perms.get("can_trade")), bool(perms.get("can_transfer"))
-    if role in ("trade", "personal_trade"):
+    if role in TRADE_ROLES:
         if not can_trade:
             return "This key doesn't have Trade permission. Create it with View and Trade checked."
         if can_transfer:
             return ("This key also has Transfer permission. For the Trade key, create one with View and Trade "
                     "only, so it can never send coins off Coinbase.")
-    elif role == "personal_view":
+    elif role in VIEW_ROLES:
         if not perms.get("can_view", True):
             return "This key doesn't have View permission."
         if can_trade or can_transfer:
-            return ("This key can also trade or transfer. For the Personal View key, create one with View "
+            return (f"This key can also trade or transfer. For the {ROLE_LABEL[role]} key, create one with View "
                     "only, so the sync can never move money.")
     else:
         if not can_transfer:
@@ -419,22 +445,27 @@ def check_write_permissions(role: str, perms: dict) -> str | None:
 
 def check_key_portfolio(role: str, perms: dict, known: dict[str, str]) -> str | None:
     """Refuse a key created in the wrong Coinbase portfolio. `known` maps portfolio slot -> uuid seen on
-    keys saved before. Keys made before portfolios existed report the default portfolio."""
+    keys saved before. Keys made before portfolios existed report the default portfolio.
+
+    Primary and Business are both default portfolios (of two different logins), so they're told apart by
+    the uuid of keys saved before."""
     want = ROLE_PORTFOLIO[role]
     ptype = str(perms.get("portfolio_type") or "").upper()
     uuid = perms.get("portfolio_uuid") or ""
-    if want == "primary":
-        if ptype in ("CONSUMER", "INTX") or (uuid and known.get("personal") == uuid):
-            return ("This key belongs to another portfolio. Create it with the Primary (default) portfolio "
-                    "selected in Coinbase.")
-        if uuid and known.get("primary") and known["primary"] != uuid:
-            return "This key belongs to a different portfolio than your other Primary keys."
-    else:
-        if ptype == "DEFAULT" or (uuid and known.get("primary") == uuid):
-            return ("This key belongs to the Primary portfolio. In Coinbase, switch to the Personal portfolio "
-                    "first, then create the key there.")
-        if uuid and known.get("personal") and known["personal"] != uuid:
-            return "This key belongs to a different portfolio than your other Personal key."
+    owner = next((p for p, u in known.items() if uuid and u == uuid and p != want), None)
+    label = PORTFOLIOS[want]["label"]
+    if owner:
+        return (f"This key belongs to the {PORTFOLIOS[owner]['label']} portfolio, not {label}. "
+                + ("Create it while signed in to the Coinbase Business account." if want == "business" else
+                   "Create it with the right portfolio selected in Coinbase."))
+    if want == "personal" and ptype == "DEFAULT":
+        return ("This key belongs to the Primary portfolio. In Coinbase, switch to the Personal portfolio "
+                "first, then create the key there.")
+    if want in ("primary", "business") and ptype in ("CONSUMER", "INTX"):
+        return (f"This key belongs to another portfolio. Create it with the {label} (default) portfolio selected "
+                "in Coinbase.")
+    if uuid and known.get(want) and known[want] != uuid:
+        return f"This key belongs to a different portfolio than your other {label} keys."
     return None
 
 

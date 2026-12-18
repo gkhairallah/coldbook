@@ -2713,3 +2713,7 @@ html.light .pf-tiles-wrap.is-pinned .pf-tile { background: #fff; }
 .pf-tiles-wrap.is-pinned .pf-tile-part { display: none; }
 .pf-tiles-wrap.is-pinned .pf-tile { padding-top: 11px; padding-bottom: 10px; }
 @media (prefers-reduced-motion: reduce) { .pf-pin svg, .plg { transition: none; } }
+
+/* Taxes: earlier owner of Coinbase Primary (two fields and a button on one row) */
+.owner-rule-row label { min-width: 180px; }
+.owner-rule-row label > span { display: block; font-size: 11.5px; font-weight: 600; color: var(--color-fg-3); margin-bottom: 4px; }

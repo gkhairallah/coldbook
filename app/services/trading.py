@@ -150,7 +150,7 @@ def client(role: str = "trade", creds: tuple[str, str] | None = None) -> Coinbas
     if not creds:
         raise TradingError(f"Add a Coinbase {what} key in Settings → Coinbase keys first.")
     c = CoinbaseClient(*creds, transport=_transport, min_interval=0.0 if _transport else 0.12)
-    perm = "View" if role == "personal_view" else "Transfer" if role == "transfer" else "Trade"
+    perm = "View" if role in acc.VIEW_ROLES else "Trade" if role in acc.TRADE_ROLES else "Transfer"
     c.auth_help = f"Coinbase refused the {what} key (HTTP %d). Check it still exists and has {perm} permission"
     return c
 

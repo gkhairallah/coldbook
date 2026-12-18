@@ -74,7 +74,8 @@ def _accounts(s: Session) -> list[dict]:
         for pr in ports if len(ports) > 1 else []:
             out.append({"group": "Exchanges", "name": f"Coinbase · {pr['name']}",
                         "detail": "Default portfolio: deposits land here, sends leave from here"
-                        if pr["id"] == "primary" else "Coinbase portfolio",
+                        if pr["id"] == "primary" else "Separate Coinbase Business account"
+                        if pr["id"] == "business" else "Coinbase portfolio",
                         "usd": pr["full_total_usd"], **sh.info(pr["key"])})
     for a in nw["accounts"]:
         if a["included"]:

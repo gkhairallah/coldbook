@@ -742,8 +742,12 @@
 
             <!-- Coinbase write keys (Trade, Transfer): each its own security domain -->
             <section class="-mt-4 space-y-2.5">
-              <template x-for="role in ['trade', 'transfer', 'personal_view', 'personal_trade', 'personal_transfer']" :key="role">
+              <template x-for="role in ['trade', 'transfer', 'personal_view', 'personal_trade', 'personal_transfer', 'business_view', 'business_trade', 'business_transfer']" :key="role">
                 <div>
+                  <div class="pt-3 pb-1" x-show="role === 'business_view'">
+                    <div class="text-[13.5px] font-semibold">Coinbase Business account <span class="text-fg-3 font-normal">(optional)</span></div>
+                    <p class="text-[12px] text-fg-3 leading-relaxed mt-0.5">A separate Coinbase login for a business, e.g. so it can wire money from its own bank account. It gets its own three keys, shows as its own account, and is its own wallet in Taxes. Set its owner in Settings → Ownership.</p>
+                  </div>
                   <template x-if="trKey(role).configured && !keyEdit[role]">
                     <div class="rounded-2xl border border-line bg-white/[0.02] p-4 flex items-center gap-3">
                       <span class="badge" :class="role === 'trade' ? 'badge-buy' : 'badge-out'">
@@ -770,6 +774,7 @@
                       <form class="rounded-2xl border border-line bg-ink-2 p-4 space-y-3" @submit.prevent="saveWriteKey(role)" autocomplete="off">
                         <div class="text-[13.5px] font-semibold" x-text="keyTitle(role)"></div>
                         <p class="text-[12px] text-fg-3 leading-relaxed" x-show="role.startsWith('personal')">In Coinbase Advanced on the web, open <span class="text-fg-2">Portfolio → Spot</span> and switch the portfolio menu to <span class="text-fg-2">Personal</span>. Then create the key at <span class="text-fg-2">Settings → API</span> while Personal is selected, signature algorithm <span class="text-fg-2">ECDSA</span>, with <span class="text-fg-2" x-text="role === 'personal_view' ? 'View only' : role === 'personal_transfer' ? 'View and Transfer (Trade unchecked)' : 'View and Trade (Transfer unchecked)'"></span>. Coinbase ties every key to one portfolio, so this key can only see and spend Personal's money. The app checks that with Coinbase before saving.</p>
+                        <p class="text-[12px] text-fg-3 leading-relaxed" x-show="role.startsWith('business')">Sign in to the <span class="text-fg-2">Coinbase Business</span> account (not your own login), then create the key in the Coinbase Developer Platform at <span class="text-fg-2">API keys</span>, signature algorithm <span class="text-fg-2">ECDSA</span>, with <span class="text-fg-2" x-text="role === 'business_view' ? 'View only' : role === 'business_transfer' ? 'View and Transfer (Trade unchecked)' : 'View and Trade (Transfer unchecked)'"></span>. Coinbase ties every key to one account, so this key can only see and spend the business account's money. The app checks that with Coinbase before saving.</p>
                         <p class="text-[12px] text-fg-3 leading-relaxed" x-show="role === 'trade'">With the Primary portfolio selected on coinbase.com (profile → <span class="text-fg-2">Settings → API</span>), create a new key with <span class="text-fg-2">View</span> and <span class="text-fg-2">Trade</span> checked and <span class="text-fg-2">Transfer unchecked</span>, signature algorithm <span class="text-fg-2">ECDSA</span>. It can buy, but can never move coins off Coinbase. The app checks this with Coinbase before saving.</p>
                         <p class="text-[12px] text-fg-3 leading-relaxed" x-show="role === 'transfer'">Create another key with <span class="text-fg-2">View</span> and <span class="text-fg-2">Transfer</span> checked and <span class="text-fg-2">Trade unchecked</span>, signature algorithm <span class="text-fg-2">ECDSA</span>. The app only ever sends to your own Ledger addresses. Tip: add your home IP in the key's IP allowlist.</p>
                         <label class="block"><span class="text-[12px] font-semibold text-fg-2">API key name</span>
@@ -1944,6 +1949,14 @@
             </template>
             <template x-if="trCanTransfer()">
               <div class="space-y-4">
+                <div x-show="trXferMulti()">
+                  <span class="text-[12px] font-semibold text-fg-2">Coinbase account</span>
+                  <div class="seg w-full mt-1.5">
+                    <template x-for="pf in trXferPorts()" :key="pf.id">
+                      <button type="button" class="flex-1 rounded-[9px]" :class="xferPort === pf.id && '!text-fg bg-ink-3 shadow'" :aria-pressed="xferPort === pf.id" @click="pickXfer(pf.id)" x-text="trPortName(pf.id)"></button>
+                    </template>
+                  </div>
+                </div>
                 <div class="flex flex-wrap gap-1.5">
                   <template x-for="a in tr.assets" :key="a.code">
                     <button type="button" class="chip" :style="`--coin:${a.color}`" :aria-pressed="recvAsset === a.code" @click="recvAsset = a.code; recvAddr = null">
@@ -1979,6 +1992,14 @@
             </template>
             <template x-if="trCanTransfer()">
               <div class="space-y-4">
+                <div x-show="trXferMulti()">
+                  <span class="text-[12px] font-semibold text-fg-2">Coinbase account</span>
+                  <div class="seg w-full mt-1.5">
+                    <template x-for="pf in trXferPorts()" :key="pf.id">
+                      <button type="button" class="flex-1 rounded-[9px]" :class="xferPort === pf.id && '!text-fg bg-ink-3 shadow'" :aria-pressed="xferPort === pf.id" @click="pickXfer(pf.id)" x-text="trPortName(pf.id)"></button>
+                    </template>
+                  </div>
+                </div>
                 <div class="flex flex-wrap gap-1.5">
                   <template x-for="a in tr.assets" :key="a.code">
                     <button type="button" class="chip" :style="`--coin:${a.color}`" :aria-pressed="snd.asset === a.code" @click="snd.asset = a.code; loadDest()">
@@ -1990,9 +2011,9 @@
                   <div class="space-y-3">
                     <label class="block" x-show="(sndOwners?.entities || []).length > 1"><span class="text-[12px] font-semibold text-fg-2">Whose coins</span>
                       <select class="input !pl-3 mt-1.5" x-model="snd.entity" @change="pickSendDest()">
-                        <template x-for="e in (sndOwners?.entities || [])" :key="e.id"><option :value="e.id" :selected="e.id === snd.entity" x-text="e.name + (e.id === sndOwners.primary_entity ? ' (Primary portfolio)' : '')"></option></template>
+                        <template x-for="e in (sndOwners?.entities || [])" :key="e.id"><option :value="e.id" :selected="e.id === snd.entity" x-text="e.name + (e.id === sndOwners.primary_entity ? ' (' + sndOwners.portfolio_name + ')' : '')"></option></template>
                       </select>
-                      <span class="block text-[11.5px] text-fg-3 mt-1" x-show="!sndNeedsMove()" x-text="'Sends leave from the Primary portfolio, which holds ' + (sndOwners?.primary_name || '') + ' coins.'"></span></label>
+                      <span class="block text-[11.5px] text-fg-3 mt-1" x-show="!sndNeedsMove()" x-text="'Sends leave from the ' + (sndOwners?.portfolio_name || 'Primary') + (xferPort === 'primary' ? ' portfolio' : ' account') + ', which holds ' + (sndOwners?.primary_name || '') + ' coins.'"></span></label>
                     <div class="snd-move" x-show="sndNeedsMove() && snd.entity === 'other'">
                       <b>Coins you hold for someone else</b>
                       They go only to a Ledger account marked Not mine, and the app keeps them out of your and <span x-text="sndOwners?.primary_name"></span>'s totals. Sends leave from the Primary portfolio, so only send the part of Primary that isn't <span x-text="sndOwners?.primary_name"></span>'s.
@@ -2030,6 +2051,7 @@
                         <div class="flex justify-between text-[13px]"><span class="text-fg-3">Send</span><span class="num font-semibold" x-text="coinAmt(+sndQuote.amount, sndQuote.asset) + ' ' + sndQuote.asset + ' (≈ ' + usd(sndQuote.usd_value) + ')'"></span></div>
                         <div class="flex justify-between text-[13px]" x-show="sndQuote.network_fee != null"><span class="text-fg-3">Network fee</span><span class="num" x-text="'≈ ' + coinAmt(sndQuote.network_fee, sndQuote.asset) + ' ' + sndQuote.asset + (sndQuote.network_fee_usd != null ? ' (' + usd(sndQuote.network_fee_usd) + ')' : '')"></span></div>
                         <div class="flex justify-between text-[13px]" x-show="sndQuote.network_fee == null"><span class="text-fg-3">Network fee</span><span class="text-fg-3">Added on top by Coinbase</span></div>
+                        <div class="flex justify-between text-[13px]" x-show="trXferMulti()"><span class="text-fg-3">From</span><span x-text="'Coinbase ' + sndQuote.portfolio_name"></span></div>
                         <div class="flex justify-between text-[13px]"><span class="text-fg-3">To</span><span x-text="sndQuote.label"></span></div>
                         <div class="flex justify-between text-[13px]"><span class="text-fg-3">Owner</span><span x-text="sndQuote.entity_name + ' coins to a ' + sndQuote.entity_name + ' account'"></span></div>
                         <div class="font-mono text-[12.5px] break-all rounded-xl bg-ink-2 px-3 py-2 select-all" x-text="sndQuote.address"></div>
@@ -2150,7 +2172,7 @@
                 <div class="rounded-2xl border border-line bg-white/[0.02] px-4 py-3 flex items-center gap-3 enter-row">
                   <span class="coin-mark shrink-0" :style="`--coin:${trAsset(x.asset).color}`" x-text="x.asset"></span>
                   <div class="flex-1 min-w-0">
-                    <div class="text-[13px] font-semibold" x-text="'Send · ' + coinAmt(x.amount, x.asset) + ' ' + x.asset + ' to ' + x.label"></div>
+                    <div class="text-[13px] font-semibold" x-text="'Send · ' + coinAmt(x.amount, x.asset) + ' ' + x.asset + (x.portfolio && x.portfolio !== 'primary' ? ' from Coinbase ' + ((tr.portfolios || []).find((p) => p.id === x.portfolio) || {}).name : '') + ' to ' + x.label"></div>
                     <div class="text-[12px] text-fg-3 truncate"><a x-show="x.explorer" :href="x.explorer" target="_blank" rel="noopener" class="hover:text-fg-2">View on explorer ↗</a><span x-show="!x.explorer" x-text="x.error || x.address"></span></div>
                   </div>
                   <div class="text-right shrink-0">

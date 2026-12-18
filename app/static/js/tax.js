@@ -30,6 +30,7 @@
       entity: new URLSearchParams(location.search).get("entity") || localStorage.getItem("taxEntity") || "all",
       wallets: [], walletEdit: null, walletErr: "", walletBusy: false, newWallet: null, newWalletName: "",
       own: null, ruleForm: { entity: "", asset: "", wallet: "", start: "", end: "", note: "" }, ruleErr: "", ruleBusy: false,
+      pbForm: { entity: "", until: "" }, pbErr: "", pbBusy: false,
 
       async init() {
         document.documentElement.classList.toggle("discreet", this.discreet);
@@ -231,6 +232,22 @@
           this.flash("Rule added. Reports are updated.");
         } catch (e) { this.ruleErr = e.message; }
         this.ruleBusy = false;
+      },
+      // Coinbase Primary changed hands (e.g. a business got its own Coinbase Business account): up to a day,
+      // Primary's history stays with its earlier owner.
+      async savePrimaryBefore(clear) {
+        const f = this.pbForm;
+        this.pbErr = "";
+        if (!clear && (!f.entity || !f.until)) { this.pbErr = "Pick the earlier owner and their last day."; return; }
+        this.pbBusy = true;
+        try {
+          this.own = await api("/api/tax/owners/primary-before", { method: "PUT",
+            body: JSON.stringify(clear ? { entity: null } : { entity: f.entity, until: f.until }) });
+          this.pbForm = { entity: "", until: "" };
+          await this.load(); if (this.now) this.loadNow();
+          this.flash(clear ? "Earlier owner removed. Reports are updated." : "Saved. Reports are updated.");
+        } catch (e) { this.pbErr = e.message; }
+        this.pbBusy = false;
       },
       async removeRule(id) {
         try { this.own = await api(`/api/tax/owners/rules/${id}`, { method: "DELETE" }); await this.load(); this.flash("Rule removed."); }

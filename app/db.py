@@ -112,10 +112,11 @@ def init_db() -> None:
             conn.execute(text('DROP TABLE IF EXISTS "dcaorder"'))
             conn.execute(text('DROP TABLE IF EXISTS "dcaplan"'))
             conn.execute(text("PRAGMA foreign_keys=ON"))
-    # Coinbase portfolios (primary = the Coinbase default portfolio, personal = the owner's own): existing rows
-    # all belong to the default portfolio, so the new column starts at 'primary'.
+    # Coinbase portfolios (primary = the Coinbase default portfolio, personal = the owner's own, business = a
+    # separate Coinbase Business login): existing rows all belong to the default portfolio, so the new column
+    # starts at 'primary'. Sends record the account they left from (primary or business).
     tables = set(inspect(engine).get_table_names())
-    for t in ("coinbaseaccount", "coinbasetx", "tradeorder", "dcaplan"):
+    for t in ("coinbaseaccount", "coinbasetx", "tradeorder", "dcaplan", "sendrequest"):
         if t in tables and "portfolio" not in {c["name"] for c in inspect(engine).get_columns(t)}:
             with engine.begin() as conn:
                 conn.execute(text(f"ALTER TABLE {t} ADD COLUMN portfolio VARCHAR NOT NULL DEFAULT 'primary'"))

@@ -13,11 +13,13 @@
     buy: { asset: "BTC", funding: "USD", amount: "5", mode: "maker", fallback: "market", portfolio: "primary" }, buyQuote: null, buyLeft: 0,
     dcaAdding: false,
     dcaForm: { asset: "BTC", funding: "USD", portfolio: "primary", amount_usd: "25", frequency: "weekly", weekday: 0, day_of_month: 1, time: "09:00", mode: "maker", fallback: "market" },
-    recvAsset: "BTC", recvAddr: null,
+    recvAsset: "BTC", recvAddr: null, xferPort: "primary",
     snd: { asset: "BTC", amount: "", account: "", entity: "" }, sndDest: [], sndMovedIn: {}, sndBal: null, sndQuote: null, sndChecked: false,
     sndOwners: null, sndMoved: false, sndFee: null, sndShort: false,
-    keyEdit: { trade: false, transfer: false, personal_view: false, personal_trade: false, personal_transfer: false },
-    keyErr: { trade: "", transfer: "", personal_view: "", personal_trade: "", personal_transfer: "" },
+    keyEdit: { trade: false, transfer: false, personal_view: false, personal_trade: false, personal_transfer: false,
+               business_view: false, business_trade: false, business_transfer: false },
+    keyErr: { trade: "", transfer: "", personal_view: "", personal_trade: "", personal_transfer: "",
+              business_view: "", business_trade: "", business_transfer: "" },
     mv: { source: "primary", target: "personal", currency: "USD", amount: "", note: "" }, mvConfirm: false, mvIdem: "",
     limForm: { max_order_usd: 500, max_day_usd: 1000, maker_window_min: 10, max_send_usd: 5000, max_send_day_usd: 10000 }, limLoaded: false, exForm: { cash_usd: "", crypto_usd: "" }, limErr: "",
 
@@ -44,6 +46,7 @@
         this.tr = await this.getJSON("/api/trading");
         if (!this.trPorts().some((p) => p.id === this.buy.portfolio)) this.buy.portfolio = this.trPorts()[0]?.id || "primary";
         if (!this.trPorts().some((p) => p.id === this.dcaForm.portfolio)) this.dcaForm.portfolio = this.trPorts()[0]?.id || "primary";
+        if (!this.trXferPorts().some((p) => p.id === this.xferPort)) this.xferPort = this.trXferPorts()[0]?.id || "primary";
         if (!this.limLoaded) { this.limForm = { ...this.limForm, ...this.tr.limits, ...this.tr.send_limits }; this.limLoaded = true; }
         this.exForm = { cash_usd: this.tr.exchange_limits.cash_usd || "", crypto_usd: this.tr.exchange_limits.crypto_usd || "" };
       } catch (_) { this.trErr = "Couldn't load trading data"; }
@@ -54,15 +57,31 @@
     trPorts() { return (this.tr?.portfolios || []).filter((p) => p.can_trade); },
     trPortName(id) { const p = (this.tr?.portfolios || []).find((x) => x.id === id); return p ? `${p.name} (${p.entity})` : id; },
     trMulti() { return this.trPorts().length > 1; },
-    keyTitle(role) { return { trade: "Trade key", transfer: "Transfer key", personal_view: "Personal View key", personal_trade: "Personal Trade key", personal_transfer: "Personal Transfer key" }[role]; },
+    keyTitle(role) {
+      return { trade: "Trade key", transfer: "Transfer key", personal_view: "Personal View key", personal_trade: "Personal Trade key",
+               personal_transfer: "Personal Transfer key", business_view: "Business View key", business_trade: "Business Trade key",
+               business_transfer: "Business Transfer key" }[role];
+    },
     keyBlurb(role) {
       return { trade: "Primary portfolio: for buying and recurring buys. View + Trade only.",
                transfer: "Primary portfolio: for deposit addresses and sends to your Ledger. View + Transfer only.",
                personal_view: "Personal portfolio: reads its balances. View only.",
                personal_transfer: "Personal portfolio: moves Personal funds back to Primary. View + Transfer only.",
-               personal_trade: "Personal portfolio: buys with Personal's cash only. View + Trade only." }[role];
+               personal_trade: "Personal portfolio: buys with Personal's cash only. View + Trade only.",
+               business_view: "Business account: reads its balances and history. View only.",
+               business_trade: "Business account: buys with the business's cash only. View + Trade only.",
+               business_transfer: "Business account: deposit addresses and sends to the business's Ledger. View + Transfer only." }[role];
     },
-    trCanTransfer() { return !!this.trKey("transfer").configured; },
+    trCanTransfer() { return this.trXferPorts().length > 0; },
+    // Accounts that can receive and send: each Coinbase login's default portfolio with a Transfer key
+    // (Primary, and a separate Coinbase Business account once its keys are saved).
+    trXferPorts() { return (this.tr?.portfolios || []).filter((p) => p.default && p.can_transfer); },
+    trXferMulti() { return this.trXferPorts().length > 1; },
+    pickXfer(id) {
+      if (this.xferPort === id) return;
+      this.xferPort = id; this.recvAddr = null; this.sndQuote = null; this.snd.entity = "";
+      if (this.trTab === "send") this.loadDest();
+    },
     trAsset(code) { return [...(this.tr?.assets || []), ...(this.tr?.buy_assets || [])].find((a) => a.code === code) || {}; },
     // What a coin can be paid with (USDC only with US dollars: it's a 1:1 conversion, not an order).
     trFunding(code) { return ((this.tr?.buy_assets || []).find((a) => a.code === code) || {}).funding || ["USD", "USDC"]; },
@@ -139,7 +158,7 @@
     // ---- receive ----------------------------------------------------------
     async getReceive() {
       this.trErr = ""; this.trBusy = true; this.recvAddr = null;
-      try { this.recvAddr = await this.send("POST", "/api/transfers/receive", { asset: this.recvAsset }); }
+      try { this.recvAddr = await this.send("POST", "/api/transfers/receive", { asset: this.recvAsset, portfolio: this.xferPort }); }
       catch (e) { this.trErr = e.message; }
       this.trBusy = false;
     },
@@ -151,10 +170,11 @@
     async loadDest() {
       this.sndQuote = null; this.sndChecked = false; this.sndMoved = false;
       try {
-        const d = await this.getJSON(`/api/transfers/destinations?asset=${this.snd.asset}`);
+        const d = await this.getJSON(`/api/transfers/destinations?asset=${this.snd.asset}&portfolio=${this.xferPort}`);
         this.sndDest = d.destinations; this.sndBal = d.coinbase_balance;
         this.sndFee = d.network_fee != null ? { fee: d.network_fee, usd: d.network_fee_usd, max: d.max_send } : null;
-        this.sndOwners = { primary_entity: d.primary_entity, primary_name: d.primary_name, entities: d.entities || [] };
+        this.sndOwners = { primary_entity: d.primary_entity, primary_name: d.primary_name, entities: d.entities || [],
+                           portfolio_name: d.portfolio_name || "Primary" };
         this.sndMovedIn = d.moved_in || {};
         if (!this.sndOwners.entities.some((e) => e.id === this.snd.entity)) this.snd.entity = d.primary_entity || this.sndOwners.entities[0]?.id || "";
         this.pickSendDest();
@@ -185,7 +205,7 @@
     async sndUseMax() { this.sndAll(); await this.previewSend(); },
     async previewSend() {
       this.trErr = ""; this.trBusy = true; this.sndQuote = null; this.sndChecked = false; this.sndMoved = false;
-      try { this.sndQuote = await this.send("POST", "/api/transfers/preview", { ...this.snd }); }
+      try { this.sndQuote = await this.send("POST", "/api/transfers/preview", { ...this.snd, portfolio: this.xferPort }); }
       catch (e) { this.trErr = e.message; }
       this.trBusy = false;
     },
@@ -206,7 +226,9 @@
     },
 
     // ---- move between portfolios -------------------------------------------
-    trAllPorts() { return this.tr?.portfolios || []; },
+    // Portfolios a move can go between: those of your own Coinbase login (a Business login is a separate
+    // account, so money only reaches it by a send).
+    trAllPorts() { return (this.tr?.portfolios || []).filter((p) => (p.login || "main") === "main"); },
     trTabs() {
       const t = [["buy", "Buy"], ["dca", "Recurring"], ["receive", "Receive"], ["send", "Send"]];
       if (this.trAllPorts().length > 1) t.push(["move", "Move"]);
