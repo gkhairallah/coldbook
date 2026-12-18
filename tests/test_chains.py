@@ -193,3 +193,35 @@ def test_candles_cache_a_window(engine):
         assert len(hits) == 1  # the second lookup came from the cache
         s.commit()
         assert len(s.exec(select(PriceCache)).all()) == 300
+
+
+def test_btc_weekly_mempool_price_is_not_used(engine):
+    """For old dates mempool.space answers with its nearest weekly price (Dec 21, 2020 came back as Dec 17's).
+    Only an answer for the hour asked counts; otherwise the hourly Coinbase candle is used."""
+    from app.services.esplora import EsploraClient
+    from app.services.prices import PriceService
+
+    asked = datetime(2020, 12, 21, 22, tzinfo=timezone.utc)
+    week_before = int(datetime(2020, 12, 17, tzinfo=timezone.utc).timestamp())
+
+    def mempool(req):
+        return httpx.Response(200, json={"prices": [{"time": week_before, "USD": 21361.7}]})
+
+    def candles(req):
+        start = int(datetime.fromisoformat(req.url.params["start"]).timestamp())
+        return httpx.Response(200, json=[[start + i * 3600, 1, 1, 1, 22000.0 + i, 1] for i in range(300)])
+
+    ps = PriceService(client=EsploraClient("https://mempool.test/api", min_interval=0,
+                                           transport=httpx.MockTransport(mempool)),
+                      http=httpx.Client(transport=httpx.MockTransport(candles)))
+    with Session(engine) as s:
+        assert ps.historical_usd(s, "BTC", asked) == 22150.0  # the candle for that hour, not 21,361.70
+
+    def hourly(req):
+        return httpx.Response(200, json={"prices": [{"time": int(req.url.params["timestamp"]), "USD": 64000}]})
+
+    ps = PriceService(client=EsploraClient("https://mempool.test/api", min_interval=0,
+                                           transport=httpx.MockTransport(hourly)),
+                      http=httpx.Client(transport=httpx.MockTransport(candles)))
+    with Session(engine) as s:
+        assert ps.historical_usd(s, "BTC", datetime(2024, 5, 1, 13, tzinfo=timezone.utc)) == 64000.0
