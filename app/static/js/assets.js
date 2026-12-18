@@ -67,7 +67,14 @@ window.AssetsMixin = function () {
     },
 
     // ---- precious metals ----
-    newMetal() { this.metErr = ""; this.metForm = blankMetal(); },
+    newMetal() { this.metErr = ""; this.metForm = blankMetal(); this.showMetForm(); },
+    showMetForm() {  // the form opens at the top of Inventory; bring it into view and put the cursor in it
+      this.$nextTick(() => {
+        const f = document.getElementById("met-form"); if (!f) return;
+        f.scrollIntoView({ behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "start" });
+        const first = f.querySelector("select, input"); if (first) first.focus({ preventScroll: true });
+      });
+    },
     editMetal(i) {
       this.metErr = "";
       const f = { ...blankMetal() };
@@ -76,6 +83,7 @@ window.AssetsMixin = function () {
                          showCoin: !!(i.grader || i.grade || i.serial || i.issue || i.tag), showMarket: i.market_usd != null,
                          showRef: !!(i.ref_invoice || i.ref_line || i.ref_price_usd != null) });
       this.metForm = f;
+      this.showMetForm();
     },
     pickPreset(id) {
       const p = (this.met?.presets || []).find((x) => x.id === id);

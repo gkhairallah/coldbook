@@ -13,6 +13,16 @@ ROOT = Path(__file__).resolve().parent.parent
 
 RELEASES: list[dict] = [
     {
+        "version": "0.12.2",
+        "build": 51,
+        "date": "2026-12-18",
+        "title": "Metals form where you can see it",
+        "highlights": [
+            ("Add and Edit open in view", "In Settings → Precious metals, + Add item and Edit now open the form at the top of the inventory, scroll to it and put the cursor in its first field, instead of opening below a long list."),
+        ],
+        "fixes": [],
+    },
+    {
         "version": "0.12.1",
         "build": 50,
         "date": "2026-12-18",

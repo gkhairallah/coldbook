@@ -2291,3 +2291,6 @@ html.light .pf-tiles-wrap.is-pinned .pf-tile { background: #fff; }
 .met-code-in { width: 96px; font-family: var(--font-mono); text-transform: uppercase; }
 .met-import-list { max-height: 220px; overflow-y: auto; display: flex; flex-direction: column; gap: 4px; }
 html.light .met-code { background: #f1f1f4; color: #18181b; border-color: #d4d4d8; }
+
+/* Metals: the item form opens at the top of Inventory and is scrolled to, clear of the top bar */
+.met-form { scroll-margin-top: 96px; }

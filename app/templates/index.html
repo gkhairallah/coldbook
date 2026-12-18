@@ -1213,32 +1213,8 @@
                   <button class="btn btn-ghost !h-8" x-show="!metForm" @click="newMetal()">+ Add item</button>
                 </div>
                 <div class="rounded-2xl border border-line bg-white/[0.02] p-4 space-y-1">
-                  <p class="text-[12px] text-fg-3 leading-relaxed" x-show="!met.items.length && !metForm">Add each kind of bullion coin or bar once, with how many you have. Pick a common product and the weight and purity fill in. Enter a graded coin once per holder, with its certificate number, or import a list (below).</p>
-                  <div class="met-filters" x-show="met.items.length > 1 && (met.locations.codes.length || met.graders.length)">
-                    <label x-show="met.locations.codes.length"><span>Location</span>
-                      <select class="input !h-8 !pl-2" x-model="metFilter.location"><option value="">All</option><template x-for="c in met.locations.codes" :key="c.code"><option :value="c.code" x-text="locLabel(c.code)"></option></template></select></label>
-                    <label x-show="met.graders.length"><span>Graded by</span>
-                      <select class="input !h-8 !pl-2" x-model="metFilter.grader"><option value="">All</option><template x-for="g in met.graders" :key="g"><option :value="g" x-text="g"></option></template><option value="-">Not graded</option></select></label>
-                  </div>
-                  <template x-for="i in metItems()" :key="i.id">
-                    <div class="metal-row" x-show="!metForm || metForm.id !== i.id">
-                      <span class="nw-dot mt-1.5" :style="`background:${(met.by_metal.find((b) => b.metal === i.metal) || {}).color}`"></span>
-                      <div class="min-w-0 flex-1">
-                        <div class="text-[13.5px] font-semibold met-wrap"><span class="num money" x-text="(+i.quantity).toLocaleString() + ' ×'"></span> <span x-text="metTitle(i)"></span></div>
-                        <div class="text-[12px] text-fg-2 mt-0.5 met-wrap" x-show="metCoinLine(i)" x-text="metCoinLine(i)"></div>
-                        <div class="text-[12px] text-fg-3 mt-0.5 met-wrap"><span class="money" x-text="oz(i.fine_oz) + ' pure'"></span><span x-text="(i.location ? ' · ' + locLabel(i.location) : '') + (i.held ? ' · ' + heldText(i.held) : '') + (i.value_basis === 'premium' ? ' · +' + i.premium_pct + '% premium' : '') + (i.value_basis === 'estimate' ? ' · your estimate' + (i.melt_usd != null ? ', melt ' + usd(i.melt_usd, 0) : '') : '') + (i.cost_usd == null ? ' · cost unknown' : '')"></span></div>
-                        <div class="text-[12px] text-amber-300 mt-0.5" x-show="i.estimate_stale">Your estimate is over a year old.</div>
-                        <template x-for="w in i.warnings" :key="w"><div class="text-[12px] text-amber-300 mt-0.5" x-text="w"></div></template>
-                      </div>
-                      <div class="text-right shrink-0">
-                        <div class="num text-[13.5px] font-semibold" x-text="i.value_usd == null ? '—' : usd(i.value_usd)"></div>
-                        <div class="num text-[11.5px]" x-show="i.gain_usd != null" :class="i.gain_usd < 0 ? 'text-danger' : 'text-in'" x-text="(i.gain_usd >= 0 ? '+' : '') + usd(i.gain_usd, 0)"></div>
-                      </div>
-                      <button class="btn btn-ghost !h-8 shrink-0" @click="editMetal(i)">Edit</button>
-                    </div>
-                  </template>
                   <template x-if="metForm">
-                    <form class="rounded-xl border border-line bg-white/[0.03] p-3.5 space-y-3" @submit.prevent="saveMetal()">
+                    <form id="met-form" class="met-form rounded-xl border border-line bg-white/[0.03] p-3.5 space-y-3" @submit.prevent="saveMetal()">
                       <div class="text-[13px] font-semibold" x-text="metForm.id ? 'Edit ' + metForm.product : 'New item'"></div>
                       <label class="block" x-show="!metForm.id"><span class="text-[12px] font-semibold text-fg-2">Common product</span>
                         <select class="input !pl-3 mt-1.5" x-model="metForm.preset" @change="pickPreset(metForm.preset)">
@@ -1352,6 +1328,30 @@
                         <button type="submit" class="btn btn-primary !h-[32px]" :disabled="metBusy">Save</button>
                       </div>
                     </form>
+                  </template>
+                  <p class="text-[12px] text-fg-3 leading-relaxed" x-show="!met.items.length && !metForm">Add each kind of bullion coin or bar once, with how many you have. Pick a common product and the weight and purity fill in. Enter a graded coin once per holder, with its certificate number, or import a list (below).</p>
+                  <div class="met-filters" x-show="met.items.length > 1 && (met.locations.codes.length || met.graders.length)">
+                    <label x-show="met.locations.codes.length"><span>Location</span>
+                      <select class="input !h-8 !pl-2" x-model="metFilter.location"><option value="">All</option><template x-for="c in met.locations.codes" :key="c.code"><option :value="c.code" x-text="locLabel(c.code)"></option></template></select></label>
+                    <label x-show="met.graders.length"><span>Graded by</span>
+                      <select class="input !h-8 !pl-2" x-model="metFilter.grader"><option value="">All</option><template x-for="g in met.graders" :key="g"><option :value="g" x-text="g"></option></template><option value="-">Not graded</option></select></label>
+                  </div>
+                  <template x-for="i in metItems()" :key="i.id">
+                    <div class="metal-row" x-show="!metForm || metForm.id !== i.id">
+                      <span class="nw-dot mt-1.5" :style="`background:${(met.by_metal.find((b) => b.metal === i.metal) || {}).color}`"></span>
+                      <div class="min-w-0 flex-1">
+                        <div class="text-[13.5px] font-semibold met-wrap"><span class="num money" x-text="(+i.quantity).toLocaleString() + ' ×'"></span> <span x-text="metTitle(i)"></span></div>
+                        <div class="text-[12px] text-fg-2 mt-0.5 met-wrap" x-show="metCoinLine(i)" x-text="metCoinLine(i)"></div>
+                        <div class="text-[12px] text-fg-3 mt-0.5 met-wrap"><span class="money" x-text="oz(i.fine_oz) + ' pure'"></span><span x-text="(i.location ? ' · ' + locLabel(i.location) : '') + (i.held ? ' · ' + heldText(i.held) : '') + (i.value_basis === 'premium' ? ' · +' + i.premium_pct + '% premium' : '') + (i.value_basis === 'estimate' ? ' · your estimate' + (i.melt_usd != null ? ', melt ' + usd(i.melt_usd, 0) : '') : '') + (i.cost_usd == null ? ' · cost unknown' : '')"></span></div>
+                        <div class="text-[12px] text-amber-300 mt-0.5" x-show="i.estimate_stale">Your estimate is over a year old.</div>
+                        <template x-for="w in i.warnings" :key="w"><div class="text-[12px] text-amber-300 mt-0.5" x-text="w"></div></template>
+                      </div>
+                      <div class="text-right shrink-0">
+                        <div class="num text-[13.5px] font-semibold" x-text="i.value_usd == null ? '—' : usd(i.value_usd)"></div>
+                        <div class="num text-[11.5px]" x-show="i.gain_usd != null" :class="i.gain_usd < 0 ? 'text-danger' : 'text-in'" x-text="(i.gain_usd >= 0 ? '+' : '') + usd(i.gain_usd, 0)"></div>
+                      </div>
+                      <button class="btn btn-ghost !h-8 shrink-0" @click="editMetal(i)">Edit</button>
+                    </div>
                   </template>
                 </div>
               </section>
