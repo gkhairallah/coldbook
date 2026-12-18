@@ -291,11 +291,50 @@ def test_location_routes_need_step_up(tmp_path, monkeypatch, auth_store):
             kw = {"json": {"code": "HV1", "name": "Vault"}} if method in ("post", "put") else {}
             r = getattr(c, method)(path, headers=H, **kw)
             assert r.status_code == 401 and r.headers.get("x-auth") == "step-up", path
-        assert c.get("/metals/print?names=1").status_code == 401
+        assert c.get("/metals/print?names=1").status_code == 403
         assert c.get("/metals/print").status_code == 200
         assert c.post("/api/auth/reauth", json={"password": pw}, headers=H).status_code == 200
         r = c.post("/api/metals/locations", json={"code": "HV1", "name": "Vault"}, headers=H)
-        assert r.status_code == 200 and r.json()["names"] == {"HV1": "Vault"}
+        assert r.status_code == 200 and r.json()["names"] is None  # adding a place doesn't show names
+        assert c.post("/api/metals/locations/reveal", headers=H).json()["names"] == {"HV1": "Vault"}
+        assert c.get("/metals/print?names=1").status_code == 200
+        # the confirmation is used up: showing them again asks again, even though one was just given
+        assert c.post("/api/metals/locations/reveal", headers=H).status_code == 401
+        assert c.post("/api/metals/locations/hide", headers=H).status_code == 200
+        assert c.get("/metals/print?names=1").status_code == 403
+        r = c.put("/api/metals/locations/HV1", json={"name": "Vault 2"}, headers=H)
+        assert r.status_code == 200 and r.json()["names"] is None
+
+
+def test_names_need_a_confirmation_even_right_after_sign_in(tmp_path, monkeypatch, auth_store):
+    from argon2 import PasswordHasher
+
+    from app import main, scheduler
+    from app.config import get_settings
+
+    monkeypatch.setattr(auth_store, "BYPASS", False)
+    monkeypatch.setattr(auth_store, "_ph", PasswordHasher(time_cost=1, memory_cost=8, parallelism=1))
+    dbfile = tmp_path / "crypto.db"
+    monkeypatch.setattr(get_settings(), "DATABASE_PATH", dbfile)
+    db.set_engine(sa_create_engine(f"sqlite:///{dbfile}", connect_args={"check_same_thread": False}))
+    db.init_db()
+    monkeypatch.setattr(scheduler, "start", lambda: None)
+    monkeypatch.setattr(scheduler, "reschedule", lambda *a: None)
+    monkeypatch.setattr(ma, "_transport", httpx.MockTransport(lambda req: httpx.Response(503)))
+    pw = "correct horse battery staple"
+    with TestClient(main.app, base_url="http://localhost:8787") as c:
+        assert c.post("/api/auth/setup", json={"password": pw}, headers=H).status_code == 200  # signs in
+        assert c.post("/api/metals/locations", json={"code": "HV1", "name": "Vault"}, headers=H).status_code == 200
+        r = c.post("/api/metals/locations/reveal", headers=H)
+        assert r.status_code == 401 and r.headers.get("x-auth") == "step-up"  # a fresh sign-in isn't enough
+        assert "Vault" not in c.get("/api/metals").text and "Vault" not in c.get("/").text
+        assert c.post("/api/auth/reauth", json={"password": pw}, headers=H).status_code == 200
+        d = auth_store._load()
+        for sess in d["sessions"].values():
+            sess["reauth"] -= 120  # a confirmation older than a minute doesn't count
+        auth_store._save(d)
+        assert c.post("/api/metals/locations/reveal", headers=H).status_code == 401
+        assert c.post("/api/auth/reauth", json={"password": pw}, headers=H).status_code == 200
         assert c.post("/api/metals/locations/reveal", headers=H).json()["names"] == {"HV1": "Vault"}
 
 

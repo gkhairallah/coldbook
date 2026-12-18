@@ -303,7 +303,7 @@ def mark_confirmed(token: str) -> None:
         d = _load()
         s = d["sessions"].get(_h(token))
         if s:
-            s["auth"] = s["active"] = time.time()
+            s["auth"] = s["active"] = s["reauth"] = time.time()
             _save(d)
 
 
@@ -314,7 +314,52 @@ def forget_confirmations() -> None:
         d = _load()
         for s in d["sessions"].values():
             s["auth"] = 0
+            s.pop("reauth", None)
+            s.pop("names_until", None)
         _save(d)
+
+
+FRESH_SECONDS = 60  # a confirmation used for one thing only (showing location names) must be this recent
+
+
+def take_fresh_confirmation(token: str | None) -> bool:
+    """True once per password/passkey confirmation typed in the "Confirm it's you" dialog in the last minute, then
+    used up. Signing in doesn't count, and neither does a confirmation already used for something else, so each
+    reveal asks again even right after a sign-in or a buy."""
+    if not token:
+        return False
+    with _lock:
+        d = _load()
+        s = d["sessions"].get(_h(token))
+        if not s or not s.get("reauth") or time.time() - s["reauth"] > FRESH_SECONDS:
+            return False
+        s.pop("reauth", None)
+        _save(d)
+        return True
+
+
+def open_names(token: str, seconds: int) -> None:
+    with _lock:
+        d = _load()
+        s = d["sessions"].get(_h(token))
+        if s:
+            s["names_until"] = time.time() + seconds
+            _save(d)
+
+
+def names_open(token: str | None) -> bool:
+    s = session(token)
+    return bool(s) and time.time() < s.get("names_until", 0)
+
+
+def close_names(token: str | None) -> None:
+    if not token:
+        return
+    with _lock:
+        d = _load()
+        s = d["sessions"].get(_h(token))
+        if s and s.pop("names_until", None) is not None:
+            _save(d)
 
 
 def recently_confirmed(token: str | None) -> bool:

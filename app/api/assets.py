@@ -8,7 +8,7 @@ from fastapi.responses import HTMLResponse, Response
 from pydantic import BaseModel, Field
 from sqlmodel import Session
 
-from app.api.auth import require_recent_auth
+from app.api.auth import require_recent_auth, token_of
 from app.db import get_session
 from app.models import ManualAccount, MetalItem
 from app.services import auth as auth_service
@@ -19,13 +19,36 @@ router = APIRouter()
 STEP_UP = Depends(require_recent_auth)  # confirm with password or passkey within 5 minutes
 
 
-def _step_up_to_see_names(request: Request) -> None:
-    """Showing location names needs a fresh password or passkey. Demo mode's names are made up, and demo mode has
-    no password to confirm, so it shows them directly (every change to them is blocked there anyway)."""
+def _demo() -> bool:
     from app import demo
 
-    if not demo.ACTIVE:
-        require_recent_auth(request)
+    return demo.ACTIVE
+
+
+def _confirm_to_see_names(request: Request) -> None:
+    """Showing location names needs a password or passkey typed just for this, every time: a recent sign-in or a
+    confirmation given for something else doesn't count. Demo mode's names are made up and demo mode has no
+    password, so it shows them directly (every change to them is blocked there anyway)."""
+    if _demo() or auth_service.BYPASS:
+        return
+    tok = token_of(request)
+    if not auth_service.take_fresh_confirmation(tok):
+        raise HTTPException(401, "Confirm it's you to see location names", headers={"X-Auth": "step-up"})
+    auth_service.open_names(tok, NAMES_SECONDS)
+
+
+def _names_shown(request: Request) -> bool:
+    return _demo() or auth_service.BYPASS or auth_service.names_open(token_of(request))
+
+
+def _names_if_open(request: Request, s: Session) -> dict | None:
+    """Names go back with a location change only while they are already shown on this screen."""
+    if _names_shown(request):
+        return _reveal(s)
+    return None
+
+
+NAMES_SECONDS = 5 * 60
 
 
 def _prices():
@@ -177,13 +200,15 @@ def metals_settings(body: MetalSettings, s: Session = Depends(get_session)):
 
 @router.get("/metals/print", response_class=HTMLResponse)
 def metals_print(request: Request, names: bool = False, s: Session = Depends(get_session)):
-    """The count sheet. Location codes only, unless `names=1` and you confirmed it's you in the last 5 minutes."""
+    """The count sheet. Location codes only, unless `names=1` while the names are shown on screen (after a
+    password or passkey confirmation just for them)."""
     from app.api.routes import _asset_version, templates
 
     v = ma.metals_view(s, _prices())
     where = {}
     if names:
-        _step_up_to_see_names(request)
+        if not _names_shown(request):
+            raise HTTPException(403, "Show the location names first (Settings → Precious metals → Locations)")
         where = _reveal(s)
     return templates.TemplateResponse(request, "metals_print.html", {"m": v, "today": datetime.now().date(),
                                                                      "names": where, "v": _asset_version()})
@@ -243,9 +268,15 @@ def locations_list(s: Session = Depends(get_session)):
     return locs.summary(s)
 
 
-@router.post("/api/metals/locations/reveal", dependencies=[Depends(_step_up_to_see_names)])
+@router.post("/api/metals/locations/reveal", dependencies=[Depends(_confirm_to_see_names)])
 def locations_reveal(s: Session = Depends(get_session)):
-    return {"names": _reveal(s), "seconds": auth_service.STEP_UP_SECONDS}
+    return {"names": _reveal(s), "seconds": NAMES_SECONDS}
+
+
+@router.post("/api/metals/locations/hide")
+def locations_hide(request: Request):
+    auth_service.close_names(token_of(request))
+    return {"ok": True}
 
 
 class LocationIn(BaseModel):
@@ -265,24 +296,24 @@ def _loc_call(fn, *a):
 
 
 @router.post("/api/metals/locations", dependencies=[STEP_UP])
-def locations_add(body: LocationIn, s: Session = Depends(get_session)):
+def locations_add(request: Request, body: LocationIn, s: Session = Depends(get_session)):
     _loc_call(locs.add, s, body.code or "", body.name or "")
-    return {**locs.summary(s), "names": _reveal(s)}
+    return {**locs.summary(s), "names": _names_if_open(request, s)}
 
 
 @router.put("/api/metals/locations/{code}", dependencies=[STEP_UP])
-def locations_edit(code: str, body: LocationIn, s: Session = Depends(get_session)):
+def locations_edit(request: Request, code: str, body: LocationIn, s: Session = Depends(get_session)):
     _loc_call(locs.update, s, code, body.name, body.code)
-    return {**locs.summary(s), "names": _reveal(s)}
+    return {**locs.summary(s), "names": _names_if_open(request, s)}
 
 
 @router.delete("/api/metals/locations/{code}", dependencies=[STEP_UP])
-def locations_delete(code: str, s: Session = Depends(get_session)):
+def locations_delete(request: Request, code: str, s: Session = Depends(get_session)):
     _loc_call(locs.delete, s, code)
-    return {**locs.summary(s), "names": _reveal(s)}
+    return {**locs.summary(s), "names": _names_if_open(request, s)}
 
 
 @router.post("/api/metals/locations/convert", dependencies=[STEP_UP])
-def locations_convert(s: Session = Depends(get_session)):
+def locations_convert(request: Request, s: Session = Depends(get_session)):
     made = _loc_call(locs.convert_plain, s)
-    return {**locs.summary(s), "names": _reveal(s), "converted": made}
+    return {**locs.summary(s), "names": _names_if_open(request, s), "converted": made}

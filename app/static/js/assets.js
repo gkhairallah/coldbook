@@ -145,11 +145,7 @@ window.AssetsMixin = function () {
       return `No cost recorded for ${this.metPieces(c.without_cost)} of ${(+c.pieces).toLocaleString()} (${this.oz(c.without_cost_oz)}).` +
              (c.with_cost ? " The gain covers only the pieces with a cost." : "");
     },
-    locLabel(code) {
-      if (!code) return "";
-      const n = this.locNames && this.locNames[code];
-      return n ? `${code} (${n})` : code;
-    },
+    locLabel(code) { return code || ""; },  // codes only: names appear in the Locations list alone, after a confirmation
     // ---- location codes ----
     async revealLocations() {
       try {
@@ -167,13 +163,17 @@ window.AssetsMixin = function () {
         document.addEventListener("visibilitychange", this._locVis);
       }
     },
-    hideLocations() { this.locNames = null; this.locForm = null; this.locEdit = null; clearTimeout(this._locT); },
+    hideLocations() {
+      const was = this.locNames !== null;
+      this.locNames = null; this.locForm = null; this.locEdit = null; clearTimeout(this._locT);
+      if (was) this.send("POST", "/api/metals/locations/hide").catch(() => {});
+    },
     async locSend(method, url, body) {
       this.locErr = "";
       try {
         const r = await this.send(method, url, body);
         this.met.locations = { codes: r.codes, plain_items: r.plain_items };
-        if (r.names) this.showLocNames(r.names);
+        if (r.names && this.locNames) this.showLocNames(r.names, Math.max(1, (this.locHideAt - Date.now()) / 1000));
         return r;
       } catch (e) { this.locErr = e.message; return null; }
     },

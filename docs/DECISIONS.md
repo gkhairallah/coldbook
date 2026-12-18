@@ -194,7 +194,7 @@ Where physical metals are kept is sensitive. The inventory is printed, exported,
 Plain text on each item (the old way); names encrypted inside the database, which backups would then carry.
 
 ### Decision
-Items carry a short code (`metalitem.location`). The list of codes is the `setting` row `metals:locations`. Each name is a keychain item `location:<CODE>` (service `coldbook`, one item per code, so Windows' 2,560-byte limit never matters). Names are returned only by step-up routes (`/api/metals/locations/*`, `/metals/print?names=1`), held in page memory only, and hidden again after five minutes.
+Items carry a short code (`metalitem.location`). The list of codes is the `setting` row `metals:locations`. Each name is a keychain item `location:<CODE>` (service `coldbook`, one item per code, so Windows' 2,560-byte limit never matters). Names are returned only after a password or passkey confirmation given for that purpose in the last minute (a sign-in or a confirmation already used for something else does not count; each reveal uses one up). The reveal opens a five-minute window for that session in which `/metals/print?names=1` and the location-change responses may include names; Hide names, leaving the page or the timer closes it. Pickers, filters and item rows always show codes only.
 
 ### Consequences
 - The database, backups, CSV exports, the count sheet, logs and screenshots show codes only.
