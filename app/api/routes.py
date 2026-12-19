@@ -9,7 +9,7 @@ from sqlmodel import Session, select
 
 from app.config import ROOT, get_settings
 from app.platform_info import P as PLATFORM_WORDS
-from app.db import get_session
+from app.db import get_engine, get_session
 from app.assets import ASSETS, ORDER
 from app.assets import CASH as CASH_CODES
 from app.models import CoinbaseAccount, CoinbaseTx, Setting, Source, SyncState, Transaction
@@ -25,6 +25,26 @@ templates = Jinja2Templates(directory=ROOT / "app" / "templates")
 templates.env.globals["P"] = PLATFORM_WORDS
 templates.env.globals["LEGAL"] = __import__("app.legal", fromlist=["legal"])
 templates.env.globals["DEMO"] = __import__("app.demo", fromlist=["demo"])
+
+
+def _assistant_on(request) -> bool:
+    """Show the Ask Coldbook button: the plugin is on, and this isn't a phone (unless phones are allowed)."""
+    from app import plugins
+
+    try:
+        with Session(get_engine()) as s:
+            if not plugins.is_on(s, "assistant"):
+                return False
+            if not getattr(request.state, "remote", False):
+                return True
+            from app.plugins.assistant import service
+
+            return service.phone_allowed(s)
+    except Exception:  # noqa: BLE001  a page must render even if this can't be read
+        return False
+
+
+templates.env.globals["ASSISTANT_ON"] = _assistant_on
 _prices = PriceService()
 
 
@@ -474,7 +494,8 @@ def _asset_version() -> str:
     """Changes whenever the CSS/JS change, so a reload never mixes new HTML with old styles."""
     static = ROOT / "app" / "static"
     files = [static / f for f in ("css/app.css", "js/app.js", "js/tax.js", "js/performance.js", "js/spending.js", "js/budgets.js", "js/accounts.js", "js/import-wizard.js", "js/pills.js", "js/pickers.js", "js/trade.js", "js/theme.js", "js/assets.js", "js/ownership.js", "js/help.js", "js/motion.js",
-                                              "js/lock.js", "js/mobile-nav.js", "js/phone.js", "js/plaid.js", "js/webauthn.js", "js/login.js", "js/security.js")]
+                                              "js/lock.js", "js/mobile-nav.js", "js/phone.js", "js/plaid.js", "js/webauthn.js", "js/login.js", "js/security.js",
+                                              "js/assistant.js")]
     return str(max(int(f.stat().st_mtime) for f in files if f.exists()))
 
 

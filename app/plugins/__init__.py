@@ -40,6 +40,23 @@ PLUGINS: dict[str, dict] = {
                    "on this computer.",
         "platforms": ["mac", "windows", "linux"],
     },
+    "assistant": {
+        "name": "Ask Coldbook",
+        "summary": "A chat panel on every page that answers questions about your own data, such as how your net "
+                   "worth changed and why, what you spent on what, how budgets are going, or which crypto lots turn "
+                   "long term soon. Anthropic's Claude writes the answers, with your own API key or Anthropic sign-in. It only reads: it "
+                   "can't change, buy or send anything.",
+        "warning": "This sends some of your data to Anthropic, a separate company, using your own API key or sign-in, every time "
+                   "you ask a question. What is sent: your question, the earlier questions and answers of the same "
+                   "conversation, and the results of the read-only lookups Claude asks for to answer it, which can "
+                   "include balances, account and payee names, transactions, holdings and tax figures. What is never "
+                   "sent: your keys, wallet addresses, xpubs, transaction hashes, property street addresses and metal "
+                   "locations. Each answer shows exactly what was sent. Anthropic's terms, privacy policy and prices "
+                   "apply (each question costs a few cents on your key; you can set a monthly cap). Answers can be "
+                   "wrong: check figures that matter on their page, and it is not tax, legal or investment advice. "
+                   "Your conversations are kept on this computer only.",
+        "platforms": ["mac", "windows", "linux"],
+    },
     "plaid": {
         "name": "Plaid bank connections",
         "summary": "Links your own bank, card and loan logins through Plaid, with your own free Plaid developer "
@@ -138,11 +155,11 @@ def put_plugin(pid: str, body: Toggle, request: Request, s: Session = Depends(ge
         raise HTTPException(404, "No such plugin")
     if body.enabled and not body.acknowledged:
         raise HTTPException(400, "Read and accept the plugin's warning first.")
-    if pid == "phone_access" and body.enabled:
+    if pid in ("phone_access", "assistant") and body.enabled:  # opens a way in, or sends data out
         from app.api.auth import require_recent_auth
 
         if getattr(request.state, "remote", False):
-            raise HTTPException(403, "Turn on Phone access from the computer Coldbook runs on")
+            raise HTTPException(403, f"Turn on {PLUGINS[pid]['name']} from the computer Coldbook runs on")
         require_recent_auth(request)
     set_on(s, pid, body.enabled)
     return {"plugins": listing(s)}

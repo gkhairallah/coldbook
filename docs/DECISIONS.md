@@ -237,6 +237,7 @@ Items carry a short code (`metalitem.location`). The list of codes is the `setti
 | 014 | Releases from a version tag | Accepted |
 | 015 | Metals location names in the OS keychain | Accepted |
 | 016 | Metals invoice documents inside the database | Accepted |
+| 017 | Chat assistant through read-only tools | Accepted |
 
 ## ADR-016: Metals invoice documents inside the database
 
@@ -255,3 +256,23 @@ Documents are rows in the user table `metaldoc` (`invoice`, `filename`, `mime`, 
 - Backups (scheduled, downloaded, before updates) carry the documents; the database grows by the files' size.
 - Deleting the last item of an invoice keeps its documents, listed as loose until removed. Renaming the invoice on its last item moves them along.
 - Reset Database removes them with everything else (a backup is taken first).
+
+## ADR-017: Chat assistant through read-only tools
+
+**Date:** 2026-12-19 · **Status:** Accepted · **Owner:** Maintainer
+
+### Context
+People want to ask questions across everything Coldbook holds. A language model can answer them, but it runs at another company, so this is the second place (after the AI import helper) where data leaves the computer, and its answers must match the pages.
+
+### Alternatives Considered
+- Give the model the database (a SQL tool): flexible, but it would see every column, including ones that must never leave, and re-derive rules (ownership shares, wallet moves, lot matching) that the services already get right.
+- Send a full snapshot with every question: costly, and sends far more than most questions need.
+
+### Decision
+An optional plugin (`app/plugins/assistant`), off by default, with the user's own Anthropic key (the Keychain item shared with the AI import helper), or instead the user's own `ant auth login` sign-in on the same computer: each request asks `ant auth print-credentials --access-token` for a short-lived token, kept in memory a few minutes and sent as a Bearer token, so no key is stored. Signing in through a Claude subscription (Pro/Max) is not offered: Anthropic doesn't allow third-party apps to use subscription logins. The model gets a fixed set of read-only tools that call the existing services (`networth`, `portfolio`, `history`, `performance`, `spending`, `ledger.list_tx`, `budgets`, `tax_report`) and return compact JSON. Every result passes `privacy.clean`, which drops address, xpub, hash, reference and street-address fields and hides anything that looks like a key, an address or a hash, so they can't be sent even by mistake. The server runs the tool loop (at most 12 tool calls, a monthly cost cap, Stop) and streams the answer to the panel as Server-Sent Events; the browser never talks to Anthropic, and the CSP stays `connect-src 'self'`. Earlier turns are resent as text only. Each answer stores exactly what was sent, shown under "What was sent". Answers are rendered from a Markdown subset with `textContent`: no HTML, links or images. Turning it on needs step-up; it is refused from a phone unless allowed. Demo mode uses a scripted stand-in with no network.
+
+### Consequences
+- Figures in answers are the pages' figures; a question no tool covers gets "not available" rather than a guess.
+- New tools must go through `privacy.clean` and the leak test in `tests/test_assistant.py`.
+- Conversations are user data (`assistantconversation`, `assistantmessage`), trimmed by the retention setting and removed by Reset Database.
+- Making changes later will be proposals the user applies through the existing endpoints, never direct writes; money-moving actions stay out of reach.
