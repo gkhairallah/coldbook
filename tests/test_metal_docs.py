@@ -145,7 +145,7 @@ def test_demo_blocks_document_changes(monkeypatch):
 
 
 def test_inventory_lives_on_accounts_and_setup_in_settings(client):
-    """0.14.0: the inventory is the Metals tab of the Accounts page; Settings keeps only the setup."""
+    """0.14.1: the inventory is the Metals tab of the Accounts page; Settings keeps only the setup."""
     acc = client.get("/accounts").text
     assert "showTab('metals')" in acc and "assets.js" in acc
     assert 'id="met-form"' in acc and "/api/metals/export.csv" in acc and "attachDoc(" in acc and "updateAllPcgs()" in acc

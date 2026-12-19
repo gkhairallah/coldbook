@@ -13,8 +13,8 @@ ROOT = Path(__file__).resolve().parent.parent
 
 RELEASES: list[dict] = [
     {
-        "version": "0.14.0",
-        "build": 52,
+        "version": "0.14.1",
+        "build": 53,
         "date": "2026-12-19",
         "title": "Metals move to the Accounts page",
         "highlights": [
