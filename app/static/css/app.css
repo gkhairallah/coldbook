@@ -2435,3 +2435,7 @@ html.light .ask-sent { background: rgb(0 0 0 / 0.3); }
 
 .ask-set-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 10px; }
 .ask-set { display: flex; flex-direction: column; gap: 5px; font-size: 12px; color: var(--color-fg-2); }
+/* Home net worth: link from Precious metals to Accounts → Metals (0.14.1) */
+.nw-acct.nw-more { text-decoration: none; border-top: 1px dashed var(--color-line); margin-top: 4px; padding-top: 8px; }
+.nw-acct.nw-more:hover span { color: var(--color-fg); }
+.met-stats { margin-top: 22px; }

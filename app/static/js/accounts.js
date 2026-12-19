@@ -100,7 +100,7 @@
           const raw = location.hash.replace(/^#/, ""), cut = raw.indexOf("?");
           const [name, id] = (cut < 0 ? raw : raw.slice(0, cut)).split("/");
           if (name === "excel") { if (!this.xl) this.openExcel(["template", "import", "link"].includes(id) ? id : ""); return; }
-          const tab = name === "transactions" ? "transactions" : "accounts";
+          const tab = ["transactions", "metals"].includes(name) ? name : "accounts";
           if (tab === "transactions" && cut >= 0) { this.filterFromLink(new URLSearchParams(raw.slice(cut + 1))); return; }
           if (tab !== this.tab) this.showTab(tab, false);
           else if (tab === "transactions" && !this.txLoaded) this.loadTx();
@@ -129,7 +129,12 @@
           this.entMenu = false;
           if (push) history.replaceState(null, "", "#" + tab);
           if (tab === "transactions" && !this.txLoaded) this.loadTx();
+          if (tab === "metals" && !this.met) this.loadMetals();
         },
+        async loadMetals() {
+          try { this.applyMetals(await api("/api/metals")); } catch (e) { this.say(e.message); }
+        },
+
         closeTop() {
           if (this.pk) this.pkClose();
           else if (this.xl) this.closeExcel();
@@ -139,6 +144,8 @@
           else if (this.formOpen) this.closeForm();
           else if (this.acctDel) this.acctDel = null;
           else if (this.acctForm) this.acctForm = null;
+          else if (this.metImport) this.cancelMetImport();
+          else if (this.metForm) this.metForm = null;
           else if (this.det) this.closeAccount();
         },
         say(msg) {
@@ -943,6 +950,31 @@
         ...window.ColdbookImportWizard(api, H),
         // The category and tag pickers, and the pills (pickers.js, pills.js).
         ...window.ColdbookPickers(api),
+        // The Metals tab: the precious metals inventory (assets.js, shared with Settings → Precious metals),
+        // with the few helpers it expects from the dashboard.
+        ...(window.AssetsMixin ? window.AssetsMixin() : {}),
+        getJSON(url) { return api(url); },
+        send(method, url, body) { return api(url, method, body === undefined ? undefined : body); },
+        notify(msg) { this.say(msg); },
+        usd(v, d = 2) { return this.cash(v, "USD", d); },
+        usdCents(x) { return this.discreet || x == null ? "" : this.cash(x).slice(-3); },
+        loadNetworth() {},  // no net worth card on this page
+        loadAssets() { return this.loadMetals(); },  // after a location change: only the metals live here
+        relTime(iso) {
+          if (!iso) return "";
+          const s = (new Date(iso) - Date.now()) / 1000, a = Math.abs(s);
+          const rtf = new Intl.RelativeTimeFormat("en", { numeric: "auto" });
+          if (a < 45) return "just now";
+          if (a < 3600) return rtf.format(Math.round(s / 60), "minute");
+          if (a < 86400) return rtf.format(Math.round(s / 3600), "hour");
+          return rtf.format(Math.round(s / 86400), "day");
+        },
+        // Print the count sheet with location names: the names are asked for (password or passkey) first.
+        async printNamed() {
+          if (!this.locNames) await this.revealLocations();
+          if (!this.locNames) return;
+          if (!window.open("/metals/print?names=1", "_blank", "noopener")) this.say("Your browser blocked the new tab: click Print with location names again");
+        },
       };
     });
   });

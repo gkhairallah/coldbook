@@ -100,6 +100,7 @@
   <script src="/static/js/import-wizard.js?v={{ v }}" defer></script>
   <script src="/static/js/pills.js?v={{ v }}" defer></script>
   <script src="/static/js/pickers.js?v={{ v }}" defer></script>
+  <script src="/static/js/assets.js?v={{ v }}" defer></script>
   <script src="/static/js/accounts.js?v={{ v }}" defer></script>
   <script src="/static/vendor/alpine.min.js" defer></script>
 </head>
@@ -115,7 +116,7 @@
         <div class="flex items-center gap-3 enter" style="--i:0">
           <div class="leading-tight">
             <div class="page-title text-[15px] font-semibold tracking-tight">Accounts</div>
-            <div class="page-sub m-hide text-[12px] text-fg-3">Balances and transactions you keep yourself</div>
+            <div class="page-sub m-hide text-[12px] text-fg-3">Balances, transactions and metals you keep yourself</div>
           </div>
           {% if DEMO.ACTIVE %}<a class="m-only demo-badge" href="/#settings/demo" title="You're looking at made-up sample data, not your own">Demo data</a>{% endif %}
         </div>
@@ -131,6 +132,7 @@
         <div class="seg ac-tabs" role="group" aria-label="What to show">
           <button type="button" :aria-pressed="tab === 'accounts' ? 'true' : 'false'" @click="showTab('accounts')">Accounts</button>
           <button type="button" :aria-pressed="tab === 'transactions' ? 'true' : 'false'" @click="showTab('transactions')">Transactions</button>
+          <button type="button" :aria-pressed="tab === 'metals' ? 'true' : 'false'" @click="showTab('metals')">Metals</button>
         </div>
         <div class="view-seg" role="group" aria-label="Whose balances to show" x-show="tab === 'accounts'" @click.outside="entMenu = false" @keydown.escape="entMenu = false">
           <button type="button" :aria-pressed="view === 'all' ? 'true' : 'false'" @click="setView('all')" title="Full balances of every account">All</button>
@@ -153,11 +155,11 @@
             <a class="ent-foot" href="/#settings/ownership" x-show="entities.length < 2">Add a business in Settings →</a>
           </div>
         </div>
-        <a class="m-hide btn btn-ghost ac-spend-btn" href="/spending" title="Where your money came from and went, against earlier periods">
+        <a x-show="tab !== 'metals'" class="m-hide btn btn-ghost ac-spend-btn" href="/spending" title="Where your money came from and went, against earlier periods">
           <svg class="size-[18px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 20V10M12 20V4M19 20v-7"/></svg>
           See spending
         </a>
-        <button type="button" class="btn btn-ghost ac-xl-btn" @click="openExcel()" title="Use an Excel workbook: template, import, export, or a linked workbook">
+        <button type="button" x-show="tab !== 'metals'" class="btn btn-ghost ac-xl-btn" @click="openExcel()" title="Use an Excel workbook: template, import, export, or a linked workbook">
           <svg class="size-[18px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="4" width="17" height="16" rx="2.5"/><path d="M3.5 9.5h17M3.5 14.5h17M9.5 9.5V20"/></svg>
           Excel
           <span class="ac-xl-dot" x-show="xlLinked" x-cloak title="A workbook is linked"></span>
@@ -283,6 +285,14 @@
     </div>
 
     <!-- ============================ Transactions ============================ -->
+    <!-- ============================ Metals ============================= -->
+    <div x-show="tab === 'metals' && !loading" x-cloak>
+      <template x-if="!met">
+        <div class="card p-7 sm:p-8 mb-5"><div class="skeleton h-4 w-24 mb-6"></div><div class="skeleton h-14 w-72 mb-4"></div><div class="skeleton h-5 w-56"></div></div>
+      </template>
+      {% include "_metals.html" %}
+    </div>
+
     <div x-show="tab === 'transactions' && !loading" x-cloak>
 
       <template x-if="noAccounts">

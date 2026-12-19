@@ -13,14 +13,27 @@ ROOT = Path(__file__).resolve().parent.parent
 
 RELEASES: list[dict] = [
     {
-        "version": "0.14.0",
-        "build": 52,
+        "version": "0.14.2",
+        "build": 54,
         "date": "2026-12-19",
         "title": "Ask Coldbook",
         "highlights": [
             ("Ask Coldbook", "A new optional plugin (Settings → Plugins) adds an Ask button to every page. Ask a question about your own data, such as why your net worth changed this quarter, what you spent most on last month, how your budgets are going or which crypto lots turn long term soon, and Anthropic's Claude answers from Coldbook's own figures, with your own API key, or with the Anthropic sign-in you made on this computer with the ant command (no key to paste). It only reads: it can't change, buy or send anything."),
             ("You see what was sent", "Each answer shows which lookups it used, what it cost, and under What was sent exactly what left your computer. Keys, wallet addresses, xpubs, transaction hashes, property addresses and metal locations are never sent."),
             ("Costs under control", "Pick the model, set a monthly cap (it starts at $20), and choose how long conversations are kept on this computer (90 days unless you change it). It works on this computer only, unless you allow it from your phone."),
+        ],
+        "fixes": [],
+    },
+    {
+        "version": "0.14.1",
+        "build": 53,
+        "date": "2026-12-19",
+        "title": "Metals move to the Accounts page",
+        "highlights": [
+            ("A Metals tab on Accounts", "Your coins and bars now live on the Accounts page, on a Metals tab next to Accounts and Transactions: their value, adding and editing items, invoices and their documents, the count sheet, CSV import and export, and updating values from PCGS. Nothing about your items changed; they only moved."),
+            ("Settings keeps the setup", "Settings → Precious metals now holds only the setup: the names behind your location codes, the PCGS token, and platinum and palladium prices."),
+            ("Straight from Home", "Open Precious metals in the net worth breakdown on Home and a link takes you to the Metals tab."),
+            ("Print with names, one step", "Print with location names on the Metals tab asks for your password or passkey, then opens the count sheet with names, without a trip to Settings first."),
         ],
         "fixes": [],
     },
