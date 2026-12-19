@@ -5,13 +5,21 @@ It is written through a write-only endpoint, never returned and never logged.
 
 Settings are rows in `setting`: assistant:model, assistant:cap_usd (monthly cap in dollars, 0 = none),
 assistant:keep_days (how long conversations are kept, 0 = until you delete them), assistant:phone ("1" = may be
-used from a phone through the Phone access plugin). Usage per month is assistant:usage:YYYY-MM (JSON).
+used from a phone through the Phone access plugin), assistant:auth ("ant" = use the person's own `ant auth login`
+instead of a stored key; absent = the key). Usage per month is assistant:usage:YYYY-MM (JSON).
 """
 from __future__ import annotations
 
 import json
+import os
 import re
+import shutil
+import subprocess
+import sys
+import threading
+import time
 from datetime import datetime, timedelta, timezone
+from pathlib import Path
 
 from sqlmodel import Session, delete, select
 
@@ -82,6 +90,81 @@ def save_key(key: str) -> None:
 
 def remove_key() -> None:
     _keychain().delete(KEY_ITEM)
+
+
+# ---- the ant sign-in ------------------------------------------------------------------------------------------
+# Instead of a pasted key, Coldbook can use the person's own `ant auth login` (Claude Console sign-in on this
+# computer, billed to their API account like a key). Each request asks `ant` for a short-lived access token,
+# which is kept in memory only, a few minutes at most, and never written anywhere.
+
+AUTHS = ("key", "ant")
+ANT_TTL = 240  # seconds a token is reused before asking ant again (ant refreshes it when needed)
+_ant_cache: dict = {"token": None, "at": 0.0}
+_ant_lock = threading.Lock()
+
+
+def ant_path() -> str | None:
+    """Where the ant CLI is. The login agent's PATH is short, so the usual install places are tried too."""
+    found = shutil.which("ant")
+    if found:
+        return found
+    home = Path.home()
+    places = [home / ".local/bin/ant", home / ".ant/bin/ant", home / "bin/ant", Path("/opt/homebrew/bin/ant"),
+              Path("/usr/local/bin/ant")]
+    if sys.platform == "win32":
+        local = Path(os.environ.get("LOCALAPPDATA") or home / "AppData/Local")
+        places = [home / ".local/bin/ant.exe", local / "Programs/ant/ant.exe", local / "ant/ant.exe",
+                  home / ".ant/bin/ant.exe"]
+    for p in places:
+        if p.is_file() and os.access(p, os.X_OK):
+            return str(p)
+    return None
+
+
+class AntError(Exception):
+    """Something to tell the person about the ant sign-in. Never holds a token."""
+
+
+def ant_token(fresh: bool = False) -> str:
+    with _ant_lock:
+        if not fresh and _ant_cache["token"] and time.monotonic() - _ant_cache["at"] < ANT_TTL:
+            return _ant_cache["token"]
+        exe = ant_path()
+        if not exe:
+            raise AntError("Coldbook couldn't find the ant command on this computer. Install it from "
+                           "platform.claude.com (Your own machine), then run: ant auth login")
+        env = {k: v for k, v in os.environ.items() if k not in ("ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN")}
+        try:
+            r = subprocess.run([exe, "auth", "print-credentials", "--access-token"], capture_output=True,
+                               text=True, timeout=30, env=env, stdin=subprocess.DEVNULL)
+        except subprocess.TimeoutExpired:
+            raise AntError("ant took too long to answer. Try again, or run: ant auth status") from None
+        except OSError:
+            raise AntError("Coldbook couldn't run the ant command. Run ant auth status in a terminal.") from None
+        token = (r.stdout or "").strip()
+        if r.returncode != 0 or not token or len(token) > 8000 or re.search(r"\s", token) or token.startswith("{"):
+            # stderr isn't shown: it could hold account details.
+            raise AntError("You're not signed in to Anthropic on this computer, or the sign-in has expired. "
+                           "Run this in a terminal: ant auth login")
+        _ant_cache.update(token=token, at=time.monotonic())
+        return token
+
+
+def forget_ant_token() -> None:
+    with _ant_lock:
+        _ant_cache.update(token=None, at=0.0)
+
+
+def auth(s: Session) -> str:
+    v = _get(s, "assistant:auth")
+    return v if v in AUTHS else "key"
+
+
+def set_auth(s: Session, value: str) -> None:
+    if value not in AUTHS:
+        raise ValueError("Choose an API key or your ant sign-in.")
+    _put(s, "assistant:auth", None if value == "key" else value)
+    forget_ant_token()
 
 
 # ---- settings -----------------------------------------------------------------------------------------------
@@ -218,6 +301,8 @@ def status(s: Session, remote: bool = False) -> dict:
     from app import demo, plugins
 
     return {"plugin_on": plugins.is_on(s, PLUGIN), "key_saved": api_key() is not None or demo.ACTIVE,
+            "auth": auth(s), "ant_found": ant_path() is not None,
+            "ready": demo.ACTIVE or (api_key() is not None if auth(s) == "key" else ant_path() is not None),
             "demo": demo.ACTIVE, "model": model(s), "default_model": DEFAULT_MODEL, "models": MODELS,
             "model_priced": price_of(model(s))[1], "cap_usd": cap(s), "keep_days": keep_days(s),
             "keep_choices": list(KEEP_CHOICES), "phone": phone_allowed(s), "remote": remote,

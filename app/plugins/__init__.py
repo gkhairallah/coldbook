@@ -44,9 +44,9 @@ PLUGINS: dict[str, dict] = {
         "name": "Ask Coldbook",
         "summary": "A chat panel on every page that answers questions about your own data, such as how your net "
                    "worth changed and why, what you spent on what, how budgets are going, or which crypto lots turn "
-                   "long term soon. Anthropic's Claude writes the answers, with your own API key. It only reads: it "
+                   "long term soon. Anthropic's Claude writes the answers, with your own API key or Anthropic sign-in. It only reads: it "
                    "can't change, buy or send anything.",
-        "warning": "This sends some of your data to Anthropic, a separate company, using your own API key, every time "
+        "warning": "This sends some of your data to Anthropic, a separate company, using your own API key or sign-in, every time "
                    "you ask a question. What is sent: your question, the earlier questions and answers of the same "
                    "conversation, and the results of the read-only lookups Claude asks for to answer it, which can "
                    "include balances, account and payee names, transactions, holdings and tax figures. What is never "

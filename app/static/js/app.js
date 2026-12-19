@@ -67,7 +67,7 @@
       nw: null, nwOpen: null, nwDismissed: localStorage.getItem("nwDismissed") === "1",
       cp: { plugin: false, connected: false, accounts: [] }, cpDetails: "", plugins: [], pluginAck: {}, pluginOpen: {}, fold: (() => { try { return JSON.parse(localStorage.getItem("coldbook:fold") || "{}") || {}; } catch (_) { return {}; } })(),
       aiImp: { plugin_on: false, key_saved: false, model: "", default_model: "" }, aiErr: "",
-      ask: { key_saved: false, models: {}, model: "", cap_usd: 0, keep_days: 90, phone: false, usage: null }, askErr: "",   // Ask Coldbook plugin settings (never the key)   // the AI import helper plugin (never the key itself)
+      ask: { key_saved: false, models: {}, model: "", cap_usd: 0, keep_days: 90, phone: false, usage: null, auth: "key", ant_found: false }, askErr: "", askAnt: null,   // Ask Coldbook plugin settings (never the key)   // the AI import helper plugin (never the key itself)
       discreet: localStorage.getItem("discreet") === "1",
       hideZero: localStorage.getItem("hideZero") === "1",  // Settings → Appearance: hide empty accounts/coins
       propData: { properties: [], rentcast: {}, copilot_candidates: [] }, propOpen: null, propAdding: false,
@@ -466,9 +466,15 @@
         try { this.ask = await this.send("DELETE", "/api/settings/assistant/key"); this.aiImp.key_saved = false; this.notify("API key removed"); }
         catch (e) { this.notify(e.message); }
       },
+      async checkAnt() {
+        this.busy = true; this.askAnt = null;
+        try { this.askAnt = await this.send("POST", "/api/assistant/ant-check"); }
+        catch (e) { this.askAnt = { ok: false, error: e.message }; }
+        finally { this.busy = false; }
+      },
       async saveAsk(fields) {
         this.busy = true; this.askErr = "";
-        try { this.ask = await this.send("PUT", "/api/settings/assistant", fields); this.notify(fields.api_key ? "API key saved" : "Saved"); }
+        try { this.ask = await this.send("PUT", "/api/settings/assistant", fields); this.notify(fields.api_key ? "API key saved" : "Saved"); if (fields.auth) { this.askAnt = null; if (fields.auth === "ant") this.checkAnt(); } }
         catch (e) { this.askErr = e.message; try { this.ask = await this.getJSON("/api/assistant/status"); } catch (_) {} }
         finally { this.busy = false; }
       },

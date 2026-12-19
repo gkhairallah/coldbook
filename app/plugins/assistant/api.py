@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import StreamingResponse
@@ -41,13 +42,15 @@ class AssistantSettings(BaseModel):
     cap_usd: float | None = None
     keep_days: int | None = None
     phone: bool | None = None
+    auth: Literal["key", "ant"] | None = None
 
 
 @router.put("/api/settings/assistant")
 def put_settings(body: AssistantSettings, request: Request, s: Session = Depends(get_session)):
     """The key (to the Keychain, never returned), the model, the monthly cap, how long to keep conversations, and
-    whether a phone may use it. The key and the phone switch need a fresh password or passkey, from this computer."""
-    if body.api_key is not None or body.phone:
+    whether a phone may use it, and whether to use the key or the person's own `ant auth login`. The key, the phone
+    switch and turning on the ant sign-in need a fresh password or passkey, from this computer."""
+    if body.api_key is not None or body.phone or body.auth == "ant":
         if _remote(request):
             raise HTTPException(403, "Change this on the computer Coldbook runs on.")
         require_recent_auth(request)
@@ -62,11 +65,30 @@ def put_settings(body: AssistantSettings, request: Request, s: Session = Depends
             service.set_keep_days(s, body.keep_days)
         if body.phone is not None:
             service.set_phone(s, body.phone)
+        if body.auth is not None:
+            service.set_auth(s, body.auth)
     except ValueError as exc:
         raise HTTPException(422, str(exc)) from None
     except Exception:
         raise HTTPException(503, f"The {P['keystore']} could not be written") from None
     return service.status(s, _remote(request))
+
+
+@router.post("/api/assistant/ant-check")
+def ant_check(request: Request, s: Session = Depends(get_session)):
+    """Asks ant for a fresh token to see whether the sign-in works. Says yes or no; the token never leaves here."""
+    _guard(request, s)
+    if _remote(request):
+        raise HTTPException(403, "Check this on the computer Coldbook runs on.")
+    from app import demo
+
+    if demo.ACTIVE:
+        return {"ok": False, "error": "Demo mode doesn't use a sign-in."}
+    try:
+        service.ant_token(fresh=True)
+    except service.AntError as exc:
+        return {"ok": False, "error": str(exc)}
+    return {"ok": True, "error": None}
 
 
 @router.delete("/api/settings/assistant/key")

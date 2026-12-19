@@ -71,6 +71,11 @@ def make_provider(s: Session, stop_ev: threading.Event):
 
     if demo.ACTIVE:
         return providers.Demo(stop_ev)
+    if service.auth(s) == "ant":
+        try:
+            return providers.Anthropic(stop=stop_ev, token=service.ant_token())
+        except service.AntError as exc:
+            raise providers.ProviderError(str(exc)) from None
     key = service.api_key()
     if not key:
         raise providers.ProviderError("Save your Anthropic API key in Settings → Plugins → Ask Coldbook first.")

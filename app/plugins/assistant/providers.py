@@ -50,12 +50,14 @@ def _error_for(code: int, model: str) -> str:
 class Anthropic:
     name = "anthropic"
 
-    def __init__(self, key: str, stop: threading.Event | None = None):
-        self.key = key
+    def __init__(self, key: str | None = None, stop: threading.Event | None = None, token: str | None = None):
+        self.key = key      # an API key (x-api-key) ...
+        self.token = token  # ... or a short-lived access token from the person's `ant auth login` (Bearer)
         self.stop = stop or threading.Event()
 
     def _headers(self) -> dict:
-        return {"x-api-key": self.key, "anthropic-version": API_VERSION, "content-type": "application/json",
+        auth = {"authorization": "Bearer " + self.token} if self.token else {"x-api-key": self.key or ""}
+        return {**auth, "anthropic-version": API_VERSION, "content-type": "application/json",
                 "accept": "text/event-stream"}
 
     def stream(self, body: dict):
@@ -70,6 +72,12 @@ class Anthropic:
                             continue
                         if r.status_code >= 400:
                             r.read()
+                            if r.status_code == 401 and self.token:
+                                from app.plugins.assistant import service
+
+                                service.forget_ant_token()
+                                raise ProviderError("Anthropic didn't accept your sign-in. It may have expired: run "
+                                                    "ant auth login in a terminal, then ask again.")
                             raise ProviderError(_error_for(r.status_code, body.get("model", "")))
                         yield from self._events(r)
                         return

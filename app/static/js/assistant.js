@@ -162,7 +162,7 @@
   async function ask() {
     const q = input.value.trim();
     if (!q || busy) return;
-    if (st && !st.key_saved) { setNote("Add your Anthropic API key first: Settings → Plugins → Ask Coldbook.", true); return; }
+    if (st && !st.ready) { setNote(notReady(), true); return; }
     if (list.querySelector(".ask-empty")) list.replaceChildren();
     input.value = ""; grow();
     userMsg(q);
@@ -298,9 +298,14 @@
 
   // ---- status and open/close ------------------------------------------------------------
   function setNote(text, warn) { note.textContent = text; note.classList.toggle("is-warn", !!warn); }
+  function notReady() {
+    return st.auth === "ant"
+      ? "Install ant and run ant auth login in a terminal, or switch to an API key in Settings → Plugins → Ask Coldbook."
+      : "Add your Anthropic API key in Settings → Plugins → Ask Coldbook to start.";
+  }
   function updateNote() {
     if (!st) return;
-    if (!st.key_saved) return setNote("Add your Anthropic API key in Settings → Plugins → Ask Coldbook to start.", true);
+    if (!st.ready) return setNote(notReady(), true);
     if (st.over_cap) return setNote(`This month's cap of ${usd(st.cap_usd)} is reached. Change it in Settings → Plugins.`, true);
     const spent = st.usage ? st.usage.cost_usd : 0;
     setNote((st.demo ? "Demo mode: scripted answers from the sample data. " : "Answers can be wrong: check figures that matter on their page. ")

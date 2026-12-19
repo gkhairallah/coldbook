@@ -398,3 +398,101 @@ def test_phones_are_refused_unless_allowed(client, monkeypatch):  # noqa: F811
     assert client.get("/api/assistant/conversations").status_code == 200
     # the key can't be changed from a phone even then
     assert client.put("/api/settings/assistant", json={"api_key": "sk-ant-api03-" + "z" * 40}, headers=H).status_code == 403
+
+
+# ---------------------------------------------------------------------------
+# The ant sign-in instead of a key
+# ---------------------------------------------------------------------------
+
+
+class _Ran:
+    def __init__(self, out="tok-abc.def_123", code=0):
+        self.stdout, self.stderr, self.returncode = out, "account jane@example.com", code
+
+
+def _fake_ant(monkeypatch, out="tok-abc.def_123", code=0, calls=None):
+    calls = calls if calls is not None else []
+
+    def run(args, **kw):
+        calls.append((args, kw.get("env") or {}))
+        return _Ran(out, code)
+
+    monkeypatch.setattr(service, "ant_path", lambda: "/usr/local/bin/ant")
+    monkeypatch.setattr(service.subprocess, "run", run)
+    service.forget_ant_token()
+    return calls
+
+
+def test_ant_token_is_asked_for_cached_and_never_needs_a_key(monkeypatch):
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "sk-ant-should-not-be-passed-000000")
+    calls = _fake_ant(monkeypatch)
+    assert service.ant_token() == "tok-abc.def_123"
+    assert service.ant_token() == "tok-abc.def_123"
+    assert len(calls) == 1  # reused from memory
+    args, env = calls[0]
+    assert args[1:] == ["auth", "print-credentials", "--access-token"]
+    assert "ANTHROPIC_API_KEY" not in env  # a key in the environment would shadow the sign-in
+    service.ant_token(fresh=True)
+    assert len(calls) == 2
+    service.forget_ant_token()
+
+
+@pytest.mark.parametrize("out,code", [("", 1), ('{"access_token": "x"}', 0), ("two words", 0)])
+def test_ant_not_signed_in_says_how_and_shows_no_output(monkeypatch, out, code):
+    _fake_ant(monkeypatch, out, code)
+    with pytest.raises(service.AntError) as e:
+        service.ant_token()
+    assert "ant auth login" in str(e.value) and "jane" not in str(e.value)
+
+
+def test_ant_missing_says_how_to_install(monkeypatch):
+    monkeypatch.setattr(service, "ant_path", lambda: None)
+    service.forget_ant_token()
+    with pytest.raises(service.AntError) as e:
+        service.ant_token()
+    assert "couldn't find the ant command" in str(e.value)
+
+
+def test_token_goes_as_bearer_and_401_forgets_it(monkeypatch):
+    seen = {}
+
+    def handler(req):
+        seen["h"] = req.headers
+        return httpx.Response(401, json={})
+
+    monkeypatch.setattr(providers, "_transport", httpx.MockTransport(handler))
+    _fake_ant(monkeypatch)
+    service.ant_token()
+    with pytest.raises(providers.ProviderError) as e:
+        list(providers.Anthropic(token="tok-abc.def_123").stream({"model": "claude-opus-5-5", "messages": []}))
+    assert seen["h"]["authorization"] == "Bearer tok-abc.def_123" and "x-api-key" not in seen["h"]
+    assert "ant auth login" in str(e.value) and "tok-" not in str(e.value)
+    assert service._ant_cache["token"] is None
+
+
+def test_choosing_ant_sign_in_then_chatting_with_it(client, monkeypatch):  # noqa: F811
+    _on(client)
+    _fake_ant(monkeypatch)
+    r = client.put("/api/settings/assistant", json={"auth": "ant"}, headers=H)
+    assert r.status_code == 200 and r.json()["auth"] == "ant" and r.json()["ready"] is True
+    assert client.put("/api/settings/assistant", json={"auth": "other"}, headers=H).status_code == 422
+    chk = client.post("/api/assistant/ant-check", headers=H).json()
+    assert chk == {"ok": True, "error": None} and "tok-" not in json.dumps(chk)
+    seen = {}
+
+    def handler(req):
+        seen["auth"] = req.headers.get("authorization")
+        return httpx.Response(200, content=_sse([
+            {"type": "message_start", "message": {"usage": {"input_tokens": 10, "output_tokens": 1}}},
+            {"type": "content_block_start", "index": 0, "content_block": {"type": "text", "text": ""}},
+            {"type": "content_block_delta", "index": 0, "delta": {"type": "text_delta", "text": "Hi."}},
+            {"type": "content_block_stop", "index": 0},
+            {"type": "message_delta", "delta": {"stop_reason": "end_turn"}, "usage": {"output_tokens": 2}},
+            {"type": "message_stop"}]), headers={"content-type": "text/event-stream"})
+
+    monkeypatch.setattr(providers, "_transport", httpx.MockTransport(handler))
+    r = client.post("/api/assistant/chat", json={"question": "hi"}, headers=H)
+    assert '"done"' in r.text and seen["auth"] == "Bearer tok-abc.def_123"
+    assert "tok-abc" not in r.text
+    assert client.put("/api/settings/assistant", json={"auth": "key"}, headers=H).json()["auth"] == "key"
+    service.forget_ant_token()
