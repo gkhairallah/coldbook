@@ -207,6 +207,10 @@
                       <span class="num text-fg-2 ml-auto shrink-0" x-text="usd(a.value)"></span>
                     </div>
                   </template>
+                  <a class="nw-acct nw-more" href="/accounts#metals" x-show="b.id === 'metals'">
+                    <span class="text-fg-2">Coins and bars, one by one</span>
+                    <span class="text-fg-3 ml-auto shrink-0">Accounts → Metals →</span>
+                  </a>
                 </div>
               </div>
             </template>
@@ -1181,230 +1185,14 @@
               </section>
             </div>
             <div x-show="setTab === 'metals'" class="space-y-8 settings-pane">
-              <div><div class="settings-h">Precious metals</div><p class="settings-p">Coins and bars you keep yourself, valued at today's spot price for the pure metal they contain.</p></div>
+              <div><div class="settings-h">Precious metals</div><p class="settings-p">Setup for your metals: where they are kept, the PCGS price guide and prices the free feed doesn't cover. The coins and bars themselves are on the Accounts page.</p></div>
               <template x-if="met">
               <div class="space-y-8">
               <section>
-                <div class="eyebrow mb-3">Value</div>
-                <div class="rounded-2xl border border-line bg-white/[0.02] p-4">
-                  <div class="flex flex-wrap items-end gap-x-8 gap-y-3">
-                    <div><div class="text-[12px] text-fg-3">Total value</div><div class="text-[24px] font-semibold tracking-tight num" x-text="usd(met.total_usd)"></div></div>
-                    <div x-show="met.melt_usd !== met.total_usd"><div class="text-[12px] text-fg-3">Metal alone (melt)</div><div class="text-[15px] font-semibold num" x-text="usd(met.melt_usd)"></div></div>
-                    <div x-show="met.gain_usd != null"><div class="text-[12px] text-fg-3" x-text="met.cost_coverage.without_cost ? 'Gain on pieces with a cost' : 'Gain vs. what you paid'"></div><div class="text-[15px] font-semibold num" :class="met.gain_usd < 0 ? 'text-danger' : 'text-in'" x-text="(met.gain_usd >= 0 ? '+' : '') + usd(met.gain_usd)"></div></div>
-                    <template x-for="b in met.by_metal" :key="b.metal">
-                      <div><div class="text-[12px] text-fg-3 flex items-center gap-1.5"><span class="nw-dot" :style="`background:${b.color}`"></span><span x-text="b.label"></span></div><div class="text-[13.5px] num money" x-text="oz(b.fine_oz) + ' · ' + usd(b.value_usd, 0)"></div></div>
-                    </template>
-                  </div>
-                  <div class="mt-3 text-[12px]" :class="met.cost_coverage.without_cost ? 'text-amber-300' : 'text-fg-3'" x-show="met.items.length" x-text="metCoverage()"></div>
-                  <div class="mt-4 pt-3 border-t border-line flex flex-wrap items-center gap-x-5 gap-y-2 text-[12px] text-fg-3">
-                    <template x-for="k in ['gold', 'silver']" :key="k">
-                      <span x-show="met.spot[k]"><span class="capitalize" x-text="k"></span> <span class="num text-fg-2" x-text="met.spot[k] ? usd(met.spot[k].price) + '/oz' : ''"></span> <span x-text="met.spot[k] && met.spot[k].as_of ? '· ' + relTime(met.spot[k].as_of) : ''"></span></span>
-                    </template>
-                    <span x-show="!met.spot.gold" class="text-amber-300">No gold price yet</span>
-                    <button class="text-fg-2 hover:text-fg font-semibold ml-auto" :disabled="metBusy" @click="refreshMetals()" x-text="metBusy ? 'Updating…' : 'Update prices'"></button>
-                  </div>
-                  <div class="mt-2 text-[12px] text-amber-300" x-show="met.unpriced.length" x-text="'No price for ' + met.unpriced.join(', ') + ' yet: enter one below.'"></div>
-                </div>
-              </section>
-
-              <section>
-                <div class="flex items-center justify-between mb-3">
-                  <div class="eyebrow">Inventory</div>
-                  <button class="btn btn-ghost !h-8" x-show="!metForm" @click="newMetal()">+ Add item</button>
-                </div>
-                <div class="rounded-2xl border border-line bg-white/[0.02] p-4 space-y-1">
-                  <template x-if="metForm">
-                    <form id="met-form" class="met-form rounded-xl border border-line bg-white/[0.03] p-3.5 space-y-3" @submit.prevent="saveMetal()">
-                      <div class="text-[13px] font-semibold" x-text="metForm.id ? 'Edit ' + metForm.product : 'New item'"></div>
-                      <label class="block" x-show="!metForm.id"><span class="text-[12px] font-semibold text-fg-2">Common product</span>
-                        <select class="input !pl-3 mt-1.5" x-model="metForm.preset" @change="pickPreset(metForm.preset)">
-                          <option value="">Choose, or fill in below…</option>
-                          <template x-for="p in met.presets" :key="p.id"><option :value="p.id" x-text="p.label"></option></template>
-                        </select></label>
-                      <div class="form-3">
-                        <label class="block"><span class="text-[12px] font-semibold text-fg-2">Metal</span>
-                          <select class="input !pl-3 mt-1.5" x-model="metForm.metal">
-                            <template x-for="m in ['gold','silver','platinum','palladium']" :key="m"><option :value="m" x-text="m[0].toUpperCase() + m.slice(1)" :selected="metForm.metal === m"></option></template>
-                          </select></label>
-                        <label class="block"><span class="text-[12px] font-semibold text-fg-2">Type</span>
-                          <select class="input !pl-3 mt-1.5" x-model="metForm.form">
-                            <template x-for="m in [['coin','Coin'],['bar','Bar'],['round','Round'],['other','Other']]" :key="m[0]"><option :value="m[0]" x-text="m[1]" :selected="metForm.form === m[0]"></option></template>
-                          </select></label>
-                        <label class="block"><span class="text-[12px] font-semibold text-fg-2">How many</span>
-                          <input class="input !pl-3 mt-1.5 num" inputmode="decimal" x-model="metForm.quantity"></label>
-                      </div>
-                      <label class="block"><span class="text-[12px] font-semibold text-fg-2">Name</span>
-                        <input class="input !pl-3 mt-1.5" x-model="metForm.product" placeholder="e.g. American Gold Eagle 1 oz" maxlength="120"></label>
-                      <div class="form-3">
-                        <label class="block"><span class="text-[12px] font-semibold text-fg-2">Gross weight of one</span>
-                          <div class="flex gap-1.5 mt-1.5"><input class="input !pl-3 num" inputmode="decimal" x-model="metForm.weight">
-                          <select class="input !pl-2 !w-[78px] shrink-0" x-model="metForm.weight_unit"><option value="ozt" :selected="metForm.weight_unit === 'ozt'">oz t</option><option value="g" :selected="metForm.weight_unit === 'g'">g</option><option value="kg" :selected="metForm.weight_unit === 'kg'">kg</option></select></div></label>
-                        <label class="block"><span class="text-[12px] font-semibold text-fg-2">Purity</span>
-                          <input class="input !pl-3 mt-1.5 num" inputmode="decimal" x-model="metForm.purity" placeholder="0.9999"></label>
-                        <div class="block"><span class="text-[12px] font-semibold text-fg-2">Pure metal</span>
-                          <div class="text-[13.5px] num mt-3" x-text="metFineOz() ? oz(metFineOz()) : '—'"></div></div>
-                      </div>
-                      <div class="text-[12px] text-amber-300 leading-relaxed" x-show="metWeightWarning()" x-text="metWeightWarning()"></div>
-                      <div class="form-3">
-                        <label class="block"><span class="text-[12px] font-semibold text-fg-2">Bought on</span>
-                          <input type="date" class="input !pl-3 mt-1.5" x-model="metForm.purchase_date"></label>
-                        <label class="block"><span class="text-[12px] font-semibold text-fg-2">Paid in total (USD)</span>
-                          <input class="input !pl-3 mt-1.5 num" inputmode="decimal" x-model="metForm.cost_usd" placeholder="blank = unknown"></label>
-                        <label class="block"><span class="text-[12px] font-semibold text-fg-2">Premium over melt (%)</span>
-                          <input class="input !pl-3 mt-1.5 num" inputmode="decimal" x-model="metForm.premium_pct" placeholder="0" :disabled="metForm.market_usd !== ''" :title="metForm.market_usd !== '' ? 'Using your market estimate' : ''"></label>
-                      </div>
-                      <div class="form-2">
-                        <label class="block"><span class="text-[12px] font-semibold text-fg-2">Location</span>
-                          <select class="input !pl-3 mt-1.5" x-model="metForm.location">
-                            <option value="">None</option>
-                            <template x-for="c in met.locations.codes" :key="c.code"><option :value="c.code" x-text="locLabel(c.code)" :selected="metForm.location === c.code"></option></template>
-                            <template x-if="metForm.location && !met.locations.codes.some((c) => c.code === metForm.location)"><option :value="metForm.location" x-text="metForm.location + ' (not a code yet)'" selected></option></template>
-                          </select></label>
-                        <label class="block"><span class="text-[12px] font-semibold text-fg-2">Notes</span>
-                          <input class="input !pl-3 mt-1.5" x-model="metForm.notes" placeholder="e.g. in original tube, label to verify" maxlength="500"></label>
-                      </div>
-
-                      <div class="met-fold">
-                        <button type="button" class="met-fold-h" @click="metForm.showCoin = !metForm.showCoin" :aria-expanded="metForm.showCoin"><span x-text="metForm.showCoin ? '▾' : '▸'"></span> Coin details <span class="text-fg-3 font-normal">grade, certificate, year and mint</span></button>
-                        <div x-show="metForm.showCoin" class="space-y-3 mt-2">
-                          <div class="form-3">
-                            <label class="block"><span class="text-[12px] font-semibold text-fg-2">Year and mintmark</span>
-                              <input class="input !pl-3 mt-1.5" x-model="metForm.issue" placeholder="e.g. 1883-S, or 1910-? if unreadable" maxlength="16"></label>
-                            <label class="block"><span class="text-[12px] font-semibold text-fg-2">Graded by</span>
-                              <input class="input !pl-3 mt-1.5" x-model="metForm.grader" list="met-graders" placeholder="PCGS, NGC… blank if raw" maxlength="12">
-                              <datalist id="met-graders"><option value="PCGS"></option><option value="NGC"></option><option value="ANACS"></option><option value="CACG"></option><option value="ICG"></option></datalist></label>
-                            <label class="block"><span class="text-[12px] font-semibold text-fg-2">Grade</span>
-                              <input class="input !pl-3 mt-1.5" x-model="metForm.grade" placeholder="e.g. MS64+" maxlength="12"></label>
-                          </div>
-                          <div class="form-2">
-                            <label class="block"><span class="text-[12px] font-semibold text-fg-2">Certificate or serial number</span>
-                              <input class="input !pl-3 mt-1.5 num" x-model="metForm.serial" placeholder="as printed, leading zeros kept" maxlength="40"></label>
-                            <label class="block"><span class="text-[12px] font-semibold text-fg-2">Your tag</span>
-                              <input class="input !pl-3 mt-1.5" x-model="metForm.tag" placeholder="e.g. tray A7" maxlength="20"></label>
-                          </div>
-                        </div>
-                      </div>
-
-                      <div class="met-fold">
-                        <button type="button" class="met-fold-h" @click="metForm.showMarket = !metForm.showMarket" :aria-expanded="metForm.showMarket"><span x-text="metForm.showMarket ? '▾' : '▸'"></span> Market estimate <span class="text-fg-3 font-normal">for collectible coins</span></button>
-                        <div x-show="metForm.showMarket" class="space-y-2 mt-2">
-                          <p class="text-[12px] text-fg-3 leading-relaxed">What all pieces in this row would sell for, metal included. It replaces melt plus premium, and doesn't move with spot. Leave blank to value at melt.</p>
-                          <div class="form-3">
-                            <label class="block"><span class="text-[12px] font-semibold text-fg-2">Estimate (USD, all pieces)</span>
-                              <input class="input !pl-3 mt-1.5 num" inputmode="decimal" x-model="metForm.market_usd" placeholder="blank = melt"></label>
-                            <label class="block"><span class="text-[12px] font-semibold text-fg-2">As of</span>
-                              <input type="date" class="input !pl-3 mt-1.5" x-model="metForm.market_as_of"></label>
-                            <label class="block"><span class="text-[12px] font-semibold text-fg-2">Source</span>
-                              <input class="input !pl-3 mt-1.5" x-model="metForm.market_source" placeholder="e.g. price guide, dealer quote" maxlength="80"></label>
-                          </div>
-                          <div class="form-3">
-                            <label class="block"><span class="text-[12px] font-semibold text-fg-2">PCGS coin number</span>
-                              <input class="input !pl-3 mt-1.5 num" x-model="metForm.pcgs_no" placeholder="e.g. 8950" maxlength="12"></label>
-                            <div class="met-pcgs-act">
-                              <button type="button" class="btn btn-ghost !h-8" x-show="metForm.id && met.pcgs && met.pcgs.has_token" :disabled="pcgsBusy" @click="lookupPcgs()" x-text="pcgsBusy ? 'Looking up…' : 'Look up PCGS value'"></button>
-                              <span class="text-[12px] text-fg-3" x-show="!metForm.id">Save the item first, then look it up.</span>
-                              <span class="text-[12px] text-fg-3" x-show="metForm.id && !(met.pcgs && met.pcgs.has_token)">Add a PCGS token under PCGS price guide below.</span>
-                            </div>
-                          </div>
-                          <p class="text-[12px] text-fg-3 leading-relaxed">A PCGS-graded coin is looked up by its certificate number. Any other graded coin needs its PCGS coin number (find it on <a class="underline" href="https://www.pcgs.com/coinfacts" target="_blank" rel="noopener noreferrer">PCGS CoinFacts</a>) and the grade above; the PCGS guide prices the grade, whoever graded it. Looking up saves the form first.</p>
-                        </div>
-                      </div>
-
-                      <div class="met-fold">
-                        <button type="button" class="met-fold-h" @click="metForm.showRef = !metForm.showRef" :aria-expanded="metForm.showRef"><span x-text="metForm.showRef ? '▾' : '▸'"></span> Invoice <span class="text-fg-3 font-normal">evidence, doesn't set what you paid</span></button>
-                        <div x-show="metForm.showRef" class="space-y-3 mt-2">
-                          <div class="form-3">
-                            <label class="block"><span class="text-[12px] font-semibold text-fg-2">Dealer and order</span>
-                              <input class="input !pl-3 mt-1.5" x-model="metForm.ref_invoice" placeholder="e.g. Acme Coins 1001" maxlength="80"></label>
-                            <label class="block"><span class="text-[12px] font-semibold text-fg-2">Line</span>
-                              <input class="input !pl-3 mt-1.5 num" inputmode="numeric" x-model="metForm.ref_line"></label>
-                            <label class="block"><span class="text-[12px] font-semibold text-fg-2">Price per piece (USD)</span>
-                              <input class="input !pl-3 mt-1.5 num" inputmode="decimal" x-model="metForm.ref_price_usd"></label>
-                          </div>
-                          <div class="form-2">
-                            <label class="block"><span class="text-[12px] font-semibold text-fg-2">Invoice wording</span>
-                              <input class="input !pl-3 mt-1.5" x-model="metForm.ref_label" placeholder="as printed, e.g. MS63*" maxlength="80"></label>
-                            <label class="block"><span class="text-[12px] font-semibold text-fg-2">Match</span>
-                              <select class="input !pl-3 mt-1.5" x-model="metForm.ref_match"><option value="">Not set</option><template x-for="m in metMatches" :key="m[0]"><option :value="m[0]" x-text="m[1]" :selected="metForm.ref_match === m[0]"></option></template></select></label>
-                          </div>
-                        </div>
-                      </div>
-
-                      <div class="text-[12.5px] text-danger" x-show="metErr" x-text="metErr"></div>
-                      <div class="flex flex-wrap gap-2 justify-end">
-                        <button type="button" class="btn btn-ghost !h-[32px] !text-danger mr-auto" x-show="metForm.id" @click="deleteMetal(metForm)">Remove</button>
-                        <button type="button" class="btn btn-ghost !h-[32px]" @click="metForm = null">Cancel</button>
-                        <button type="button" class="btn btn-ghost !h-[32px]" x-show="!metForm.id" :disabled="metBusy" @click="saveMetal(true)">Save and add another</button>
-                        <button type="submit" class="btn btn-primary !h-[32px]" :disabled="metBusy">Save</button>
-                      </div>
-                    </form>
-                  </template>
-                  <p class="text-[12px] text-fg-3 leading-relaxed" x-show="!met.items.length && !metForm">Add each kind of bullion coin or bar once, with how many you have. Pick a common product and the weight and purity fill in. Enter a graded coin once per holder, with its certificate number, or import a list (below).</p>
-                  <div class="met-filters" x-show="met.items.length > 1 && (met.locations.codes.length || met.graders.length)">
-                    <label x-show="met.locations.codes.length"><span>Location</span>
-                      <select class="input !h-8 !pl-2" x-model="metFilter.location"><option value="">All</option><template x-for="c in met.locations.codes" :key="c.code"><option :value="c.code" x-text="locLabel(c.code)"></option></template></select></label>
-                    <label x-show="met.graders.length"><span>Graded by</span>
-                      <select class="input !h-8 !pl-2" x-model="metFilter.grader"><option value="">All</option><template x-for="g in met.graders" :key="g"><option :value="g" x-text="g"></option></template><option value="-">Not graded</option></select></label>
-                  </div>
-                  <template x-for="i in metItems()" :key="i.id">
-                    <div class="metal-row" x-show="!metForm || metForm.id !== i.id">
-                      <span class="nw-dot mt-1.5" :style="`background:${(met.by_metal.find((b) => b.metal === i.metal) || {}).color}`"></span>
-                      <div class="min-w-0 flex-1">
-                        <div class="text-[13.5px] font-semibold met-wrap"><span class="num money" x-text="(+i.quantity).toLocaleString() + ' ×'"></span> <span x-text="metTitle(i)"></span></div>
-                        <div class="text-[12px] text-fg-2 mt-0.5 met-wrap" x-show="metCoinLine(i)" x-text="metCoinLine(i)"></div>
-                        <div class="text-[12px] text-fg-3 mt-0.5 met-wrap"><span class="money" x-text="oz(i.fine_oz) + ' pure'"></span><span x-text="(i.location ? ' · ' + locLabel(i.location) : '') + (i.held ? ' · ' + heldText(i.held) : '') + (i.value_basis === 'premium' ? ' · +' + i.premium_pct + '% premium' : '') + (i.value_basis === 'estimate' ? ' · your estimate' + (i.melt_usd != null ? ', melt ' + usd(i.melt_usd, 0) : '') : '') + (i.cost_usd == null ? ' · cost unknown' : '')"></span></div>
-                        <div class="text-[12px] text-amber-300 mt-0.5" x-show="i.estimate_stale">Your estimate is over a year old.</div>
-                        <template x-for="w in i.warnings" :key="w"><div class="text-[12px] text-amber-300 mt-0.5" x-text="w"></div></template>
-                      </div>
-                      <div class="text-right shrink-0">
-                        <div class="num text-[13.5px] font-semibold" x-text="i.value_usd == null ? '—' : usd(i.value_usd)"></div>
-                        <div class="num text-[11.5px]" x-show="i.gain_usd != null" :class="i.gain_usd < 0 ? 'text-danger' : 'text-in'" x-text="(i.gain_usd >= 0 ? '+' : '') + usd(i.gain_usd, 0)"></div>
-                      </div>
-                      <button class="btn btn-ghost !h-8 shrink-0" @click="editMetal(i)">Edit</button>
-                    </div>
-                  </template>
-                </div>
-              </section>
-
-              <section x-show="met.invoices.length">
-                <div class="eyebrow mb-3">Invoices</div>
-                <div class="rounded-2xl border border-line bg-white/[0.02] p-4 space-y-3">
-                  <p class="text-[12px] text-fg-3">Totals of the reference prices on the pieces you linked to each invoice. They are evidence for what was paid, not your cost. Attached documents are kept inside Coldbook's database, so its backups carry them.</p>
-                  <template x-for="v in met.invoices" :key="v.invoice">
-                   <div>
-                    <div class="metal-row">
-                      <div class="min-w-0 flex-1">
-                        <div class="text-[13.5px] font-semibold met-wrap" x-text="v.invoice"></div>
-                        <div class="text-[12px] text-fg-3 mt-0.5" x-text="metPieces(v.pieces) + ' on ' + v.line_count + (v.line_count === 1 ? ' line' : ' lines') + (v.unpriced_pieces ? ' · ' + metPieces(v.unpriced_pieces) + ' without a price' : '')"></div>
-                        <div class="text-[12px] text-fg-3 mt-0.5 met-wrap" x-text="Object.entries(v.by_match).map(([k, b]) => ((metMatches.find((m) => m[0] === k) || [k, 'No match set'])[1]) + ' ' + (+b.pieces) + ' · ' + usd(b.ref_usd)).join('  ·  ')"></div>
-                      </div>
-                      <div class="num text-[13.5px] font-semibold shrink-0" x-text="usd(v.ref_total_usd)"></div>
-                    </div>
-                    <div class="met-docs">
-                      <template x-for="d in v.docs" :key="d.id">
-                        <div class="met-doc">
-                          <button type="button" class="met-doc-name" @click="openDoc(d)" :title="'Open ' + d.filename"><span x-text="d.mime === 'application/pdf' ? 'PDF' : 'Photo'" class="met-code"></span> <span class="met-wrap" x-text="d.filename"></span> <span class="text-fg-3" x-text="docSize(d.size)"></span></button>
-                          <button type="button" class="btn btn-ghost !h-8 !px-2 shrink-0" @click="removeDoc(d)" :aria-label="'Remove ' + d.filename">Remove</button>
-                        </div>
-                      </template>
-                      <label class="btn btn-ghost !h-8 cursor-pointer" :class="docBusy === v.invoice && 'opacity-80 pointer-events-none'">
-                        <span x-text="docBusy === v.invoice ? 'Attaching…' : (v.docs.length ? '+ Attach another document' : '+ Attach the invoice (PDF or photo)')"></span>
-                        <input type="file" class="sr-only" accept="application/pdf,image/jpeg,image/png,image/webp,image/heic,.heic,.pdf" @change="attachDoc(v.invoice, $event)">
-                      </label>
-                    </div>
-                   </div>
-                  </template>
-                  <template x-if="met.loose_docs && met.loose_docs.length">
-                    <div class="pt-2 border-t border-line">
-                      <div class="text-[12px] text-fg-3 mb-1">Documents whose invoice no longer has any item. Point an item at the same invoice to show them there again.</div>
-                      <template x-for="d in met.loose_docs" :key="d.id">
-                        <div class="met-doc">
-                          <button type="button" class="met-doc-name" @click="openDoc(d)"><span class="met-code" x-text="d.invoice"></span> <span class="met-wrap" x-text="d.filename"></span></button>
-                          <button type="button" class="btn btn-ghost !h-8 !px-2 shrink-0" @click="removeDoc(d)">Remove</button>
-                        </div>
-                      </template>
-                    </div>
-                  </template>
+                <div class="eyebrow mb-3">Inventory</div>
+                <div class="rounded-2xl border border-line bg-white/[0.02] p-4 flex flex-wrap items-center gap-3">
+                  <p class="text-[12px] text-fg-3 leading-relaxed flex-1 min-w-[220px]" x-text="met.items.length ? 'Your ' + metPieces(met.items.reduce((n, i) => n + (+i.quantity || 0), 0)) + ' and what they are worth now live on Accounts → Metals: add and edit items, invoices, the count sheet, CSV import and export, and PCGS updates.' : 'Your coins and bars live on Accounts → Metals: add items there, attach invoices, print the count sheet, and import or export a CSV.'"></p>
+                  <a class="btn btn-ghost !h-8 shrink-0" href="/accounts#metals">Open Metals</a>
                 </div>
               </section>
 
@@ -1459,51 +1247,9 @@
               </section>
 
               <section>
-                <div class="eyebrow mb-3">Count and print</div>
-                <div class="rounded-2xl border border-line bg-white/[0.02] p-4 flex flex-wrap items-center gap-3">
-                  <div class="flex-1 min-w-[220px]">
-                    <div class="text-[13.5px] font-semibold">Physical count</div>
-                    <div class="text-[12px] text-fg-3" x-text="met.last_counted ? 'Last counted ' + dOnly(met.last_counted) : 'Not counted yet. Print the list, check each item at the safe, then mark it counted.'"></div>
-                  </div>
-                  <a class="btn btn-ghost !h-[34px]" href="/metals/print" target="_blank" rel="noopener">Print inventory</a>
-                  <button class="btn btn-ghost !h-[34px]" x-show="locNames" @click="printWithNames()">Print with location names</button>
-                  <button class="btn btn-primary !h-[34px]" @click="markCounted()">Mark counted today</button>
-                </div>
-              </section>
-
-              <section>
-                <div class="eyebrow mb-3">Import and export</div>
-                <div class="rounded-2xl border border-line bg-white/[0.02] p-4 space-y-3">
-                  <p class="text-[12px] text-fg-3 leading-relaxed">Export writes every item to a CSV file, with location codes only. Import adds the rows of a CSV after showing you what it found. Items with a certificate or a tag that is already in the inventory are skipped, so importing the same file twice adds nothing. A blank cost stays unknown, and invoice prices never become what you paid.</p>
-                  <div class="flex flex-wrap gap-2">
-                    <a class="btn btn-ghost !h-[34px]" href="/api/metals/export.csv" x-show="met.items.length">Export CSV</a>
-                    <label class="btn btn-ghost !h-[34px] cursor-pointer"><span x-text="metImportBusy ? 'Reading…' : 'Import CSV…'"></span><input type="file" accept=".csv,text/csv" class="sr-only" @change="pickMetImport($event)"></label>
-                  </div>
-                  <div class="text-[12.5px] text-danger" x-show="metImportErr" x-text="metImportErr"></div>
-                  <template x-if="metImport">
-                    <div class="rounded-xl border border-line bg-white/[0.03] p-3.5 space-y-2">
-                      <div class="text-[13px] font-semibold" x-text="metImport.file"></div>
-                      <div class="text-[12.5px]" x-text="metImport.counts.new + ' new · ' + metImport.counts.duplicate + ' already in the inventory · ' + metImport.counts.invalid + ' with a problem'"></div>
-                      <div class="text-[12px] text-fg-3" x-show="metImport.counts.new" x-text="'The new rows hold ' + metPieces(metImport.new_pieces) + ', ' + oz(metImport.new_fine_oz) + ' of pure metal' + (metImport.without_cost ? '; ' + metImport.without_cost + ' without a cost' : '') + '.'"></div>
-                      <div class="text-[12px] text-fg-3" x-show="metImport.ignored_columns.length" x-text="'Not read: ' + metImport.ignored_columns.join(', ')"></div>
-                      <div class="met-import-list">
-                        <template x-for="r in metImport.rows.filter((r) => r.status !== 'new' || r.notes.length)" :key="r.row">
-                          <div class="text-[12px]"><span class="font-semibold" :class="r.status === 'invalid' ? 'text-danger' : (r.status === 'duplicate' ? 'text-fg-2' : 'text-amber-300')" x-text="'Row ' + r.row + ': '"></span><span class="text-fg-2" x-text="r.reason || r.notes.join(' ')"></span></div>
-                        </template>
-                      </div>
-                      <div class="flex gap-2 justify-end">
-                        <button class="btn btn-ghost !h-[32px]" @click="cancelMetImport()">Cancel</button>
-                        <button class="btn btn-primary !h-[32px]" :disabled="metImportBusy || !metImport.counts.new" @click="confirmMetImport()" x-text="'Add ' + metImport.counts.new + (metImport.counts.new === 1 ? ' item' : ' items')"></button>
-                      </div>
-                    </div>
-                  </template>
-                </div>
-              </section>
-
-              <section>
                 <div class="eyebrow mb-3">PCGS price guide</div>
                 <div class="rounded-2xl border border-line bg-white/[0.02] p-4 space-y-3 mb-6">
-                  <p class="text-[12px] text-fg-3 leading-relaxed">Fills in market estimates for graded coins from the PCGS price guide. It needs a token from a free PCGS account: sign in at <a class="underline" href="https://www.pcgs.com/publicapi" target="_blank" rel="noopener noreferrer">pcgs.com/publicapi</a> and copy your API token here. It is kept in your {{ P.keystore }} and never shown again. PCGS allows about <span x-text="met.pcgs ? met.pcgs.daily_limit : 100"></span> lookups a day; identical coins share one. Updating all never replaces an estimate you typed yourself.</p>
+                  <p class="text-[12px] text-fg-3 leading-relaxed">Fills in market estimates for graded coins from the PCGS price guide. It needs a token from a free PCGS account: sign in at <a class="underline" href="https://www.pcgs.com/publicapi" target="_blank" rel="noopener noreferrer">pcgs.com/publicapi</a> and copy your API token here. It is kept in your {{ P.keystore }} and never shown again. PCGS allows about <span x-text="met.pcgs ? met.pcgs.daily_limit : 100"></span> lookups a day; identical coins share one. Look a coin up from its form on Accounts → Metals, or update them all there; that never replaces an estimate you typed yourself.</p>
                   <div class="flex flex-wrap items-center gap-2" x-show="met.pcgs && !met.pcgs.has_token">
                     <input class="input !pl-3 flex-1 min-w-0" type="password" autocomplete="off" x-model="pcgsToken" placeholder="Paste your PCGS API token">
                     <button class="btn btn-ghost !h-8" :disabled="!pcgsToken" @click="savePcgsToken()">Save token</button>
@@ -1511,11 +1257,9 @@
                   <template x-if="met.pcgs && met.pcgs.has_token">
                     <div class="flex flex-wrap items-center gap-3">
                       <div class="text-[12.5px] flex-1 min-w-0 met-wrap" x-text="'Token saved. ' + metPieces(met.pcgs.lookupable).replace('piece', 'item') + ' can be looked up' + (met.pcgs.coins_without ? ', ' + met.pcgs.coins_without + ' graded coin(s) need a PCGS coin number' : '') + '. Lookups today: ' + met.pcgs.calls_today + ' of ' + met.pcgs.daily_limit + '.'"></div>
-                      <button class="btn btn-ghost !h-8" :disabled="pcgsBusy || !met.pcgs.lookupable" @click="updateAllPcgs()" x-text="pcgsBusy ? 'Updating…' : 'Update all from PCGS'"></button>
                       <button class="btn btn-ghost !h-8" @click="removePcgsToken()">Remove token</button>
                     </div>
                   </template>
-                  <div class="text-[12.5px]" x-show="pcgsResult" x-text="pcgsResult"></div>
                 </div>
                 <div class="eyebrow mb-3">Platinum and palladium prices</div>
                 <div class="rounded-2xl border border-line bg-white/[0.02] p-4 space-y-3">
@@ -1528,7 +1272,6 @@
                 </div>
               </section>
 
-              <p class="text-[11.5px] text-fg-3 leading-relaxed">Taxes: in the US, gains on metals held over a year are taxed as collectibles, at up to 28%, not the usual long-term rates. Each item shows how long you've held it. Prices are reference spot prices from xaus.com (gold falls back to PAX Gold on Coinbase); dealers pay somewhat less than spot when you sell.</p>
               </div>
               </template>
             </div>
