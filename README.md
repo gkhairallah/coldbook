@@ -36,6 +36,7 @@ _Screenshots use built-in sample data (Jane Doe, Acme LLC), never a real portfol
 | Plugin | What it adds | Notes |
 |---|---|---|
 | AI import helper | Suggests how to map a spreadsheet Coldbook can't work out when you import it | Uses your own Anthropic API key. Sends sheet names, column headings and a few sample rows (amounts and names masked by default) only when you press the button, and shows the request first. |
+| Ask Coldbook | A chat panel on every page that answers questions about your own net worth, crypto, taxes, spending and budgets | Uses your own Anthropic API key. Read-only. Sends your question and the results of the lookups it needs; keys, addresses, xpubs and transaction hashes never. Each answer shows exactly what was sent. Monthly cost cap. |
 | Copilot Money | Bank, investment, card, loan and home balances from the Copilot Money Mac app, and optionally its transactions, fund and stock holdings and budgets | **Experimental and unofficial.** It reads the Copilot Mac app's private data cache, which Copilot doesn't document or support. An update can break it at any time, and reading that cache may not be allowed by Copilot's terms of service; check them first. Not affiliated with or endorsed by Copilot Money. Mac only. |
 
 Turn plugins on in Settings → Plugins. Turning one off deletes everything it read.

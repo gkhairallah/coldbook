@@ -13,6 +13,18 @@ ROOT = Path(__file__).resolve().parent.parent
 
 RELEASES: list[dict] = [
     {
+        "version": "0.14.0",
+        "build": 52,
+        "date": "2026-12-19",
+        "title": "Ask Coldbook",
+        "highlights": [
+            ("Ask Coldbook", "A new optional plugin (Settings → Plugins) adds an Ask button to every page. Ask a question about your own data, such as why your net worth changed this quarter, what you spent most on last month, how your budgets are going or which crypto lots turn long term soon, and Anthropic's Claude answers from Coldbook's own figures, with your own API key. It only reads: it can't change, buy or send anything."),
+            ("You see what was sent", "Each answer shows which lookups it used, what it cost, and under What was sent exactly what left your computer. Keys, wallet addresses, xpubs, transaction hashes, property addresses and metal locations are never sent."),
+            ("Costs under control", "Pick the model, set a monthly cap (it starts at $20), and choose how long conversations are kept on this computer (90 days unless you change it). It works on this computer only, unless you allow it from your phone."),
+        ],
+        "fixes": [],
+    },
+    {
         "version": "0.13.0",
         "build": 51,
         "date": "2026-12-18",

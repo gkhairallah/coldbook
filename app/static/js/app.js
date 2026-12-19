@@ -66,7 +66,8 @@
       anim: { total: 0, nw: 0 },
       nw: null, nwOpen: null, nwDismissed: localStorage.getItem("nwDismissed") === "1",
       cp: { plugin: false, connected: false, accounts: [] }, cpDetails: "", plugins: [], pluginAck: {}, pluginOpen: {}, fold: (() => { try { return JSON.parse(localStorage.getItem("coldbook:fold") || "{}") || {}; } catch (_) { return {}; } })(),
-      aiImp: { plugin_on: false, key_saved: false, model: "", default_model: "" }, aiErr: "",   // the AI import helper plugin (never the key itself)
+      aiImp: { plugin_on: false, key_saved: false, model: "", default_model: "" }, aiErr: "",
+      ask: { key_saved: false, models: {}, model: "", cap_usd: 0, keep_days: 90, phone: false, usage: null }, askErr: "",   // Ask Coldbook plugin settings (never the key)   // the AI import helper plugin (never the key itself)
       discreet: localStorage.getItem("discreet") === "1",
       hideZero: localStorage.getItem("hideZero") === "1",  // Settings → Appearance: hide empty accounts/coins
       propData: { properties: [], rentcast: {}, copilot_candidates: [] }, propOpen: null, propAdding: false,
@@ -433,6 +434,7 @@
       async loadPlugins() {
         try { this.plugins = (await this.getJSON("/api/plugins")).plugins; } catch (_) {}
         try { this.aiImp = await this.getJSON("/api/book/import/ai"); } catch (_) {}
+        try { this.ask = await this.getJSON("/api/assistant/status"); } catch (_) {}
         if (this.loadPhone) this.loadPhone();
         if (this.loadPlaid) this.loadPlaid();
       },
@@ -452,6 +454,24 @@
         try { this.aiImp = await this.send("DELETE", "/api/settings/ai-import"); this.notify("API key removed"); }
         catch (e) { this.notify(e.message); }
       },
+      async saveAskKey() {
+        const key = (this.$refs.askKey?.value || "").trim();
+        if (!key) { this.askErr = "Paste your Anthropic API key"; return; }
+        await this.saveAsk({ api_key: key });
+        if (!this.askErr && this.$refs.askKey) this.$refs.askKey.value = "";
+        this.aiImp.key_saved = this.ask.key_saved;
+      },
+      async removeAskKey() {
+        this.confirmRemove = null;
+        try { this.ask = await this.send("DELETE", "/api/settings/assistant/key"); this.aiImp.key_saved = false; this.notify("API key removed"); }
+        catch (e) { this.notify(e.message); }
+      },
+      async saveAsk(fields) {
+        this.busy = true; this.askErr = "";
+        try { this.ask = await this.send("PUT", "/api/settings/assistant", fields); this.notify(fields.api_key ? "API key saved" : "Saved"); }
+        catch (e) { this.askErr = e.message; try { this.ask = await this.getJSON("/api/assistant/status"); } catch (_) {} }
+        finally { this.busy = false; }
+      },
       async saveAiModel() {
         this.busy = true; this.aiErr = "";
         try { this.aiImp = await this.send("PUT", "/api/settings/ai-import", { model: this.aiImp.model || "" }); this.notify("Model saved"); }
@@ -469,6 +489,7 @@
       pluginOffNote(pl) {
         return ({
           ai_import: "Turn off AI import? Your API key stays saved until you remove it.",
+          assistant: "Turn off Ask Coldbook? The Ask button goes away. Your API key and past conversations stay until you remove them.",
           plaid: "Turn off Plaid? Syncing stops. Linked banks, their keys and their accounts stay until you remove them.",
           copilot_money: "Turn off Copilot Money? Everything it read is removed from Coldbook. Copilot itself isn't touched.",
           phone_access: "Turn off phone access? Sharing stops and every address except this computer is turned away.",
@@ -482,6 +503,7 @@
           this.pluginAck[pl.id] = false;
           this.notify(on ? `${pl.name} plugin is on` : `${pl.name} plugin is off`);
           if (pl.id === "ai_import") this.aiImp = await this.getJSON("/api/book/import/ai");
+          else if (pl.id === "assistant") { this.ask = await this.getJSON("/api/assistant/status"); if (on || document.querySelector(".ask-fab")) setTimeout(() => location.reload(), 900); }
           else if (pl.id === "phone_access") await this.loadPhone();
           else if (pl.id === "plaid") await this.loadPlaid();
           else await Promise.all([this.loadCopilot(), this.loadNetworth()]);

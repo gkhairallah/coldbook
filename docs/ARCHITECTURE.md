@@ -88,7 +88,7 @@ Derived tables are dropped and rebuilt by the next sync when `SCHEMA_VERSION` ri
 - **Coinbase App API v2 and Advanced Trade v3** — balances and history (View key); buys (Trade key); sends and portfolio moves (Transfer key). Each key is ECDSA P-256 and signs a short-lived ES256 JWT per request in the backend
 - **Coinbase public rates and Exchange candles, mempool.space prices** — current, hourly and daily prices, cached in `pricecache`
 - **RentCast (optional key), FHFA HPI CSV** — property estimates; **xaus.com** — gold and silver spot (PAXG fallback)
-- **Anthropic Messages API** — AI import helper plugin only, user's own key, only on button press
+- **Anthropic Messages API** — AI import helper plugin (only on button press) and Ask Coldbook plugin (each question; read-only tools, results scrubbed by `plugins/assistant/privacy.py`), user's own key
 - **Tailscale CLI** — phone access plugin only: reads status and turns `tailscale serve` on or off
 
 **Integration Points:**

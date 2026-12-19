@@ -760,3 +760,39 @@ class TxSplit(SQLModel, table=True):
     category_id: int | None = Field(default=None, index=True)
     amount: float = 0.0  # same sign as the transaction
     memo: str | None = None
+
+
+# ---------------------------------------------------------------------------
+# Ask Coldbook (the chat assistant plugin, app/plugins/assistant): your conversations, kept on this computer.
+# Your own data: never dropped by a schema change, removed by Reset Database, trimmed by the plugin's
+# "Keep conversations" setting.
+# ---------------------------------------------------------------------------
+
+
+class AssistantConversation(SQLModel, table=True):
+    id: int | None = Field(default=None, primary_key=True)
+    title: str = ""  # the first question, cut short
+    provider: str = "anthropic"  # anthropic | replay (demo mode and tests)
+    model: str = ""
+    created_at: datetime = Field(default_factory=utcnow)
+    updated_at: datetime = Field(default_factory=utcnow, index=True)
+
+
+class AssistantMessage(SQLModel, table=True):
+    """One question (role user) or one answer (role assistant) of a conversation. An answer keeps exactly what was
+    sent to the provider for it (`sent`: the system prompt and every tool result, as JSON) and what it cost."""
+
+    id: int | None = Field(default=None, primary_key=True)
+    conversation_id: int = Field(index=True)  # AssistantConversation.id (deleting one removes its messages)
+    role: str = "user"  # user | assistant
+    text: str = ""
+    view: str = "all"  # the view the question was asked in (all, mine, ent:...)
+    steps: str = "[]"  # JSON: [{tool, input, summary, ms, error}] shown as chips under the answer
+    sent: str | None = None  # JSON: what left this computer for this answer (system prompt, tool results)
+    status: str = "done"  # done | stopped | error
+    input_tokens: int = 0
+    output_tokens: int = 0
+    cache_read_tokens: int = 0
+    cache_write_tokens: int = 0
+    cost_usd: float = 0.0
+    created_at: datetime = Field(default_factory=utcnow)

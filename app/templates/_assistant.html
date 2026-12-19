@@ -1,0 +1,44 @@
+{# Ask Coldbook (plugin "assistant"): the floating button and the chat panel. Built by static/js/assistant.js.
+   Rendered only while the plugin is on (and, from a phone, only when phones are allowed). #}
+{% if ASSISTANT_ON(request) %}
+<button type="button" class="ask-fab" aria-controls="ask-panel" aria-expanded="false" title="Ask Coldbook (/ or {{ '⌘' if P.os == 'mac' else 'Ctrl+' }}K)">
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M20 11.5a7.5 7.5 0 0 1-11.2 6.5L4 19.5l1.5-4.3A7.5 7.5 0 1 1 20 11.5z"/><path d="M9 10.5h.01M12.5 10.5h.01M16 10.5h.01"/></svg>
+  <span>Ask</span>
+</button>
+<div id="ask-root">
+  <section id="ask-panel" class="ask-panel" role="dialog" aria-label="Ask Coldbook" hidden>
+    <header class="ask-head">
+      <div class="ask-title"><b>Ask Coldbook</b><span class="ask-view" title="Answers use the view selected in the header"></span></div>
+      <button type="button" class="ask-ib ask-hist-btn" aria-pressed="false" aria-label="Past conversations" title="Past conversations">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 12a8.5 8.5 0 1 0 2.5-6"/><path d="M3.5 4v4h4"/><path d="M12 8v4l3 2"/></svg>
+      </button>
+      <button type="button" class="ask-ib ask-new" aria-label="New chat" title="New chat">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M5 12h14"/></svg>
+      </button>
+      <button type="button" class="ask-ib ask-close" aria-label="Close" title="Close (Esc)">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M6 6l12 12M18 6 6 18"/></svg>
+      </button>
+    </header>
+    <div class="ask-list" aria-live="polite"></div>
+    <div class="ask-history" hidden></div>
+    <form class="ask-form" autocomplete="off">
+      <div class="ask-box">
+        <textarea class="ask-input" rows="1" maxlength="4000" placeholder="Ask about your net worth, spending, taxes…" aria-label="Your question"></textarea>
+        <button type="submit" class="ask-send" aria-label="Ask" title="Ask (Enter)">
+          <svg class="i-send" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M6 11l6-6 6 6"/></svg>
+          <svg class="i-stop" viewBox="0 0 24 24" fill="currentColor"><rect x="7" y="7" width="10" height="10" rx="2"/></svg>
+        </button>
+      </div>
+      <p class="ask-note"></p>
+    </form>
+  </section>
+  <div class="ask-sent" hidden>
+    <div class="ask-sent-card" role="dialog" aria-modal="true" aria-label="What was sent">
+      <div class="ask-sent-top"><b>What was sent</b><button type="button" class="ask-ib ask-sent-close" aria-label="Close">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>
+      <div class="ask-sent-body"></div>
+    </div>
+  </div>
+</div>
+<script src="/static/js/assistant.js?v={{ v }}" defer></script>
+{% endif %}
