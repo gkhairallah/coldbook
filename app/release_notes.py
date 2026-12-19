@@ -13,6 +13,16 @@ ROOT = Path(__file__).resolve().parent.parent
 
 RELEASES: list[dict] = [
     {
+        "version": "0.14.3",
+        "build": 55,
+        "date": "2026-12-19",
+        "title": "Lists keep going as you scroll",
+        "highlights": [
+            ("No more Show more", "Accounts → Transactions now loads the next transactions by itself as you scroll down, so you can keep scrolling through your whole history. The crypto transactions and Coinbase lists on Home and the sales list on Taxes work the same way."),
+        ],
+        "fixes": [],
+    },
+    {
         "version": "0.14.2",
         "build": 54,
         "date": "2026-12-19",

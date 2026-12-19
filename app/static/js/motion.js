@@ -63,3 +63,39 @@
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", start);
   else start();
 })();
+
+/* Infinite scroll: x-more="loadMore()" on a sentinel element below a list runs the expression
+   when the sentinel comes within ~600px of the viewport, then again after each load while it is
+   still that close (a short page fills itself). The expression may return a promise; nothing
+   runs twice at once. A hidden sentinel (x-show false, inactive tab) never fires. */
+document.addEventListener("alpine:init", () => {
+  window.Alpine.directive("more", (el, { expression }, { evaluateLater, cleanup }) => {
+    const run = evaluateLater(expression);
+    const MARGIN = 600;
+    let busy = false, seen = false;
+    const near = () => {
+      if (!el.offsetParent && getComputedStyle(el).position !== "fixed") return false;  // hidden
+      const r = el.getBoundingClientRect();
+      return r.top < window.innerHeight + MARGIN && r.bottom > -MARGIN;
+    };
+    const go = () => {
+      if (busy || !seen) return;
+      busy = true;
+      let done = false;
+      const finish = () => {
+        if (done) return;
+        done = true;
+        // let Alpine render the new rows before measuring again
+        requestAnimationFrame(() => requestAnimationFrame(() => { busy = false; if (seen && near()) go(); }));
+      };
+      setTimeout(finish, 15000);                  // a load that never settles can't stop scrolling for good
+      run((res) => { if (res && typeof res.then === "function") res.then(finish, finish); else finish(); });
+    };
+    const io = new IntersectionObserver((entries) => {
+      seen = entries[entries.length - 1].isIntersecting;
+      if (seen) go();
+    }, { rootMargin: `${MARGIN}px 0px` });
+    io.observe(el);
+    cleanup(() => io.disconnect());
+  });
+});

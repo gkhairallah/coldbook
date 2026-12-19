@@ -501,8 +501,8 @@
             <template x-if="filtered"><span>Nothing matches these filters. <button type="button" class="help-link" @click="clearFilter()">Show everything</button></span></template>
             <template x-if="!filtered"><span>No transactions yet. They're optional: add them with the form above if you want to see where the money goes, or just keep the balances up to date on the Accounts tab.</span></template>
           </div>
-          <div class="ac-more" x-show="txMore">
-            <button type="button" class="btn btn-ghost" @click="loadTx(true)" :disabled="txLoading" x-text="'Show more (' + (txCount - tx.length).toLocaleString('en-US') + ' left)'">Show more</button>
+          <div class="ac-more more-load" x-show="txMore" x-more="txLoading || loadTx(true)" role="status" aria-live="polite">
+            <span class="more-spin" aria-hidden="true"></span><span x-text="'Loading more · ' + (txCount - tx.length).toLocaleString('en-US') + ' left'">Loading more</span>
           </div>
         </section>
       </div>
