@@ -2439,3 +2439,9 @@ html.light .ask-sent { background: rgb(0 0 0 / 0.3); }
 .nw-acct.nw-more { text-decoration: none; border-top: 1px dashed var(--color-line); margin-top: 4px; padding-top: 8px; }
 .nw-acct.nw-more:hover span { color: var(--color-fg); }
 .met-stats { margin-top: 22px; }
+
+/* Infinite scroll sentinel (x-more in motion.js): a quiet spinner where "Show more" used to be */
+.more-load { display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 40px; font-size: 12.5px; color: var(--color-fg-3); }
+.more-spin { width: 14px; height: 14px; border-radius: 50%; border: 2px solid currentColor; border-right-color: transparent; opacity: .7; animation: more-spin .8s linear infinite; }
+@keyframes more-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .more-spin { animation-duration: 2.4s; } }

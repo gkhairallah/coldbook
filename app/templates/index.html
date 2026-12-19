@@ -471,9 +471,7 @@
           </div>
         </template>
       </div>
-      <div class="flex justify-center pt-3 pb-2" x-show="cbCount > cbLimit">
-        <button class="btn btn-ghost" @click="cbLimit += 50">Show more</button>
-      </div>
+      <div class="more-load pt-3 pb-2" x-show="cbCount > cbLimit" x-more="cbLimit += 50" aria-hidden="true"><span class="more-spin"></span></div>
       </div>
     </section>
 
@@ -568,9 +566,7 @@
           </div>
         </template>
       </div>
-      <div class="flex justify-center pt-3 pb-2" x-show="rows.length > limit" x-cloak>
-        <button class="btn btn-ghost" @click="limit += 50">Show more</button>
-      </div>
+      <div class="more-load pt-3 pb-2" x-show="rows.length > limit" x-more="limit += 50" x-cloak aria-hidden="true"><span class="more-spin"></span></div>
       </div>
     </section>
 

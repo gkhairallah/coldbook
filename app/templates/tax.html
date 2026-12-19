@@ -191,7 +191,7 @@
             </div>
           </div>
         </template>
-        <div class="flex justify-center pt-3 pb-2" x-show="r && r.disposals.length > limit"><button class="btn btn-ghost" @click="limit += 60">Show more</button></div>
+        <div class="more-load pt-3 pb-2" x-show="r && r.disposals.length > limit" x-more="limit += 60" aria-hidden="true"><span class="more-spin"></span></div>
         <template x-if="r && r.owner_moves.length">
           <div class="mx-1 mt-4 rounded-2xl border border-amber-400/25 bg-amber-400/[0.04] p-4">
             <div class="eyebrow mb-1">Moves between owners</div>
