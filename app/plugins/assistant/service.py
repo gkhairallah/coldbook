@@ -13,7 +13,6 @@ from __future__ import annotations
 import json
 import os
 import re
-import shutil
 import subprocess
 import sys
 import threading
@@ -103,22 +102,53 @@ _ant_cache: dict = {"token": None, "at": 0.0}
 _ant_lock = threading.Lock()
 
 
-def ant_path() -> str | None:
-    """Where the ant CLI is. The login agent's PATH is short, so the usual install places are tried too."""
-    found = shutil.which("ant")
-    if found:
-        return found
+APACHE_ANT = ("Apache Ant (the Java build tool) is installed under the name ant, not Anthropic's ant. Remove it with "
+              "brew uninstall ant, install Anthropic's ant from platform.claude.com (Your own machine), then run: "
+              "ant auth login")
+
+
+def _is_apache_ant(p: Path) -> bool:
+    """Homebrew's `ant` formula is Apache Ant, the Java build tool: a shell script that sets ANT_HOME."""
+    try:
+        real = str(p.resolve())
+        if "/Cellar/ant/" in real or "apache-ant" in real.lower():
+            return True
+        with open(p, "rb") as f:
+            head = f.read(8192)
+        return b"ANT_HOME" in head or b"Apache Ant" in head
+    except OSError:
+        return False
+
+
+def _ant_candidates() -> list[Path]:
     home = Path.home()
-    places = [home / ".local/bin/ant", home / ".ant/bin/ant", home / "bin/ant", Path("/opt/homebrew/bin/ant"),
-              Path("/usr/local/bin/ant")]
+    name = "ant.exe" if sys.platform == "win32" else "ant"
+    out = [Path(d) / name for d in os.environ.get("PATH", "").split(os.pathsep) if d]
     if sys.platform == "win32":
         local = Path(os.environ.get("LOCALAPPDATA") or home / "AppData/Local")
-        places = [home / ".local/bin/ant.exe", local / "Programs/ant/ant.exe", local / "ant/ant.exe",
-                  home / ".ant/bin/ant.exe"]
-    for p in places:
+        out += [home / ".local/bin/ant.exe", local / "Programs/ant/ant.exe", local / "ant/ant.exe",
+                home / ".ant/bin/ant.exe"]
+    else:  # the login agent's PATH is short, so the usual install places are tried too
+        out += [home / ".local/bin/ant", home / ".ant/bin/ant", home / "bin/ant", Path("/opt/homebrew/bin/ant"),
+                Path("/usr/local/bin/ant")]
+    return out
+
+
+def _find_ant() -> tuple[str | None, bool]:
+    """(path of Anthropic's ant CLI or None, whether only Apache Ant was found)."""
+    apache = False
+    for p in _ant_candidates():
         if p.is_file() and os.access(p, os.X_OK):
-            return str(p)
-    return None
+            if _is_apache_ant(p):
+                apache = True
+                continue
+            return str(p), False
+    return None, apache
+
+
+def ant_path() -> str | None:
+    """Where Anthropic's ant CLI is (Apache Ant, the Java build tool with the same name, is skipped)."""
+    return _find_ant()[0]
 
 
 class AntError(Exception):
@@ -129,7 +159,9 @@ def ant_token(fresh: bool = False) -> str:
     with _ant_lock:
         if not fresh and _ant_cache["token"] and time.monotonic() - _ant_cache["at"] < ANT_TTL:
             return _ant_cache["token"]
-        exe = ant_path()
+        exe, apache = _find_ant()
+        if not exe and apache:
+            raise AntError(APACHE_ANT)
         if not exe:
             raise AntError("Coldbook couldn't find the ant command on this computer. Install it from "
                            "platform.claude.com (Your own machine), then run: ant auth login")
@@ -142,6 +174,8 @@ def ant_token(fresh: bool = False) -> str:
         except OSError:
             raise AntError("Coldbook couldn't run the ant command. Run ant auth status in a terminal.") from None
         token = (r.stdout or "").strip()
+        if "Buildfile:" in token or "Buildfile:" in (r.stderr or ""):
+            raise AntError(APACHE_ANT)
         if r.returncode != 0 or not token or len(token) > 8000 or re.search(r"\s", token) or token.startswith("{"):
             # stderr isn't shown: it could hold account details.
             raise AntError("You're not signed in to Anthropic on this computer, or the sign-in has expired. "
@@ -301,7 +335,7 @@ def status(s: Session, remote: bool = False) -> dict:
     from app import demo, plugins
 
     return {"plugin_on": plugins.is_on(s, PLUGIN), "key_saved": api_key() is not None or demo.ACTIVE,
-            "auth": auth(s), "ant_found": ant_path() is not None,
+            "auth": auth(s), "ant_found": ant_path() is not None, "apache_ant": _find_ant()[1],
             "ready": demo.ACTIVE or (api_key() is not None if auth(s) == "key" else ant_path() is not None),
             "demo": demo.ACTIVE, "model": model(s), "default_model": DEFAULT_MODEL, "models": MODELS,
             "model_priced": price_of(model(s))[1], "cap_usd": cap(s), "keep_days": keep_days(s),

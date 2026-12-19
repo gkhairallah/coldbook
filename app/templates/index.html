@@ -1830,10 +1830,10 @@
                       </div>
                       <template x-if="ask.auth === 'ant' && !ask.demo">
                         <div class="space-y-2.5">
-                          <p class="text-[12px] text-fg-3 leading-relaxed">Uses the Anthropic account you signed in to on this computer with the <span class="font-mono">ant</span> command, billed to that account like an API key. No key is stored in Coldbook. Set it up once in a terminal: install ant from platform.claude.com (Your own machine), then run <span class="font-mono">ant auth login</span>. When the sign-in expires, run it again.</p>
+                          <p class="text-[12px] text-fg-3 leading-relaxed">Uses the Anthropic account you signed in to on this computer with the <span class="font-mono">ant</span> command, billed to that account like an API key. No key is stored in Coldbook. Set it up once in a terminal: install ant from platform.claude.com (Your own machine; <span class="font-mono">brew install ant</span> is a different program), then run <span class="font-mono">ant auth login</span>. When the sign-in expires, run it again.</p>
                           <div class="flex flex-wrap items-center gap-3">
                             <button type="button" class="btn btn-ghost !h-8" :disabled="busy" @click="checkAnt()">Check sign-in</button>
-                            <span class="text-[12.5px]" :class="askAnt && askAnt.ok ? 'text-in' : 'text-fg-3'" x-text="askAnt ? (askAnt.ok ? 'Signed in. Ready to ask.' : askAnt.error) : (ask.ant_found ? 'ant is installed.' : 'ant isn\'t installed yet.')"></span>
+                            <span class="text-[12.5px]" :class="askAnt && askAnt.ok ? 'text-in' : 'text-fg-3'" x-text="askAnt ? (askAnt.ok ? 'Signed in. Ready to ask.' : askAnt.error) : (ask.ant_found ? 'ant is installed.' : (ask.apache_ant ? 'Only Apache Ant (a Java build tool) is installed under that name. Run brew uninstall ant, then install Anthropic\'s ant.' : 'ant isn\'t installed yet.'))"></span>
                           </div>
                         </div>
                       </template>

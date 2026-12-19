@@ -417,7 +417,7 @@ def _fake_ant(monkeypatch, out="tok-abc.def_123", code=0, calls=None):
         calls.append((args, kw.get("env") or {}))
         return _Ran(out, code)
 
-    monkeypatch.setattr(service, "ant_path", lambda: "/usr/local/bin/ant")
+    monkeypatch.setattr(service, "_find_ant", lambda: ("/usr/local/bin/ant", False))
     monkeypatch.setattr(service.subprocess, "run", run)
     service.forget_ant_token()
     return calls
@@ -446,7 +446,7 @@ def test_ant_not_signed_in_says_how_and_shows_no_output(monkeypatch, out, code):
 
 
 def test_ant_missing_says_how_to_install(monkeypatch):
-    monkeypatch.setattr(service, "ant_path", lambda: None)
+    monkeypatch.setattr(service, "_find_ant", lambda: (None, False))
     service.forget_ant_token()
     with pytest.raises(service.AntError) as e:
         service.ant_token()
@@ -496,3 +496,29 @@ def test_choosing_ant_sign_in_then_chatting_with_it(client, monkeypatch):  # noq
     assert "tok-abc" not in r.text
     assert client.put("/api/settings/assistant", json={"auth": "key"}, headers=H).json()["auth"] == "key"
     service.forget_ant_token()
+
+
+def test_apache_ant_is_skipped_and_named(monkeypatch, tmp_path):
+    apache = tmp_path / "brew" / "ant"
+    apache.parent.mkdir()
+    apache.write_text('#!/bin/sh\nANT_HOME=/opt/homebrew/Cellar/ant/1.10.15/libexec\nexec java ...\n')
+    apache.chmod(0o755)
+    real = tmp_path / "local" / "ant"
+    real.parent.mkdir()
+    real.write_bytes(b"\x7fELF anthropic cli")
+    real.chmod(0o755)
+    monkeypatch.setattr(service, "_ant_candidates", lambda: [apache, real])
+    assert service._find_ant() == (str(real), False)
+    monkeypatch.setattr(service, "_ant_candidates", lambda: [apache])
+    assert service._find_ant() == (None, True)
+    service.forget_ant_token()
+    with pytest.raises(service.AntError) as e:
+        service.ant_token()
+    assert "Apache Ant" in str(e.value) and "brew uninstall ant" in str(e.value)
+
+
+def test_apache_ant_output_is_recognised(monkeypatch):
+    _fake_ant(monkeypatch, "Buildfile: build.xml does not exist!\nBuild failed", 1)
+    with pytest.raises(service.AntError) as e:
+        service.ant_token()
+    assert "Apache Ant" in str(e.value)
