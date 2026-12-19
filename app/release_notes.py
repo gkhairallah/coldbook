@@ -13,6 +13,19 @@ ROOT = Path(__file__).resolve().parent.parent
 
 RELEASES: list[dict] = [
     {
+        "version": "0.14.0",
+        "build": 52,
+        "date": "2026-12-19",
+        "title": "Metals move to the Accounts page",
+        "highlights": [
+            ("A Metals tab on Accounts", "Your coins and bars now live on the Accounts page, on a Metals tab next to Accounts and Transactions: their value, adding and editing items, invoices and their documents, the count sheet, CSV import and export, and updating values from PCGS. Nothing about your items changed; they only moved."),
+            ("Settings keeps the setup", "Settings → Precious metals now holds only the setup: the names behind your location codes, the PCGS token, and platinum and palladium prices."),
+            ("Straight from Home", "Open Precious metals in the net worth breakdown on Home and a link takes you to the Metals tab."),
+            ("Print with names, one step", "Print with location names on the Metals tab asks for your password or passkey, then opens the count sheet with names, without a trip to Settings first."),
+        ],
+        "fixes": [],
+    },
+    {
         "version": "0.13.0",
         "build": 51,
         "date": "2026-12-18",

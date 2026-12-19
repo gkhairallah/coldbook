@@ -142,3 +142,16 @@ def test_demo_blocks_document_changes(monkeypatch):
     assert demo.blocked_reason("POST", "/api/metals/docs")
     assert demo.blocked_reason("DELETE", "/api/metals/docs/3")
     assert demo.blocked_reason("GET", "/api/metals/docs/3") is None
+
+
+def test_inventory_lives_on_accounts_and_setup_in_settings(client):
+    """0.14.0: the inventory is the Metals tab of the Accounts page; Settings keeps only the setup."""
+    acc = client.get("/accounts").text
+    assert "showTab('metals')" in acc and "assets.js" in acc
+    assert 'id="met-form"' in acc and "/api/metals/export.csv" in acc and "attachDoc(" in acc and "updateAllPcgs()" in acc
+    home = client.get("/").text
+    i = home.index("setTab === 'metals'")
+    pane = home[i:home.index("setTab === 'sync'", i)]
+    assert 'id="met-form"' not in pane and "attachDoc(" not in pane and "export.csv" not in pane
+    assert "savePcgsToken()" in pane and "addLocation()" in pane and "saveMetalPrices()" in pane
+    assert 'href="/accounts#metals"' in pane and 'href="/accounts#metals"' in home[:i]  # Settings and the Home net worth card link there
