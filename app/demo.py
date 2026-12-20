@@ -421,6 +421,7 @@ BLOCKED: list[tuple[set[str] | None, re.Pattern, str]] = [
     (_WRITE, re.compile(r"^/api/history/snapshot$"), "Recording history"),
     (_WRITE, re.compile(r"^/api/settings/"), "Changing keys and connections"),
     (_WRITE, re.compile(r"^/api/plugins/"), "Turning plugins on or off"),
+    (_WRITE, re.compile(r"^/api/assistant/ant-(install|login)$"), "Installing ant and signing in to Anthropic"),
     (_WRITE, re.compile(r"^/api/copilot/transactions$"), "Turning Copilot transactions on or off"),
     (_WRITE, re.compile(r"^/api/plaid(/|$)"), "Linking banks through Plaid"),
     (_WRITE, re.compile(r"^/api/properties/\d+/rentcast$"), "Fetching property estimates"),

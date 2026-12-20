@@ -522,3 +522,193 @@ def test_apache_ant_output_is_recognised(monkeypatch):
     with pytest.raises(service.AntError) as e:
         service.ant_token()
     assert "Apache Ant" in str(e.value)
+
+
+# ---------------------------------------------------------------------------
+# One-click setup: install ant, sign in through the browser (antsetup.py)
+# ---------------------------------------------------------------------------
+
+from app.plugins.assistant import antsetup  # noqa: E402
+
+AUTH_URL = ("https://platform.claude.com/oauth/authorize?client_id=x&code_challenge=c&code_challenge_method=S256"
+            "&redirect_uri=http%3A%2F%2Flocalhost%3A40123%2Fcallback&response_type=code&scope=user%3Ainference&state=s")
+
+
+@pytest.fixture
+def setup_reset():
+    antsetup.reset()
+    yield
+    antsetup.reset()
+
+
+def _wait(pred, secs=5.0):
+    import time
+
+    end = time.monotonic() + secs
+    while time.monotonic() < end:
+        if pred():
+            return True
+        time.sleep(0.02)
+    return False
+
+
+def test_only_the_consoles_own_page_coming_back_here_is_opened():
+    assert antsetup._safe_url(AUTH_URL)
+    assert not antsetup._safe_url(AUTH_URL.replace("platform.claude.com", "platform.claude.com.evil.example"))
+    assert not antsetup._safe_url(AUTH_URL.replace("https://", "http://"))
+    assert not antsetup._safe_url(AUTH_URL.replace("localhost", "evil.example"))
+    assert not antsetup._safe_url("https://platform.claude.com/somewhere-else?redirect_uri=http://localhost:1/")
+
+
+class _Proc:
+    """A fake `ant auth login`: prints the URL like ant does, then waits until released."""
+
+    def __init__(self, lines, code=0):
+        self._lines, self.code, self.done, self.killed = lines, code, threading.Event(), False
+        self.stdout = iter(self._gen())
+
+    def _gen(self):
+        yield from self._lines
+        self.done.wait(5)
+
+    def wait(self):
+        self.done.wait(5)
+        return -9 if self.killed else self.code
+
+    def poll(self):
+        return None if not self.done.is_set() else self.code
+
+    def kill(self):
+        self.killed = True
+        self.done.set()
+
+
+def _fake_login(monkeypatch, proc, calls):
+    monkeypatch.setattr(service, "_find_ant", lambda: ("/opt/homebrew/bin/ant", False))
+
+    def popen(args, **kw):
+        calls.append((args, kw))
+        return proc
+
+    monkeypatch.setattr(antsetup.subprocess, "Popen", popen)
+
+
+def test_sign_in_hands_the_page_to_the_browser_then_finishes(monkeypatch, setup_reset):
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "sk-ant-should-not-be-passed-000000")
+    proc, calls = _Proc(['Creating profile "default".\n', "Authorization URL (open on ...):\n", f"  {AUTH_URL}\n",
+                         "Waiting for callback ...\n"]), []
+    _fake_login(monkeypatch, proc, calls)
+    st = antsetup.start_login()
+    args, kw = calls[0]
+    assert args[1:5] == ["auth", "login", "--no-browser", "--callback-port"]
+    assert "ANTHROPIC_API_KEY" not in kw["env"] and kw["stdin"] is antsetup.subprocess.DEVNULL
+    assert st["login"] == {"state": "running", "error": None, "url": AUTH_URL}
+    proc.done.set()  # the person approved; ant exits 0
+    assert _wait(lambda: antsetup.status()["login"]["state"] == "done")
+    assert antsetup.status()["login"]["url"] is None
+
+
+def test_sign_in_refuses_a_strange_link_and_says_so(monkeypatch, setup_reset):
+    monkeypatch.setattr(antsetup, "URL_WAIT", 0.3)
+    proc, calls = _Proc(["visit https://evil.example/oauth/authorize?redirect_uri=http://localhost:1/\n"]), []
+    _fake_login(monkeypatch, proc, calls)
+    st = antsetup.start_login()
+    assert st["login"]["state"] == "failed" and st["login"]["url"] is None and proc.killed
+
+
+def test_sign_in_needs_ant_first(monkeypatch, setup_reset):
+    monkeypatch.setattr(service, "_find_ant", lambda: (None, False))
+    with pytest.raises(antsetup.SetupError):
+        antsetup.start_login()
+
+
+def test_install_runs_anthropics_installer_without_touching_shell_files(monkeypatch, setup_reset):
+    if antsetup.sys.platform == "win32":
+        pytest.skip("the Mac/Linux path")
+    seen = {}
+    monkeypatch.setattr(antsetup, "_transport", httpx.MockTransport(
+        lambda req: httpx.Response(200, text="#!/bin/sh\necho installer\n") if str(req.url) == antsetup.INSTALL_SH
+        else httpx.Response(404)))
+
+    def run(args, **kw):
+        seen["args"], seen["env"] = args, kw["env"]
+        seen["script"] = open(args[1]).read()
+        return _Ran("", 0)
+
+    monkeypatch.setattr(antsetup.subprocess, "run", run)
+    monkeypatch.setattr(service, "ant_path", lambda: "/Users/jane/.local/bin/ant")
+    monkeypatch.setattr(service, "_find_ant", lambda: (None, False))
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "sk-ant-should-not-be-passed-000000")
+    antsetup.start_install()
+    assert _wait(lambda: antsetup.status()["install"]["state"] != "running")
+    assert seen["script"].startswith("#!/bin/sh") and seen["args"][-1] == "--yes"
+    assert seen["env"]["ANT_NO_MODIFY_PATH"] == "1" and "ANTHROPIC_API_KEY" not in seen["env"]
+    assert "/opt/homebrew/bin" in seen["env"]["PATH"]
+    st = antsetup.status()["install"]
+    assert st == {"state": "done", "error": None}
+
+
+def test_install_failure_shows_the_installers_last_words(monkeypatch, setup_reset):
+    if antsetup.sys.platform == "win32":
+        pytest.skip("the Mac/Linux path")
+    monkeypatch.setattr(antsetup, "_transport", httpx.MockTransport(lambda req: httpx.Response(200, text="#!/bin/sh\n")))
+    r = _Ran("", 1)
+    r.stderr = "checking...\nant: another program named ant is in /usr/local/bin, so nothing was installed.\n"
+    monkeypatch.setattr(antsetup.subprocess, "run", lambda args, **kw: r)
+    antsetup.start_install()
+    assert _wait(lambda: antsetup.status()["install"]["state"] == "failed")
+    assert "nothing was installed" in antsetup.status()["install"]["error"]
+
+
+def _zip(files):
+    import io
+    import zipfile
+
+    b = io.BytesIO()
+    with zipfile.ZipFile(b, "w") as z:
+        for name, data in files.items():
+            z.writestr(name, data)
+    return b.getvalue()
+
+
+@pytest.mark.parametrize("good", [True, False])
+def test_windows_install_checks_the_checksum(monkeypatch, tmp_path, setup_reset, good):
+    import hashlib
+
+    zipped = _zip({"LICENSE": "x", "ant.exe": b"MZ fake exe"})
+    digest = hashlib.sha256(zipped if good else b"other").hexdigest()
+
+    def handler(req):
+        u = str(req.url)
+        if u == antsetup.VERSIONS:
+            return httpx.Response(200, json={"cli": "2.22.0"})
+        if u.endswith("ant_2.22.0_checksums.txt"):
+            return httpx.Response(200, text=f"{'0' * 64}  ant_2.22.0_linux_amd64.tar.gz\n{digest}  ant_2.22.0_windows_amd64.zip\n")
+        if u.endswith("/v2.22.0/ant_2.22.0_windows_amd64.zip"):
+            return httpx.Response(200, content=zipped)
+        return httpx.Response(404)
+
+    monkeypatch.setattr(antsetup, "_transport", httpx.MockTransport(handler))
+    monkeypatch.setattr(antsetup, "_windows_arch", lambda: "amd64")
+    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path))
+    exe = tmp_path / "Programs" / "ant" / "ant.exe"
+    if good:
+        antsetup._install_windows()
+        assert exe.read_bytes() == b"MZ fake exe"
+    else:
+        with pytest.raises(antsetup.SetupError) as e:
+            antsetup._install_windows()
+        assert "checksum" in str(e.value) and not exe.exists()
+
+
+def test_setup_endpoints_are_local_only_and_plugin_gated(client, monkeypatch, setup_reset):  # noqa: F811
+    _on(client)
+    monkeypatch.setattr(service, "_find_ant", lambda: ("/opt/homebrew/bin/ant", False))
+    st = client.get("/api/assistant/ant-setup").json()
+    assert st["ant_found"] is True and st["install"]["state"] == "idle" and st["login"]["state"] == "idle"
+    monkeypatch.setattr(antsetup, "start_login", lambda: (_ for _ in ()).throw(antsetup.SetupError("Install ant first.")))
+    r = client.post("/api/assistant/ant-login", headers=H)
+    assert r.status_code == 409 and r.json()["detail"] == "Install ant first."
+    client.put("/api/plugins/assistant", json={"enabled": False}, headers=H)
+    assert client.get("/api/assistant/ant-setup").status_code == 403
+    assert client.post("/api/assistant/ant-install", headers=H).status_code == 403

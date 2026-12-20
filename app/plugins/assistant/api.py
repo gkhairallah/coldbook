@@ -14,7 +14,7 @@ from app.api.auth import require_recent_auth
 from app.db import get_engine, get_session
 from app.models import AssistantConversation, AssistantMessage
 from app.platform_info import P
-from app.plugins.assistant import loop, service
+from app.plugins.assistant import antsetup, loop, service
 
 router = APIRouter()
 
@@ -89,6 +89,43 @@ def ant_check(request: Request, s: Session = Depends(get_session)):
     except service.AntError as exc:
         return {"ok": False, "error": str(exc)}
     return {"ok": True, "error": None}
+
+
+def _setup_guard(request: Request, s: Session) -> None:
+    _guard(request, s)
+    if _remote(request):
+        raise HTTPException(403, "Set this up on the computer Coldbook runs on.")
+    from app import demo
+
+    if demo.ACTIVE:
+        raise HTTPException(403, "Demo mode doesn't use a sign-in.", headers={"X-Demo": "blocked"})
+
+
+@router.get("/api/assistant/ant-setup")
+def ant_setup_status(request: Request, s: Session = Depends(get_session)):
+    """Whether ant is installed, and how the one-click install and browser sign-in are going."""
+    _setup_guard(request, s)
+    return antsetup.status()
+
+
+@router.post("/api/assistant/ant-install")
+def ant_install(request: Request, s: Session = Depends(get_session)):
+    """Installs Anthropic's ant CLI in the background (Anthropic's own installer; see antsetup.py). It puts a
+    program on this computer, so it needs a fresh password or passkey."""
+    _setup_guard(request, s)
+    require_recent_auth(request)
+    return antsetup.start_install()
+
+
+@router.post("/api/assistant/ant-login")
+def ant_login(request: Request, s: Session = Depends(get_session)):
+    """Starts `ant auth login` and returns the Console's sign-in page for the browser to open. Coldbook never sees
+    the password or the token; ant keeps the sign-in."""
+    _setup_guard(request, s)
+    try:
+        return antsetup.start_login()
+    except antsetup.SetupError as exc:
+        raise HTTPException(409, str(exc)) from None
 
 
 @router.delete("/api/settings/assistant/key")

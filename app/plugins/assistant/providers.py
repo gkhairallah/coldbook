@@ -76,8 +76,9 @@ class Anthropic:
                                 from app.plugins.assistant import service
 
                                 service.forget_ant_token()
-                                raise ProviderError("Anthropic didn't accept your sign-in. It may have expired: run "
-                                                    "ant auth login in a terminal, then ask again.")
+                                raise ProviderError("Anthropic didn't accept your sign-in. It may have expired: sign "
+                                                    "in again in Settings → Plugins → Ask Coldbook (or run ant auth "
+                                                    "login in a terminal), then ask again.")
                             raise ProviderError(_error_for(r.status_code, body.get("model", "")))
                         yield from self._events(r)
                         return

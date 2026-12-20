@@ -13,6 +13,17 @@ ROOT = Path(__file__).resolve().parent.parent
 
 RELEASES: list[dict] = [
     {
+        "version": "0.14.4",
+        "build": 56,
+        "date": "2026-12-20",
+        "title": "Anthropic sign-in in two clicks",
+        "highlights": [
+            ("Install and sign in from Settings", "Ask Coldbook's Anthropic sign-in no longer needs a terminal. In Settings → Plugins → Ask Coldbook, press Install ant (Coldbook runs Anthropic's own installer, which checks the download before installing it), then Sign in: your Console sign-in page opens in a new tab, you approve, and Coldbook is ready. When the sign-in expires after a few weeks, press Sign in again."),
+            ("Which account pays, said plainly", "Settings now explains that both the API key and the Anthropic sign-in use a Claude Console account, paid per question from its prepaid API credits, not a Claude Pro or Max subscription. Max and Team plans include monthly API credits you can link to a Console organization on claude.ai."),
+        ],
+        "fixes": [],
+    },
+    {
         "version": "0.14.3",
         "build": 55,
         "date": "2026-12-19",

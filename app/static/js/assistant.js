@@ -300,7 +300,7 @@
   function setNote(text, warn) { note.textContent = text; note.classList.toggle("is-warn", !!warn); }
   function notReady() {
     return st.auth === "ant"
-      ? "Install ant and run ant auth login in a terminal, or switch to an API key in Settings → Plugins → Ask Coldbook."
+      ? "Finish the Anthropic sign-in (Install ant, then Sign in) in Settings → Plugins → Ask Coldbook, or switch to an API key there."
       : "Add your Anthropic API key in Settings → Plugins → Ask Coldbook to start.";
   }
   function updateNote() {
