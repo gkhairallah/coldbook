@@ -67,7 +67,7 @@
       nw: null, nwOpen: null, nwDismissed: localStorage.getItem("nwDismissed") === "1",
       cp: { plugin: false, connected: false, accounts: [] }, cpDetails: "", plugins: [], pluginAck: {}, pluginOpen: {}, fold: (() => { try { return JSON.parse(localStorage.getItem("coldbook:fold") || "{}") || {}; } catch (_) { return {}; } })(),
       aiImp: { plugin_on: false, key_saved: false, model: "", default_model: "" }, aiErr: "",
-      ask: { key_saved: false, models: {}, model: "", cap_usd: 0, keep_days: 90, phone: false, usage: null, auth: "key", ant_found: false }, askErr: "", askAnt: null,   // Ask Coldbook plugin settings (never the key)   // the AI import helper plugin (never the key itself)
+      ask: { key_saved: false, models: {}, model: "", cap_usd: 0, keep_days: 90, phone: false, usage: null, auth: "key", ant_found: false }, askErr: "", askAnt: null, antSetup: null,   // Ask Coldbook plugin settings (never the key)   // the AI import helper plugin (never the key itself)
       discreet: localStorage.getItem("discreet") === "1",
       hideZero: localStorage.getItem("hideZero") === "1",  // Settings → Appearance: hide empty accounts/coins
       propData: { properties: [], rentcast: {}, copilot_candidates: [] }, propOpen: null, propAdding: false,
@@ -472,9 +472,65 @@
         catch (e) { this.askAnt = { ok: false, error: e.message }; }
         finally { this.busy = false; }
       },
+      // ---- one-click Anthropic sign-in: install ant, then sign in through the browser (see antsetup.py)
+      antBusy() { const a = this.antSetup; return !!a && (a.install.state === "running" || a.login.state === "running"); },
+      async loadAntSetup() {
+        try { this.antSetup = await this.getJSON("/api/assistant/ant-setup"); } catch (_) { return; }
+        this.ask.ant_found = this.antSetup.ant_found; this.ask.apache_ant = this.antSetup.apache_ant;
+        if (this.antBusy()) this.pollAnt();
+        else if (this.ask.ant_found && !this.askAnt) this.checkAnt();
+      },
+      async installAnt() {
+        this.askErr = "";
+        try { this.antSetup = await this.send("POST", "/api/assistant/ant-install"); this.pollAnt(); }
+        catch (e) { this.askErr = e.message; }
+      },
+      async signInAnt() {
+        // The tab is opened now, while the click still counts, so the browser doesn't block it; the page goes in
+        // once ant has made the sign-in link.
+        const w = window.open("", "_blank");
+        this.askErr = ""; this.askAnt = null;
+        try {
+          this.antSetup = await this.send("POST", "/api/assistant/ant-login");
+          const url = this.antSetup.login.url;
+          if (w && url) { w.opener = null; w.location.href = url; } else if (w) w.close();
+          this.pollAnt();
+        } catch (e) { if (w) w.close(); this.askErr = e.message; }
+      },
+      pollAnt() {
+        clearTimeout(this._antT);
+        const was = this.antSetup ? { i: this.antSetup.install.state, l: this.antSetup.login.state } : {};
+        const tick = async () => {
+          try { this.antSetup = await this.getJSON("/api/assistant/ant-setup"); } catch (_) { return; }
+          const a = this.antSetup;
+          this.ask.ant_found = a.ant_found; this.ask.apache_ant = a.apache_ant;
+          if (was.i === "running" && a.install.state === "done") { this.notify("ant installed"); try { this.ask = await this.getJSON("/api/assistant/status"); } catch (_) {} }
+          if (was.l === "running" && a.login.state === "done") { this.notify("Signed in to Anthropic"); this.checkAnt(); try { this.ask = await this.getJSON("/api/assistant/status"); } catch (_) {} }
+          was.i = a.install.state; was.l = a.login.state;
+          if (this.antBusy()) this._antT = setTimeout(tick, 1500);
+        };
+        this._antT = setTimeout(tick, 1500);
+      },
+      antInstallNote() {
+        const a = this.antSetup;
+        if (this.ask.ant_found) return "Installed.";
+        if (a && a.install.state === "running") return "Installing… this takes about a minute.";
+        if (a && a.install.state === "failed") return a.install.error;
+        if (this.ask.apache_ant) return "Another program called ant (Apache Ant) is installed. If the install stops, run brew uninstall ant in a terminal, then try again.";
+        return "A free tool from Anthropic that keeps your sign-in. One click; takes about a minute.";
+      },
+      antLoginNote() {
+        const a = this.antSetup;
+        if (a && a.login.state === "running") return "Approve in the new tab, then come back here.";
+        if (a && a.login.state === "failed") return a.login.error;
+        if (this.askAnt && this.askAnt.ok) return "Signed in. Ready to ask.";
+        if (!this.ask.ant_found) return "After ant is installed.";
+        if (this.askAnt && this.askAnt.error && !/couldn't find/.test(this.askAnt.error)) return "Your sign-in has expired. Sign in again.";
+        return "Opens Anthropic in a new tab. New to it? Create a free account there and add credits.";
+      },
       async saveAsk(fields) {
         this.busy = true; this.askErr = "";
-        try { this.ask = await this.send("PUT", "/api/settings/assistant", fields); this.notify(fields.api_key ? "API key saved" : "Saved"); if (fields.auth) { this.askAnt = null; if (fields.auth === "ant") this.checkAnt(); } }
+        try { this.ask = await this.send("PUT", "/api/settings/assistant", fields); this.notify(fields.api_key ? "API key saved" : "Saved"); if (fields.auth) this.askAnt = null; }  // the sign-in panel checks itself when it appears (loadAntSetup)
         catch (e) { this.askErr = e.message; try { this.ask = await this.getJSON("/api/assistant/status"); } catch (_) {} }
         finally { this.busy = false; }
       },

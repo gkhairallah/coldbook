@@ -2445,3 +2445,18 @@ html.light .ask-sent { background: rgb(0 0 0 / 0.3); }
 .more-spin { width: 14px; height: 14px; border-radius: 50%; border: 2px solid currentColor; border-right-color: transparent; opacity: .7; animation: more-spin .8s linear infinite; }
 @keyframes more-spin { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { .more-spin { animation-duration: 2.4s; } }
+
+/* Ask Coldbook: one-click Anthropic sign-in steps (0.14.4) */
+.ant-steps { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.ant-step { display: flex; align-items: center; gap: 12px; padding: 10px 12px; border: 1px solid var(--color-line); border-radius: 12px; background: var(--color-ink-2); }
+.ant-body { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; overflow-wrap: anywhere; }
+.ant-num { flex: none; width: 24px; height: 24px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; font-size: 12px; font-weight: 600; color: var(--color-fg-2); border: 1px solid var(--color-line-strong); }
+.ant-num svg { width: 13px; height: 13px; }
+.ant-num.is-done { color: var(--color-in); border-color: var(--color-in); background: var(--color-in-soft); }
+@media (max-width: 480px) { .ant-step { flex-wrap: wrap; } .ant-step .btn { margin-left: 36px; } }
+/* Ask panel: "sign-in expired" bar with a Sign in again button (0.14.4) */
+.ask-auth { display: flex; align-items: center; gap: 10px; margin: 0 12px 8px; padding: 9px 10px 9px 12px; border-radius: 12px; border: 1px solid var(--color-btc); background: var(--color-btc-soft); font-size: 12.5px; color: var(--color-fg); }
+.ask-auth[hidden] { display: none; }
+.ask-auth-text { flex: 1; min-width: 0; line-height: 1.35; }
+.ask-auth-btn { flex: none; height: 30px; padding: 0 12px; border-radius: 9px; font-weight: 600; font-size: 12.5px; background: var(--color-fg); color: var(--color-ink-0); }
+.ask-auth-btn:disabled { opacity: .6; }

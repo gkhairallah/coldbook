@@ -93,7 +93,8 @@ def remove_key() -> None:
 
 # ---- the ant sign-in ------------------------------------------------------------------------------------------
 # Instead of a pasted key, Coldbook can use the person's own `ant auth login` (Claude Console sign-in on this
-# computer, billed to their API account like a key). Each request asks `ant` for a short-lived access token,
+# computer, billed to their Console/API account like a key; never a claude.ai Pro/Max plan). antsetup.py installs
+# ant and runs the browser sign-in from Settings. Each request asks `ant` for a short-lived access token,
 # which is kept in memory only, a few minutes at most, and never written anywhere.
 
 AUTHS = ("key", "ant")
@@ -102,9 +103,9 @@ _ant_cache: dict = {"token": None, "at": 0.0}
 _ant_lock = threading.Lock()
 
 
+SETUP_AT = "Settings → Plugins → Ask Coldbook"
 APACHE_ANT = ("Apache Ant (the Java build tool) is installed under the name ant, not Anthropic's ant. Remove it with "
-              "brew uninstall ant, install Anthropic's ant from platform.claude.com (Your own machine), then run: "
-              "ant auth login")
+              f"brew uninstall ant in a terminal, then use Install ant in {SETUP_AT}.")
 
 
 def _is_apache_ant(p: Path) -> bool:
@@ -163,8 +164,8 @@ def ant_token(fresh: bool = False) -> str:
         if not exe and apache:
             raise AntError(APACHE_ANT)
         if not exe:
-            raise AntError("Coldbook couldn't find the ant command on this computer. Install it from "
-                           "platform.claude.com (Your own machine), then run: ant auth login")
+            raise AntError("Coldbook couldn't find the ant command on this computer. Install it with one click in "
+                           f"{SETUP_AT}, then sign in there.")
         env = {k: v for k, v in os.environ.items() if k not in ("ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN")}
         try:
             r = subprocess.run([exe, "auth", "print-credentials", "--access-token"], capture_output=True,
@@ -179,7 +180,7 @@ def ant_token(fresh: bool = False) -> str:
         if r.returncode != 0 or not token or len(token) > 8000 or re.search(r"\s", token) or token.startswith("{"):
             # stderr isn't shown: it could hold account details.
             raise AntError("You're not signed in to Anthropic on this computer, or the sign-in has expired. "
-                           "Run this in a terminal: ant auth login")
+                           f"Sign in again in {SETUP_AT} (or run ant auth login in a terminal).")
         _ant_cache.update(token=token, at=time.monotonic())
         return token
 

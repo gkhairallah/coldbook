@@ -13,6 +13,18 @@ ROOT = Path(__file__).resolve().parent.parent
 
 RELEASES: list[dict] = [
     {
+        "version": "0.14.4",
+        "build": 56,
+        "date": "2026-12-20",
+        "title": "Anthropic sign-in in two clicks",
+        "highlights": [
+            ("Anthropic sign-in in two clicks", "The easiest way to start with Ask Coldbook. In Settings → Plugins → Ask Coldbook, pick Anthropic sign-in, press Install ant, then Sign in, and approve in the tab that opens. No key to copy, no terminal."),
+            ("Expired sign-in? One click", "When the sign-in runs out, the Ask panel says so and offers Sign in again right there."),
+            ("Who pays, said plainly", "Both the sign-in and an API key are paid from your Claude Console (API) credits, not from a Claude Pro or Max subscription."),
+        ],
+        "fixes": [],
+    },
+    {
         "version": "0.14.3",
         "build": 55,
         "date": "2026-12-19",
