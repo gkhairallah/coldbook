@@ -18,8 +18,9 @@ RELEASES: list[dict] = [
         "date": "2026-12-20",
         "title": "Anthropic sign-in in two clicks",
         "highlights": [
-            ("Install and sign in from Settings", "Ask Coldbook's Anthropic sign-in no longer needs a terminal. In Settings → Plugins → Ask Coldbook, press Install ant (Coldbook runs Anthropic's own installer, which checks the download before installing it), then Sign in: your Console sign-in page opens in a new tab, you approve, and Coldbook is ready. When the sign-in expires after a few weeks, press Sign in again."),
-            ("Which account pays, said plainly", "Settings now explains that both the API key and the Anthropic sign-in use a Claude Console account, paid per question from its prepaid API credits, not a Claude Pro or Max subscription. Max and Team plans include monthly API credits you can link to a Console organization on claude.ai."),
+            ("Anthropic sign-in in two clicks", "The easiest way to start with Ask Coldbook. In Settings → Plugins → Ask Coldbook, pick Anthropic sign-in, press Install ant, then Sign in, and approve in the tab that opens. No key to copy, no terminal."),
+            ("Expired sign-in? One click", "When the sign-in runs out, the Ask panel says so and offers Sign in again right there."),
+            ("Who pays, said plainly", "Both the sign-in and an API key are paid from your Claude Console (API) credits, not from a Claude Pro or Max subscription."),
         ],
         "fixes": [],
     },

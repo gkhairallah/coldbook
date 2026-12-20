@@ -1563,14 +1563,13 @@
                       <div class="flex flex-wrap items-center gap-3" x-show="!ask.demo">
                         <span class="text-[12.5px] text-fg-3">Connect with</span>
                         <div class="seg" role="group" aria-label="How Ask Coldbook connects to Anthropic">
-                          <button type="button" class="rounded-[9px]" :class="ask.auth !== 'ant' && '!text-fg bg-ink-3 shadow'" :aria-pressed="ask.auth !== 'ant'" @click="ask.auth !== 'key' && saveAsk({ auth: 'key' })">API key</button>
                           <button type="button" class="rounded-[9px]" :class="ask.auth === 'ant' && '!text-fg bg-ink-3 shadow'" :aria-pressed="ask.auth === 'ant'" @click="ask.auth !== 'ant' && saveAsk({ auth: 'ant' })">Anthropic sign-in</button>
+                          <button type="button" class="rounded-[9px]" :class="ask.auth !== 'ant' && '!text-fg bg-ink-3 shadow'" :aria-pressed="ask.auth !== 'ant'" @click="ask.auth !== 'key' && saveAsk({ auth: 'key' })">API key</button>
                         </div>
                       </div>
-                      <p class="text-[12px] text-fg-3 leading-relaxed" x-show="!ask.demo">Both choices use a Claude Console account (platform.claude.com), Anthropic's account for developers, and each question is paid from its prepaid API credits. Neither uses a Claude Pro or Max subscription: Anthropic doesn't let other apps use claude.ai plans. Max and Team plans come with monthly API credits you can link to a Console organization on claude.ai, under Settings → Billing.</p>
+                      <p class="text-[12px] text-fg-3 leading-relaxed" x-show="!ask.demo"><b class="text-fg-2">Anthropic sign-in</b> is the easiest way to start: two clicks, no key to copy. Either way, questions are paid from your Claude Console (API) credits, not from a Claude Pro or Max subscription.</p>
                       <template x-if="ask.auth === 'ant' && !ask.demo">
                         <div class="space-y-2.5" x-init="loadAntSetup()">
-                          <p class="text-[12px] text-fg-3 leading-relaxed">Sign in to your Console account in the browser instead of pasting a key. Anthropic's free <span class="font-mono">ant</span> tool keeps the sign-in on this computer; Coldbook never sees your password or stores a key. When the sign-in expires after a few weeks, press Sign in again.</p>
                           <ol class="ant-steps">
                             <li class="ant-step">
                               <span class="ant-num" :class="ask.ant_found && 'is-done'"><span x-show="!ask.ant_found">1</span><svg x-show="ask.ant_found" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2"><path d="M3.5 8.5l3 3 6-7"/></svg></span>

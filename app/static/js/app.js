@@ -514,19 +514,19 @@
       antInstallNote() {
         const a = this.antSetup;
         if (this.ask.ant_found) return "Installed.";
-        if (a && a.install.state === "running") return "Installing with Anthropic's own installer. This can take a minute or two.";
+        if (a && a.install.state === "running") return "Installing… this takes about a minute.";
         if (a && a.install.state === "failed") return a.install.error;
-        if (this.ask.apache_ant) return "Apache Ant, a Java build tool, already uses the name ant. If the install stops, run brew uninstall ant in a terminal and try again.";
-        return "Anthropic's free command-line tool. Coldbook downloads it from Anthropic, checks it, and installs it for you. It asks for your password or passkey first.";
+        if (this.ask.apache_ant) return "Another program called ant (Apache Ant) is installed. If the install stops, run brew uninstall ant in a terminal, then try again.";
+        return "A free tool from Anthropic that keeps your sign-in. One click; takes about a minute.";
       },
       antLoginNote() {
         const a = this.antSetup;
-        if (a && a.login.state === "running") return "Approve in the new browser tab, and pick your Console organization. Waiting for you…";
+        if (a && a.login.state === "running") return "Approve in the new tab, then come back here.";
         if (a && a.login.state === "failed") return a.login.error;
         if (this.askAnt && this.askAnt.ok) return "Signed in. Ready to ask.";
         if (!this.ask.ant_found) return "After ant is installed.";
-        if (this.askAnt && this.askAnt.error && !/couldn't find/.test(this.askAnt.error)) return "Not signed in yet, or the sign-in has expired.";
-        return "Opens platform.claude.com in a new tab. No Console account yet? You can create one there, then add credits under Billing.";
+        if (this.askAnt && this.askAnt.error && !/couldn't find/.test(this.askAnt.error)) return "Your sign-in has expired. Sign in again.";
+        return "Opens Anthropic in a new tab. New to it? Create a free account there and add credits.";
       },
       async saveAsk(fields) {
         this.busy = true; this.askErr = "";

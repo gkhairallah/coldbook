@@ -198,7 +198,7 @@
             const c = chips[ev.name] || chip(b, ev.summary, "run");
             c.className = "ask-chip " + (ev.error ? "bad" : "ok"); c.lastChild.textContent = ev.summary; delete chips[ev.name];
           }
-          else if (ev.type === "error") { thinking.remove(); render(b); errorLine(b, ev.message); }
+          else if (ev.type === "error") { thinking.remove(); render(b); errorLine(b, ev.message); if (signInProblem(ev.message)) showAuth(true); }
           else if (ev.type === "done") {
             info = { status: ev.status, cost: ev.cost_usd, messageId: ev.message_id };
             if (st && st.usage) st.usage.cost_usd = ev.month_cost_usd;
@@ -296,11 +296,53 @@
   }
   function newChat() { conv = null; showHistory(false); empty(); input.focus(); }
 
+  // ---- Anthropic sign-in: notice when it has expired and sign in again from here -------------
+  const authBar = $(".ask-auth"), authText = $(".ask-auth-text"), authBtn = $(".ask-auth-btn");
+  let checkedAt = 0;
+  const usesAnt = () => st && st.auth === "ant" && !st.demo && !st.remote && st.ant_found;
+  const signInProblem = (msg) => usesAnt() && /sign-in|signed in|ant auth login/i.test(msg || "");
+  function showAuth(on, text) {
+    authBar.hidden = !on;
+    authText.textContent = text || "Your Anthropic sign-in has expired.";
+    authBtn.disabled = false; authBtn.textContent = "Sign in again";
+  }
+  async function checkSignIn() {
+    if (!usesAnt() || Date.now() - checkedAt < 240000) return;
+    checkedAt = Date.now();
+    try {
+      const r = await fetch("/api/assistant/ant-check", { method: "POST", headers: H });
+      const d = r.ok ? await r.json() : null;
+      if (d) showAuth(!d.ok);
+    } catch (_) {}
+  }
+  async function signIn() {
+    const w = window.open("", "_blank");  // opened during the click so the browser allows it
+    authBtn.disabled = true; authBtn.textContent = "Waiting…";
+    authText.textContent = "Approve in the new tab, then come back here.";
+    try {
+      const r = await fetch("/api/assistant/ant-login", { method: "POST", headers: H });
+      const d = await r.json().catch(() => ({}));
+      const url = r.ok && d.login && d.login.url;
+      if (!url) { if (w) w.close(); showAuth(true, d.detail || (d.login && d.login.error) || "The sign-in didn't start. Try again."); return; }
+      if (w) { w.opener = null; w.location.href = url; } else window.open(url, "_blank", "noopener");
+      for (let i = 0; i < 240; i++) {
+        await new Promise((res) => setTimeout(res, 1500));
+        const s = await (await fetch("/api/assistant/ant-setup", { headers: H })).json().catch(() => null);
+        if (!s || s.login.state === "running") continue;
+        if (s.login.state === "done") { showAuth(false); checkedAt = Date.now(); setNote("Signed in. Ask away."); input.focus(); }
+        else showAuth(true, s.login.error || "The sign-in didn't finish. Try again.");
+        return;
+      }
+      showAuth(true);
+    } catch (_) { if (w) w.close(); showAuth(true, "The sign-in didn't start. Try again."); }
+  }
+  authBtn.addEventListener("click", signIn);
+
   // ---- status and open/close ------------------------------------------------------------
   function setNote(text, warn) { note.textContent = text; note.classList.toggle("is-warn", !!warn); }
   function notReady() {
     return st.auth === "ant"
-      ? "Finish the Anthropic sign-in (Install ant, then Sign in) in Settings → Plugins → Ask Coldbook, or switch to an API key there."
+      ? "Finish the Anthropic sign-in in Settings → Plugins → Ask Coldbook (two clicks)."
       : "Add your Anthropic API key in Settings → Plugins → Ask Coldbook to start.";
   }
   function updateNote() {
@@ -315,6 +357,7 @@
     try { const r = await fetch("/api/assistant/status", { headers: H }); if (r.ok) st = await r.json(); } catch (_) {}
     $(".ask-view").textContent = viewLabel(view());
     updateNote();
+    checkSignIn();
   }
   function open() {
     if (!panel.hidden) return;
