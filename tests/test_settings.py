@@ -203,3 +203,14 @@ def test_keys_move_to_the_new_keychain_name(monkeypatch, fake_keychain):
     assert fake_keychain.items[accounts.CB_NAME_ITEM] == "old-name"
     assert fake_keychain.items[accounts.LEDGER_ITEM] == "new-ledger"
     assert accounts.migrate_keychain_service() == 0
+
+
+def test_blockscout_key_write_only(client, fake_keychain):
+    assert client.get("/api/settings").json()["blockscout"] == {"configured": False, "hint": None}
+    assert client.put("/api/settings/blockscout", json={"key": "not a key"}, headers=H).status_code == 422
+    r = client.put("/api/settings/blockscout", json={"key": " proapi_testonly0000wxyz "}, headers=H)
+    assert r.status_code == 200 and r.json() == {"configured": True, "hint": "…wxyz"}
+    assert "proapi_testonly" not in client.get("/api/settings").text
+    from app.services import accounts as acc
+    assert acc.blockscout_key() == "proapi_testonly0000wxyz"
+    assert client.delete("/api/settings/blockscout", headers=H).json()["configured"] is False

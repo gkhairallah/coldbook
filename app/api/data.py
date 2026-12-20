@@ -49,7 +49,8 @@ def keychain_items() -> list[str]:
 
     from app.plugins.plaid.service import keychain_names as plaid_items
 
-    items = [acc.LEDGER_ITEM, acc.LEGACY_ITEM, acc.CB_NAME_ITEM, acc.CB_KEY_ITEM, RENTCAST_ITEM, AI_ITEM]
+    items = [acc.LEDGER_ITEM, acc.LEGACY_ITEM, acc.CB_NAME_ITEM, acc.CB_KEY_ITEM, acc.BLOCKSCOUT_ITEM,
+             RENTCAST_ITEM, AI_ITEM]
     items += plaid_items()
     from app.services.metals_pcgs import TOKEN_ITEM as PCGS_ITEM
 

@@ -57,7 +57,7 @@ data/backups/            Reset backups and weekly automatic backups (app/service
 - Errors: validation errors never echo submitted values; unexpected errors are logged to `data/app.log` and answered with a generic message
 
 **Key Endpoints/Services:**
-- `app/services/sync.py` — one sync for every coin; UTXO coins via `utxo.py` + `esplora.py`, account-based coins via `chains/` (ETH, SOL, XRP); Coinbase via `coinbase.py`
+- `app/services/sync.py` — one sync for every coin; UTXO coins via `utxo.py` + `esplora.py`, account-based coins via `chains/` (ETH, SOL, XRP; ETH balances from public JSON-RPC nodes, ETH history from the Blockscout Pro API with the user's free key); Coinbase via `coinbase.py`
 - `app/services/networth.py`, `history.py`, `performance.py` — net worth items, daily snapshots, period comparisons
 - `app/services/ledger.py`, `workbook.py`, `import_wizard.py`, `import_guess.py`, `spending.py` — the hand-kept book of accounts and transactions (the "Accounts" page; "ledger" here never means the hardware wallet)
 - `app/services/tax.py`, `tax_report.py`, `tax_import.py` — per-wallet lots, Form 8949, CPA export (US only)

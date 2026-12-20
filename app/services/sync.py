@@ -213,6 +213,7 @@ class AddressSync:
         by_hash: dict[str, list[Movement]] = {}
         per_acct: dict[str, dict[str, int]] = {}
         cursors: dict[str, list[str]] = {}
+        gaps: list[str] = []  # balances that changed while only the balance could be read
         for n, (acct_id, address) in enumerate(self.accounts, 1):
             self.progress(f"Reading account {n} of {len(self.accounts)}")
             known = set(json.loads(kv_get(self.s, f"cursor:{acct_id}") or "[]"))
@@ -222,6 +223,8 @@ class AddressSync:
                 row = WalletAddress(address=address, asset=self.asset, account=acct_id, script_type="account",
                                     chain=0, index=0)
                 self.s.add(row)
+            if not res.history and (row.funded_sat - row.spent_sat != res.balance or (res.balance and not known)):
+                gaps.append(res.history_error or "Only the balance could be read")
             row.funded_sat, row.spent_sat, row.last_checked = res.balance, 0, utcnow()
             row.tx_count = row.synced_tx_count = row.tx_count + len(res.movements)
             self.progress(None, addresses=1)
@@ -249,7 +252,14 @@ class AddressSync:
             kv_set(self.s, f"cursor:{acct_id}", json.dumps(cur))
         self.s.commit()
         self.progress(None, txs=saved)
+        if gaps:
+            # The new balances are saved; the coin still shows as failed until its transactions load.
+            raise HistoryGap(f"{ASSETS[self.asset].name} balance changed but its transactions couldn't be read: {gaps[0]}")
         return saved
+
+
+class HistoryGap(RuntimeError):
+    """A balance was updated without the transactions behind it."""
 
 
 # ---------------------------------------------------------------------------
@@ -265,7 +275,11 @@ def default_client(s: Session, asset: str, settings: Settings):
         return EsploraClient(*indexer_urls(s, settings))
     if asset == "LTC":
         return EsploraClient(*utxo.INDEXERS["LTC"])
-    return {"ETH": eth.EthClient, "SOL": sol.SolClient, "XRP": xrp.XrpClient}[asset]()
+    if asset == "ETH":
+        from app.services.accounts import blockscout_key
+
+        return eth.EthClient(api_key=blockscout_key())
+    return {"SOL": sol.SolClient, "XRP": xrp.XrpClient}[asset]()
 
 
 def _purge_asset(s: Session, asset: str) -> None:

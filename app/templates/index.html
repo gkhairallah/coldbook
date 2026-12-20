@@ -1302,6 +1302,29 @@
               </div>
             </section>
 
+            <!-- Ethereum history (Blockscout Pro key) -->
+            <section x-show="cfg && cfg.blockscout">
+              <div class="eyebrow mb-3">Ethereum</div>
+              <div class="rounded-2xl border border-line bg-white/[0.02] p-4">
+                <template x-if="cfg && cfg.blockscout && cfg.blockscout.configured">
+                  <div class="flex items-center gap-3">
+                    <div class="flex-1 min-w-0"><div class="text-[13.5px] font-semibold">Blockscout key saved</div><div class="text-[12px] text-fg-3" x-text="'Ending ' + cfg.blockscout.hint + ' · reads Ethereum transactions; balances come from public nodes'"></div></div>
+                    <button class="btn btn-ghost !h-8" :class="confirmRemove === 'bs' && '!text-danger'" @click="confirmRemove === 'bs' ? removeBlockscout() : (confirmRemove = 'bs', setTimeout(() => confirmRemove === 'bs' && (confirmRemove = null), 4000))" x-text="confirmRemove === 'bs' ? 'Confirm' : 'Remove'"></button>
+                  </div>
+                </template>
+                <template x-if="cfg && cfg.blockscout && !cfg.blockscout.configured">
+                  <form class="space-y-2.5" @submit.prevent="saveBlockscout()" autocomplete="off">
+                    <p class="text-[12px] text-fg-3 leading-relaxed">Ethereum balances update without a key. To load new Ethereum transactions (for Taxes and Activity), create a free key at dev.blockscout.com and paste it here. The free plan is far more than the app needs. It's read-only and is saved to {{ P.your_keystore }}.</p>
+                    <div class="flex gap-2">
+                      <input x-ref="bsKey" type="password" class="input !pl-3 font-mono !text-[12px]" placeholder="proapi_…" autocomplete="off">
+                      <button type="submit" class="btn btn-primary !h-[34px] shrink-0" :disabled="busy">Save</button>
+                    </div>
+                    <div class="text-[12.5px] text-danger" x-show="bsError" x-text="bsError"></div>
+                  </form>
+                </template>
+              </div>
+            </section>
+
             <!-- Server -->
             <section>
               <div class="eyebrow mb-3">Server</div>

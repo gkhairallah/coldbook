@@ -19,14 +19,14 @@ class RetryableError(Exception):
 
 class JsonHttp:
     def __init__(self, bases: list[str], min_interval: float = 0.3, timeout: float = 15.0,
-                 transport: httpx.BaseTransport | None = None) -> None:
+                 transport: httpx.BaseTransport | None = None, headers: dict | None = None) -> None:
         self.bases = [b.rstrip("/") for b in bases]
         self.min_interval = min_interval
         self._active = 0
         self._last = 0.0
         self._lock = threading.Lock()
         self.client = httpx.Client(timeout=httpx.Timeout(timeout, connect=5.0), transport=transport,
-                                   headers={"User-Agent": "local-portfolio-dashboard/0.2"})
+                                   headers={"User-Agent": "local-portfolio-dashboard/0.2", **(headers or {})})
 
     def _throttle(self) -> None:
         with self._lock:
