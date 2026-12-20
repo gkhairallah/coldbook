@@ -94,6 +94,43 @@ def test_eth_fetch_and_cursors():
     assert eth.EthClient(http).fetch(a, {"0x2"}).movements == []
 
 
+def _rpc(balance_wei: int | None, status: int = 200, calls: list | None = None) -> JsonHttp:
+    def handle(r):
+        if calls is not None:
+            calls.append(r.url.host)
+        if status != 200:
+            return httpx.Response(status)
+        return httpx.Response(200, json={"jsonrpc": "2.0", "id": 1, "result": hex(balance_wei)})
+    return JsonHttp([f"https://node{len(calls or [])}.test"], min_interval=0, transport=httpx.MockTransport(handle))
+
+
+def test_eth_without_key_reads_balance_from_public_nodes(monkeypatch):
+    monkeypatch.setattr("time.sleep", lambda *_: None)
+    calls: list = []
+    down = _rpc(None, status=503, calls=calls)
+    up = _rpc(3 * 10 ** 18)
+    res = eth.EthClient(rpc=[down, up]).fetch(ETH_A, {"0x2"})
+    assert res.balance == 3 * 10 ** 9 and res.movements == [] and not res.history
+    assert res.cursors == ["0x2"]  # kept, so the missed transactions load once a key is saved
+    assert "Blockscout key" in res.history_error and calls  # the first node was tried, then the next
+
+
+def test_eth_key_refused_or_down_falls_back_to_balance(monkeypatch):
+    monkeypatch.setattr("time.sleep", lambda *_: None)
+    for status, words in ((401, "refused the API key"), (503, "not answering")):
+        http = JsonHttp([eth.PRO_BASE], min_interval=0, transport=httpx.MockTransport(lambda r, st=status: httpx.Response(st)))
+        res = eth.EthClient(http, rpc=[_rpc(10 ** 18)]).fetch(ETH_A, set())
+        assert res.balance == 10 ** 9 and not res.history and words in res.history_error
+
+
+def test_eth_key_is_sent_as_bearer():
+    seen = []
+    client = eth.EthClient(api_key="proapi_abcdefgh123", rpc=[], transport=httpx.MockTransport(
+        lambda r: seen.append((r.url.host, r.headers.get("authorization"))) or httpx.Response(200, json={})))
+    client.http.get("/addresses/x")
+    assert seen == [("api.blockscout.com", "Bearer proapi_abcdefgh123")]
+
+
 def test_xrp_movement_from_metadata():
     tx = {"hash": "H1", "Account": XRP_A, "Fee": "12", "TransactionType": "Payment", "date": 700_000_000,
           "ledger_index": 5}
@@ -170,6 +207,33 @@ def test_one_coin_failing_does_not_stop_others(engine):
         st = run_sync(s, Settings(_env_file=None), clients={"ETH": Boom(), "XRP": Boom()}, prices=NoPrices(), specs=specs)
         assert st.status == "error"
         assert s.get(SyncState, Source.LEDGER).status == "error"
+
+
+class BalanceOnly:
+    def __init__(self, balance):
+        self.balance = balance
+
+    def fetch(self, address, known, progress=None):
+        return AddressResult(self.balance, [], sorted(known), history=False, history_error="no key")
+
+
+def test_balance_only_sync_is_ok_until_the_balance_changes(engine):
+    specs = [KeySpec(ETH_A, None, "ETH")]
+    chain = FakeChain({ETH_A: AddressResult(5, [Movement("x", T0, 5)], ["x"])})
+    with Session(engine) as s:
+        assert run_sync(s, Settings(_env_file=None), clients={"ETH": chain}, prices=NoPrices(), specs=specs).status == "ok"
+        # Same balance, no history source: nothing to report.
+        st = run_sync(s, Settings(_env_file=None), clients={"ETH": BalanceOnly(5)}, prices=NoPrices(), specs=specs)
+        assert st.status == "ok" and sync_errors(s) == {}
+        # The balance moved: the new balance is saved, and the coin says its transactions are missing.
+        st = run_sync(s, Settings(_env_file=None), clients={"ETH": BalanceOnly(9)}, prices=NoPrices(), specs=specs)
+        assert balances(s)["ETH"] == 9
+        assert "transactions couldn't be read" in sync_errors(s)["ETH"]
+        # A history sync later reads from the old cursor, so nothing is lost.
+        chain.data[ETH_A] = AddressResult(9, [Movement("y", T0.replace(day=2), 4), Movement("x", T0, 5)], ["y"])
+        run_sync(s, Settings(_env_file=None), clients={"ETH": chain}, prices=NoPrices(), specs=specs)
+        assert chain.calls[-1][1] == {"x"} and sync_errors(s) == {}
+        assert sum(signed_delta(t) for t in s.exec(select(Transaction))) == 9
 
 
 # ---- prices -------------------------------------------------------------------

@@ -34,6 +34,7 @@ LEDGER_ITEM = "LEDGER_ACCOUNTS"
 LEGACY_ITEM = "LEDGER_BTC_XPUB"  # single key saved by `python -m app.config set` (v0.1)
 CB_NAME_ITEM = "COINBASE_API_KEY_NAME"
 CB_KEY_ITEM = "COINBASE_API_PRIVATE_KEY"
+BLOCKSCOUT_ITEM = "BLOCKSCOUT_API_KEY"  # free read-only key for Ethereum history (dev.blockscout.com)
 
 
 class KeychainUnavailable(RuntimeError):
@@ -252,6 +253,29 @@ def remove_account(account_id: str) -> bool:
 # ---------------------------------------------------------------------------
 # Coinbase (Phase 2 consumer)
 # ---------------------------------------------------------------------------
+
+
+def blockscout_key() -> str | None:
+    try:
+        return keychain.get(BLOCKSCOUT_ITEM) or None
+    except KeychainUnavailable:
+        return None
+
+
+def blockscout_status() -> dict:
+    key = blockscout_key()
+    return {"configured": bool(key), "hint": ("…" + key[-4:]) if key else None}
+
+
+def save_blockscout_key(key: str) -> None:
+    key = key.strip()
+    if not re.fullmatch(r"proapi_\S{8,300}", key):
+        raise ValueError("That doesn't look like a Blockscout Pro API key (it starts with proapi_)")
+    keychain.set(BLOCKSCOUT_ITEM, key)
+
+
+def remove_blockscout_key() -> None:
+    keychain.delete(BLOCKSCOUT_ITEM)
 
 
 def coinbase_status(settings: Settings | None = None) -> dict:

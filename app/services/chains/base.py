@@ -27,6 +27,9 @@ class AddressResult:
     # Newest item hash seen per history stream. Passed back next time as stop markers, so
     # transactions that didn't move our coins (spam, token-only) aren't re-read every sync.
     cursors: list[str] = field(default_factory=list)
+    # False when only the balance could be read (the history source was missing or down).
+    history: bool = True
+    history_error: str | None = None
 
 
 class InvalidAddress(ValueError):

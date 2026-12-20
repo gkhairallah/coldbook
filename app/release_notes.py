@@ -13,6 +13,17 @@ ROOT = Path(__file__).resolve().parent.parent
 
 RELEASES: list[dict] = [
     {
+        "version": "0.14.5",
+        "build": 57,
+        "date": "2026-12-20",
+        "title": "Ethereum syncs again",
+        "highlights": [
+            ("Ethereum balances always update", "Blockscout, the free service the app used for Ethereum, stopped answering apps without a key, so Ethereum failed every sync. Balances now come from public Ethereum nodes, with automatic switching between three of them, and need no key."),
+            ("Ethereum transactions with a free key", "To keep loading new Ethereum transactions for Taxes and Activity, create a free key at dev.blockscout.com and paste it in Settings → Sync and data. Without one, the app only warns you when the balance changes, and loads the missed transactions as soon as a key is added."),
+        ],
+        "fixes": [],
+    },
+    {
         "version": "0.14.4",
         "build": 56,
         "date": "2026-12-20",

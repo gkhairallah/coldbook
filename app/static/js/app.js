@@ -71,7 +71,7 @@
       discreet: localStorage.getItem("discreet") === "1",
       hideZero: localStorage.getItem("hideZero") === "1",  // Settings → Appearance: hide empty accounts/coins
       propData: { properties: [], rentcast: {}, copilot_candidates: [] }, propOpen: null, propAdding: false,
-      propNew: { label: "", address: "" }, propError: "", metros: [], estNew: { source: "Redfin", value: "" }, rcError: "",
+      propNew: { label: "", address: "" }, propError: "", metros: [], estNew: { source: "Redfin", value: "" }, rcError: "", bsError: "",
       txs: [],
       hist: {},
       coin: null,        // coin shown in the chart
@@ -727,6 +727,23 @@
           this.refreshSyncStatus();
         } catch (e) { this.rcError = e.message; }
         finally { this.busy = false; }
+      },
+      async saveBlockscout() {
+        const key = (this.$refs.bsKey?.value || "").trim();
+        if (!key) { this.bsError = "Paste your Blockscout API key"; return; }
+        this.busy = true; this.bsError = "";
+        try {
+          this.cfg.blockscout = await this.send("PUT", "/api/settings/blockscout", { key });
+          this.$refs.bsKey.value = "";
+          this.notify("Blockscout key saved. Syncing Ethereum…");
+          this.refreshSyncStatus();
+        } catch (e) { this.bsError = e.message; }
+        finally { this.busy = false; }
+      },
+      async removeBlockscout() {
+        this.confirmRemove = null;
+        try { this.cfg.blockscout = await this.send("DELETE", "/api/settings/blockscout"); this.notify("Blockscout key removed"); }
+        catch (e) { this.notify(e.message); }
       },
       async removeRentcast() {
         this.confirmRemove = null;

@@ -36,6 +36,10 @@ class CoinbaseKey(BaseModel):
     private_key: SecretStr = Field(max_length=4000)
 
 
+class BlockscoutKey(BaseModel):
+    key: SecretStr = Field(max_length=400)
+
+
 class SyncPrefs(BaseModel):
     interval_minutes: int = Field(ge=0, le=1440)
     indexer: str = Field(pattern="^(mempool|blockstream|custom)$")
@@ -101,6 +105,7 @@ def get_settings_view(s: Session = Depends(get_session)):
     return {
         "ledger": {"accounts": rows},
         "coinbase": acc.coinbase_status(settings),
+        "blockscout": _keychain_guard(acc.blockscout_status),
         "sync": {
             "interval_minutes": acc.pref(s, "sync_interval", settings.SYNC_INTERVAL_MINUTES),
             "indexer": acc.pref(s, "indexer", "") or ("mempool" if "mempool.space" in base else
@@ -157,6 +162,23 @@ def delete_coinbase():
     _keychain_guard(acc.remove_coinbase)
     scheduler.trigger_ledger_sync_async()
     return acc.coinbase_status()
+
+
+# Read-only key for public Ethereum history, so no step-up (like the RentCast key).
+@router.put("/blockscout")
+def set_blockscout(body: BlockscoutKey):
+    try:
+        _keychain_guard(lambda: acc.save_blockscout_key(body.key.get_secret_value()))
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from exc
+    scheduler.trigger_ledger_sync_async()
+    return acc.blockscout_status()
+
+
+@router.delete("/blockscout")
+def delete_blockscout():
+    _keychain_guard(acc.remove_blockscout_key)
+    return acc.blockscout_status()
 
 
 @router.put("/sync")
