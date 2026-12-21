@@ -49,7 +49,7 @@
       <a class="btn btn-ink" href="/download">Download Coldbook</a>
       <a class="btn btn-line" href="https://github.com/gkhairallah/coldbook">Read the source</a>
     </div>
-    <p class="terms">Version 0.10.2 for macOS and Windows 10/11. MIT license, free forever.</p>
+    <p class="terms">Version 0.17.0 for macOS and Windows 10/11. MIT license, free forever.</p>
   </div>
 
   <figure class="book" aria-labelledby="book-cap">
@@ -241,17 +241,24 @@
 <section id="install" class="sheet">
   <h2>Install in three steps</h2>
   <ol class="steps">
-    <li><span>Download the latest release from GitHub and unzip it.</span></li>
+    <li><span><a href="/download">Download the latest release</a> from GitHub and unzip it.</span></li>
     <li><span>Double-click <b>Install Coldbook.command</b> on a Mac, or <b>Install Coldbook.cmd</b> on Windows. No admin rights; it sets up Python for itself.</span></li>
     <li><span>Coldbook opens in your browser. Try the sample book first, then add your wallets' public keys.</span></li>
   </ol>
-  <h3 class="update-head">Updating to a new version</h3>
+  <h3 class="update-head">Updating with one click</h3>
   <ol class="steps">
-    <li><span>Download the new release and unzip it anywhere, even in Downloads. Don't unzip it into your current Coldbook folder; the installer does the copying.</span></li>
-    <li><span>Double-click the installer in the <b>new</b> folder. It finds your current Coldbook through its app icon and asks <b>&ldquo;Update that copy with this version?&rdquo;</b> Say yes: it copies the new files into your current folder and leaves your data, keys and password as they are.</span></li>
+    <li><span>When a newer version is out, Coldbook shows a notice on Home. Press <b>Update now</b> on the computer it runs on and confirm with your password or passkey.</span></li>
+    <li><span>Coldbook downloads the release, checks it, backs up your database, replaces its own files and restarts. Your data, keys and password stay as they are.</span></li>
+    <li><span>Home tells you how it went. If the new version doesn't start, Coldbook puts the old one back, with your data as it was.</span></li>
+  </ol>
+  <p class="aside">Nothing is installed until you press the button. Help &rarr; What's New lists what changed in each release.</p>
+  <h3 class="update-head">Updating by hand</h3>
+  <p class="aside">Versions before 0.17.0 don't have the button yet, so update them this way once. It also works whenever Update now can't be used.</p>
+  <ol class="steps">
+    <li><span><a href="/download">Download the new release</a> and unzip it anywhere, even in Downloads. Don't unzip it into your current Coldbook folder; the installer does the copying.</span></li>
+    <li><span>Double-click the installer in the <b>new</b> folder. It finds your current Coldbook and asks <b>&ldquo;Update that copy with this version?&rdquo;</b> Say yes: it copies the new files into your current folder and leaves your data, keys and password as they are. If you say no, you get a second, separate copy with its own empty data.</span></li>
     <li><span>Coldbook opens from your current folder, as before. You can then delete the folder you just unzipped.</span></li>
   </ol>
-  <p class="aside">If you answer no, the new folder is installed as a second, separate copy with its own empty data. Help &rarr; What's New lists what changed in each release.</p>
 </section>
 
 <section class="close sheet">
