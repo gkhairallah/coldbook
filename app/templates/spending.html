@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en" data-region="{{ R.code }}" data-cur="{{ R.cur }}">
+<html lang="en" data-region="{{ R.code }}" data-cur="{{ R.cur }}" data-demo="{{ '1' if DEMO.ACTIVE else '' }}">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -11,6 +11,7 @@
   <link rel="stylesheet" href="/static/css/app.css?v={{ v }}">
   <script src="/static/js/theme.js?v={{ v }}"></script>
   <script src="/static/js/mobile-nav.js?v={{ v }}" defer></script>
+  <script src="/static/js/tour.js?v={{ v }}" defer></script>
   <script src="/static/js/webauthn.js?v={{ v }}" defer></script>
   <script src="/static/js/lock.js?v={{ v }}" defer></script>
   <script src="/static/js/motion.js?v={{ v }}" defer></script>
@@ -36,7 +37,7 @@
           {% if DEMO.ACTIVE %}<a class="m-only demo-badge" href="/#settings/demo" title="You're looking at made-up sample data, not your own">Demo data</a>{% endif %}
         </div>
         <div class="flex flex-wrap items-center justify-end gap-1.5 enter" style="--i:1">
-          <div class="seg bd-tabs" role="tablist" aria-label="Spending report or budgets">
+          <div data-tour="budgets" class="seg bd-tabs" role="tablist" aria-label="Spending report or budgets">
             <button type="button" role="tab" :aria-selected="tab === 'report' ? 'true' : 'false'" :aria-pressed="tab === 'report' ? 'true' : 'false'" @click="setTab('report')">Report</button>
             <button type="button" role="tab" :aria-selected="tab === 'budgets' ? 'true' : 'false'" :aria-pressed="tab === 'budgets' ? 'true' : 'false'" @click="setTab('budgets')">Budgets</button>
           </div>
@@ -226,7 +227,7 @@
     </div>
 
     <!-- Headline -->
-    <section class="pf-tiles sp-tiles mb-5" x-show="d" x-cloak aria-label="Income, spending, net and savings rate">
+    <section data-tour="spending-tiles" class="pf-tiles sp-tiles mb-5" x-show="d" x-cloak aria-label="Income, spending, net and savings rate">
       <template x-for="(t, n) in tiles" :key="t.id">
         <div class="sp-tile enter" :style="`--i:${3 + n}`" :data-tone="t.tone">
           <span class="pf-tile-id" x-text="t.label"></span>
@@ -271,7 +272,7 @@
 
     <!-- Where it went / where it came from -->
     <template x-for="side in sides" :key="side.id">
-      <section class="card p-3 sm:p-4 mb-5 enter" style="--i:6" x-show="d" x-cloak>
+      <section data-tour="spending-where" class="card p-3 sm:p-4 mb-5 enter" style="--i:6" x-show="d" x-cloak>
         <div class="sp-card-head">
           <div>
             <div class="text-[15px] font-semibold tracking-tight" x-text="side.title"></div>

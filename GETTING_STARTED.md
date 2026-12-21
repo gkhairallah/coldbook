@@ -121,7 +121,11 @@ system ids they use are in `scripts/app.conf`.
 
 ## 4. Add your accounts
 
-Open **Settings** (the sliders icon at the top right).
+After the password and the disclaimer, a new install opens the **setup guide**. Tick what you want to track and
+it takes you through each part. You can skip any step, stop, and carry on later from Home or
+**Help → Getting started**, where the **guided tour** of every page is too.
+
+To add something yourself instead, open **Settings** (the sliders icon at the top right).
 
 ### Ledger (or any hardware wallet)
 Under **Ledger**, click **Add account** and paste the account's public key or address:

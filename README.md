@@ -21,6 +21,7 @@ _Screenshots use built-in sample data (Jane Doe, Acme LLC), never a real portfol
 - **Net worth.** Properties (your own estimates, RentCast, last sale plus a regional house-price index), accounts you update by hand such as a pension (with a reminder), and a gold and silver inventory valued at spot.
 - **United States and Canada.** Setup asks which one, and Settings → Country changes it. The Canadian version adds up in Canadian dollars and has accounts, Plaid with Canadian banks, spending, budgets, performance, properties, metals and read-only wallets. Coinbase, taxes and Copilot Money are US only for now.
 - **Ownership.** Assign accounts to yourself, a business you own part of, or someone else, then view everything, only your share, or one entity at a time. Taxes keep separate books per owner.
+- **Easy to start.** A setup guide for a new install, and a guided tour of every page that can run on made-up sample data.
 - **Private by design.** Password or passkey lock, auto-lock, discreet mode, dark and light themes, and an in-app Help with release notes.
 - **Backups.** Downloading a backup asks for your password or passkey; optional weekly automatic backups keep the last eight in `data/backups/`. A warning shows when a sync has failed three times in a row.
 

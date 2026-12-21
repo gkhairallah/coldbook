@@ -1,0 +1,236 @@
+<!doctype html>
+<html lang="en" data-region="{{ R.code }}" data-cur="{{ R.cur }}" data-demo="{{ '1' if DEMO.ACTIVE else '' }}">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Set up · Coldbook</title>
+  <meta name="theme-color" content="#0a0a0c">
+  <meta name="color-scheme" content="dark light">
+  <meta name="referrer" content="no-referrer">
+  <link rel="manifest" href="/manifest.json">
+  <link rel="icon" href="/static/icons/icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/static/css/app.css?v={{ v }}">
+  <script src="/static/js/theme.js?v={{ v }}"></script>
+  <script src="/static/js/webauthn.js?v={{ v }}" defer></script>
+  <script src="/static/js/lock.js?v={{ v }}" defer></script>
+  <script src="/static/js/demo.js?v={{ v }}" defer></script>
+  <script src="/static/js/tour.js?v={{ v }}" defer></script>
+  <script src="/static/js/setup.js?v={{ v }}" defer></script>
+  <script src="/static/vendor/alpine.min.js" defer></script>
+</head>
+{# The setup guide: a step for each part you pick, saving through the same routes as Settings and Accounts.
+   Logic in static/js/setup.js; what it remembers in app/api/setup.py. #}
+<body class="antialiased page-setup" x-data="setup">
+  <div class="glow-bg"></div>
+  <div class="su-wrap">
+    <header class="su-top">
+      <a href="/" class="su-brand"><img src="/static/icons/icon.svg" alt=""><span>Coldbook</span></a>
+      {% if DEMO.ACTIVE %}<a class="demo-badge" href="/#settings/demo">Demo data</a>{% endif %}
+      <span class="su-gap"></span>
+      <button type="button" class="tb-ico theme-toggle" data-theme-toggle aria-label="Switch between dark and light" title="Switch between dark and light">
+        <svg class="ico-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M20.5 14.2A8.5 8.5 0 1 1 9.8 3.5a6.8 6.8 0 0 0 10.7 10.7z"/></svg>
+        <svg class="ico-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2.5v2M12 19.5v2M4.6 4.6l1.4 1.4M18 18l1.4 1.4M2.5 12h2M19.5 12h2M4.6 19.4 6 18M18 6l1.4-1.4"/></svg>
+      </button>
+      <a href="/" class="btn btn-ghost" x-show="step !== 'done'">Finish later</a>
+    </header>
+
+    <div class="su-grid" x-show="ready" x-cloak>
+      <nav class="su-rail" aria-label="Setup steps">
+        <ol>
+          <template x-for="(id, i) in steps()" :key="id">
+            <li>
+              <button type="button" class="su-step" :data-state="i < at() ? 'past' : i === at() ? 'now' : 'next'" :aria-current="i === at() ? 'step' : null"
+                      :disabled="i > at() && !picks.length" @click="go(id)">
+                <span class="su-dot"><svg x-show="isDone(id)" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12 5 5 9-10"/></svg><span x-show="!isDone(id)" x-text="i + 1"></span></span>
+                <span x-text="label(id)"></span>
+              </button>
+            </li>
+          </template>
+        </ol>
+      </nav>
+
+      <main class="card su-card" x-ref="card">
+        <div class="su-count" x-text="`Step ${at() + 1} of ${steps().length}`"></div>
+
+        <!-- What to track -->
+        <section x-show="step === 'pick'" class="su-pane">
+          <h1 class="su-h">What do you want to keep track of?</h1>
+          <p class="su-p">Pick what applies and Coldbook takes you through each one. Everything stays on {{ P.this_machine }}, and you can add or change any of it later.</p>
+          <div class="su-picks" role="group" aria-label="What to track">
+            <template x-for="c in choices" :key="c.id">
+              <button type="button" class="su-pick" :aria-pressed="picks.includes(c.id) ? 'true' : 'false'" @click="toggle(c.id)">
+                <span class="su-pick-ico" x-html="c.icon"></span>
+                <span class="su-pick-t"><b x-text="c.title"></b><small x-text="c.text"></small></span>
+                <span class="su-tick" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12 5 5 9-10"/></svg></span>
+              </button>
+            </template>
+          </div>
+          {% if not DEMO.ACTIVE %}
+          <div class="su-sample">
+            <div><b>Rather look around first?</b> See the whole app with made-up sample data. Your own data stays separate, and you can switch back any time.</div>
+            <button type="button" class="btn btn-ghost" :disabled="!!demoBusy" @click="sample()" x-text="demoBusy || 'Tour the sample data'"></button>
+          </div>
+          {% endif %}
+          <div class="su-err" role="alert" x-show="demoErr" x-text="demoErr"></div>
+        </section>
+
+        <!-- Wallets -->
+        <section x-show="step === 'wallets'" class="su-pane">
+          <h1 class="su-h">Add your crypto wallets</h1>
+          <p class="su-p">Coldbook reads balances from public keys and addresses, so it can look but never move coins. Add one entry per account.</p>
+          <ul class="su-list" x-show="wallets.length"><template x-for="w in wallets" :key="w.id || w.label"><li><span class="coin-mark" :style="`--coin:${coin(w.asset).color}`" x-text="w.asset"></span><b x-text="w.label"></b><small x-text="w.asset_name"></small></li></template></ul>
+          <form class="su-form" @submit.prevent="addWallet()" autocomplete="off">
+            <div class="su-f"><span class="su-l">Coin</span>
+              <div class="su-chips"><template x-for="c in assets" :key="c.code">
+                <button type="button" class="chip" :style="`--coin:${c.color}`" :aria-pressed="wal.asset === c.code ? 'true' : 'false'" @click="wal.asset = c.code"><span class="size-2 rounded-full" :style="`background:${c.color}`"></span><span x-text="c.name"></span></button>
+              </template></div></div>
+            <label class="su-f"><span class="su-l" x-text="isXpub() ? 'Public key (xpub)' : 'Address'"></span>
+              <textarea x-ref="key" rows="3" class="input su-area" spellcheck="false" autocapitalize="off" autocomplete="off" :placeholder="isXpub() ? 'xpub…' : coin(wal.asset).hint"></textarea></label>
+            <div class="su-where"><b>Where to find it.</b> <span x-text="isXpub() ? 'In Ledger Live, open the account, then ⋯ → Edit account → Advanced. Other hardware wallets show it as the account’s xpub or public key.' : 'In your wallet app, open the account and press Receive. Copy the address it shows.'"></span></div>
+            <div class="su-where" x-show="wal.asset === 'ETH'"><b>Past transactions.</b> The balance needs nothing else. To see older Ethereum transactions too, add a free Blockscout key later in Settings → Sync and data.</div>
+            <label class="su-f"><span class="su-l">Name</span><input class="input" x-model="wal.label" maxlength="60" placeholder="e.g. Cold storage"></label>
+            <div class="su-err" role="alert" x-show="err" x-text="err"></div>
+            <button type="submit" class="btn" :class="wallets.length ? 'su-more' : 'btn-primary'" :disabled="busy" x-text="busy ? 'Adding…' : wallets.length ? 'Add another wallet' : 'Add wallet'"></button>
+          </form>
+          <p class="su-warn"><b>Never enter your recovery phrase or a private key</b>, here or in any other app. Coldbook doesn't need them and refuses them.</p>
+        </section>
+
+        {% if R.has("coinbase") %}
+        <!-- Coinbase -->
+        <section x-show="step === 'coinbase'" class="su-pane">
+          <h1 class="su-h">Connect Coinbase, read-only</h1>
+          <p class="su-p">A View key lets Coldbook read your balances, purchases and activity. It can't buy, sell or send.</p>
+          <div class="su-ok" x-show="have.coinbase">Coinbase is connected. Its first sync runs by itself.</div>
+          <div x-show="!have.coinbase">
+            <ol class="su-how">
+              <li>On coinbase.com, open your profile menu, then <b>Settings → API → New API key</b>.</li>
+              <li>Give it the <b>View</b> permission only.</li>
+              <li>Under <b>Advanced settings</b>, set the signature algorithm to <b>ECDSA</b>. The default doesn't work here.</li>
+              <li>Copy both values Coinbase shows you into the boxes below.</li>
+            </ol>
+            <form class="su-form" @submit.prevent="addCoinbase()" autocomplete="off">
+              <label class="su-f"><span class="su-l">API key name</span><input x-ref="cbName" type="password" class="input" placeholder="organizations/…/apiKeys/…" autocomplete="off"></label>
+              <label class="su-f"><span class="su-l">Private key</span><textarea x-ref="cbKey" rows="3" class="input su-area [-webkit-text-security:disc]" spellcheck="false" autocomplete="off" placeholder="-----BEGIN EC PRIVATE KEY-----"></textarea></label>
+              <div class="su-err" role="alert" x-show="err" x-text="err"></div>
+              <button type="submit" class="btn btn-primary" :disabled="busy" x-text="busy ? 'Saving…' : 'Save key'"></button>
+            </form>
+            <p class="su-fine">The key goes to {{ P.your_keystore }} and is never shown again. Buying and sending stay off; they need separate keys that you can add later in Settings.</p>
+          </div>
+        </section>
+        {% endif %}
+
+        <!-- Bank, card and investment accounts -->
+        <section x-show="step === 'accounts'" class="su-pane">
+          <h1 class="su-h">Add your bank, card and investment accounts</h1>
+          <p class="su-p">Type in a name and today's balance to start. Transactions are optional, and you can bring them in later.</p>
+          <ul class="su-list" x-show="added.accounts.length"><template x-for="(x, i) in added.accounts" :key="i"><li><b x-text="x.name"></b><small x-text="x.note"></small></li></template></ul>
+          <form class="su-form" @submit.prevent="addAccount()" autocomplete="off">
+            <label class="su-f"><span class="su-l">Name</span><input class="input" x-model="acct.name" maxlength="80" placeholder="Everyday checking"></label>
+            <div class="su-two">
+              <label class="su-f"><span class="su-l">Type</span><select class="input" x-model="acct.category">
+                <option value="cash">Checking, savings or cash</option><option value="investment">Investments</option><option value="retirement">Retirement</option>
+                <option value="credit">Credit card</option><option value="loan">Loan or mortgage</option><option value="other">Other</option></select></label>
+              <label class="su-f"><span class="su-l" x-text="owed() ? 'Amount you owe ({{ R.cur }})' : 'Balance today ({{ R.cur }})'"></span><input class="input num" inputmode="decimal" x-model="acct.balance" placeholder="0.00"></label>
+            </div>
+            <div class="su-err" role="alert" x-show="err" x-text="err"></div>
+            <button type="submit" class="btn" :class="added.accounts.length ? 'su-more' : 'btn-primary'" :disabled="busy" x-text="busy ? 'Adding…' : added.accounts.length ? 'Add another account' : 'Add account'"></button>
+          </form>
+          <div class="su-or">Other ways to bring accounts in</div>
+          <div class="su-ways">
+            <a class="su-way" href="/accounts#excel/import"><b>Import a file</b><small>A bank download, or a spreadsheet you already keep</small></a>
+            <a class="su-way" href="/#settings/plugins"><b>Link them automatically</b><small>{% if R.has("copilot") and P.os == "mac" %}Through Plaid or the Copilot Money app{% else %}Through Plaid{% endif %}, as an optional plugin</small></a>
+          </div>
+          <p class="su-fine">These open another page. To come back here, press Continue setup on Home.</p>
+        </section>
+
+        <!-- Property -->
+        <section x-show="step === 'home'" class="su-pane">
+          <h1 class="su-h">Add your home or other property</h1>
+          <p class="su-p">Give it a name and what you think it's worth today. If it has a mortgage, add that as a loan under Accounts, so both sides count.</p>
+          <ul class="su-list" x-show="added.home.length"><template x-for="(x, i) in added.home" :key="i"><li><b x-text="x.name"></b><small x-text="x.note"></small></li></template></ul>
+          <form class="su-form" @submit.prevent="addHome()" autocomplete="off">
+            <div class="su-two">
+              <label class="su-f"><span class="su-l">Name</span><input class="input" x-model="home.label" maxlength="80" placeholder="Home"></label>
+              <label class="su-f"><span class="su-l">Value today ({{ R.cur }})</span><input class="input num" inputmode="decimal" x-model="home.value" placeholder="0"></label>
+            </div>
+            <div class="su-err" role="alert" x-show="err" x-text="err"></div>
+            <button type="submit" class="btn" :class="added.home.length ? 'su-more' : 'btn-primary'" :disabled="busy" x-text="busy ? 'Adding…' : added.home.length ? 'Add another property' : 'Add property'"></button>
+          </form>
+          <p class="su-fine">Settings → Net worth can hold more than one estimate, the purchase price and other details.</p>
+        </section>
+
+        <!-- Metals -->
+        <section x-show="step === 'metals'" class="su-pane">
+          <h1 class="su-h">Add gold, silver and other metals</h1>
+          <p class="su-p">Coins and bars are valued at the current metal price. Start with one line per kind of piece.</p>
+          <ul class="su-list" x-show="added.metals.length"><template x-for="(x, i) in added.metals" :key="i"><li><b x-text="x.name"></b><small x-text="x.note"></small></li></template></ul>
+          <form class="su-form" @submit.prevent="addMetal()" autocomplete="off">
+            <div class="su-two">
+              <label class="su-f"><span class="su-l">Metal</span><select class="input" x-model="metal.metal"><option value="gold">Gold</option><option value="silver">Silver</option><option value="platinum">Platinum</option><option value="palladium">Palladium</option></select></label>
+              <label class="su-f"><span class="su-l">Kind</span><select class="input" x-model="metal.form"><option value="coin">Coin</option><option value="bar">Bar</option></select></label>
+              <label class="su-f"><span class="su-l">Pure metal in each piece (troy oz)</span><input class="input num" inputmode="decimal" x-model="metal.weight" placeholder="1"></label>
+              <label class="su-f"><span class="su-l">How many</span><input class="input num" inputmode="decimal" x-model="metal.quantity" placeholder="1"></label>
+            </div>
+            <label class="su-f"><span class="su-l">Description (optional)</span><input class="input" x-model="metal.product" maxlength="120" placeholder="e.g. American Eagle"></label>
+            <div class="su-err" role="alert" x-show="err" x-text="err"></div>
+            <button type="submit" class="btn" :class="added.metals.length ? 'su-more' : 'btn-primary'" :disabled="busy" x-text="busy ? 'Adding…' : added.metals.length ? 'Add another piece' : 'Add piece'"></button>
+          </form>
+          <p class="su-fine">Accounts → Metals has the full form: purchase cost, graded coins, storage places, invoices and a spreadsheet import.</p>
+        </section>
+
+        <!-- Business -->
+        <section x-show="step === 'business'" class="su-pane">
+          <h1 class="su-h">Add a business you own part of</h1>
+          <p class="su-p">Home can then show everything, only your share, or the business alone.</p>
+          <ul class="su-list" x-show="added.business.length"><template x-for="(x, i) in added.business" :key="i"><li><b x-text="x.name"></b><small x-text="x.note"></small></li></template></ul>
+          <form class="su-form" @submit.prevent="addBusiness()" autocomplete="off">
+            <div class="su-two">
+              <label class="su-f"><span class="su-l">Business name</span><input class="input" x-model="biz.name" maxlength="60" placeholder="Acme LLC"></label>
+              <label class="su-f"><span class="su-l">Your share (%)</span><input class="input num" inputmode="decimal" x-model="biz.pct" placeholder="50"></label>
+            </div>
+            <div class="su-err" role="alert" x-show="err" x-text="err"></div>
+            <button type="submit" class="btn" :class="added.business.length ? 'su-more' : 'btn-primary'" :disabled="busy" x-text="busy ? 'Adding…' : added.business.length ? 'Add another business' : 'Add business'"></button>
+          </form>
+          <p class="su-fine">Afterwards, say which accounts belong to it in Settings → Ownership. Until you do, every account counts as yours.</p>
+        </section>
+
+        <!-- Safety -->
+        <section x-show="step === 'safety'" class="su-pane">
+          <h1 class="su-h">Keep it safe</h1>
+          <p class="su-p">Your data lives only on {{ P.this_machine }}, so a copy matters.</p>
+          <div class="su-set" x-show="backup">
+            <div><b>Weekly backups</b><small>Saves a copy in Coldbook's own folder once a week and keeps the last eight.</small></div>
+            <button type="button" role="switch" class="switch" :aria-checked="backup && backup.on ? 'true' : 'false'" aria-label="Weekly backups" :disabled="busy" @click="toggleBackup()"></button>
+          </div>
+          <ul class="su-check">
+            <li><b>Keep your recovery code somewhere else.</b> It's the way back in if you forget your password. Lost it? Make a new one in Settings → Security.</li>
+            <li><b>Weekly backups stay on this same computer.</b> Now and then, download one in Settings → Sync and data and store it on another drive.</li>
+            <li><b>Coldbook locks itself</b> after a while without use. Press <kbd>L</kbd> to lock it right away, or <kbd>D</kbd> to hide every amount.</li>
+          </ul>
+          <div class="su-err" role="alert" x-show="err" x-text="err"></div>
+        </section>
+
+        <!-- Done -->
+        <section x-show="step === 'done'" class="su-pane su-end">
+          <span class="su-big" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12 5 5 9-10"/></svg></span>
+          <h1 class="su-h" x-text="empty ? 'Ready when you are' : 'You’re set up'"></h1>
+          <p class="su-p" x-text="empty ? 'Nothing is added yet. Home keeps a link to this guide until you add something or hide it.' : 'Here is what Coldbook knows about so far.'"></p>
+          <ul class="su-sum" x-show="summary().length"><template x-for="x in summary()" :key="x"><li x-text="x"></li></template></ul>
+          <p class="su-fine" x-show="have.wallets || have.coinbase">The first sync has started. It can take a few minutes, and Home fills in as it goes.</p>
+          <div class="su-cta">
+            <button type="button" class="btn btn-primary" @click="tour()">Take the guided tour</button>
+            <a class="btn btn-ghost" href="/">Go to Home</a>
+          </div>
+        </section>
+
+        <footer class="su-foot" x-show="step !== 'done'">
+          <button type="button" class="btn btn-ghost" x-show="at() > 0" @click="back()">Back</button>
+          <span class="su-gap"></span>
+          <button type="button" class="btn" :class="stepFilled() ? 'btn-primary' : 'btn-ghost'" :disabled="busy || (step === 'pick' && !picks.length)" @click="next()"
+                  x-text="step === 'pick' || stepFilled() ? 'Continue' : 'Skip this step'"></button>
+        </footer>
+      </main>
+    </div>
+  </div>
+</body>
+</html>

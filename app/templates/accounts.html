@@ -82,7 +82,7 @@
 </div>
 {%- endmacro %}
 <!doctype html>
-<html lang="en" data-region="{{ R.code }}" data-cur="{{ R.cur }}">
+<html lang="en" data-region="{{ R.code }}" data-cur="{{ R.cur }}" data-demo="{{ '1' if DEMO.ACTIVE else '' }}">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -94,6 +94,7 @@
   <link rel="stylesheet" href="/static/css/app.css?v={{ v }}">
   <script src="/static/js/theme.js?v={{ v }}"></script>
   <script src="/static/js/mobile-nav.js?v={{ v }}" defer></script>
+  <script src="/static/js/tour.js?v={{ v }}" defer></script>
   <script src="/static/js/webauthn.js?v={{ v }}" defer></script>
   <script src="/static/js/lock.js?v={{ v }}" defer></script>
   <script src="/static/js/motion.js?v={{ v }}" defer></script>
@@ -159,7 +160,7 @@
           <svg class="size-[18px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 20V10M12 20V4M19 20v-7"/></svg>
           See spending
         </a>
-        <button type="button" x-show="tab !== 'metals'" class="btn btn-ghost ac-xl-btn" @click="openExcel()" title="Use an Excel workbook: template, import, export, or a linked workbook">
+        <button type="button" x-show="tab !== 'metals'" class="btn btn-ghost ac-xl-btn" data-tour="excel" @click="openExcel()" title="Use an Excel workbook: template, import, export, or a linked workbook">
           <svg class="size-[18px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="4" width="17" height="16" rx="2.5"/><path d="M3.5 9.5h17M3.5 14.5h17M9.5 9.5V20"/></svg>
           Excel
           <span class="ac-xl-dot" x-show="xlLinked" x-cloak title="A workbook is linked"></span>
@@ -184,7 +185,7 @@
 
       <!-- Nothing yet: what this page is for -->
       <template x-if="noAccounts">
-        <section class="card pf-empty enter" style="--i:2">
+        <section data-tour="accounts" class="card pf-empty enter" style="--i:2">
           <div class="pf-empty-ico" aria-hidden="true">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="3"/><path d="M3 10h18M7 15h4"/></svg>
           </div>
@@ -199,7 +200,7 @@
       </template>
 
       <template x-if="a && !noAccounts">
-        <div>
+        <div data-tour="accounts">
           <section class="card p-6 sm:p-8 mb-5 enter" style="--i:2">
             <div class="ac-hero">
               <div class="min-w-0">
@@ -377,7 +378,7 @@
         </div>
 
         <!-- Filters -->
-        <section class="card ac-list enter" style="--i:3">
+        <section data-tour="transactions" class="card ac-list enter" style="--i:3">
           <div class="ac-filters">
             <label class="ac-filter ac-search">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>

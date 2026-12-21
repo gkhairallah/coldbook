@@ -65,6 +65,7 @@
       loaded: false,
       p: { configured: { ledger: true }, assets: [], total_usd: null, prices: {}, prices_complete: true },
       anim: { total: 0, nw: 0 },
+      guide: null,
       nw: null, nwOpen: null, nwDismissed: localStorage.getItem("nwDismissed") === "1",
       cp: { plugin: false, connected: false, accounts: [] }, cpDetails: "", plugins: [], pluginAck: {}, pluginOpen: {}, fold: (() => { try { return JSON.parse(localStorage.getItem("coldbook:fold") || "{}") || {}; } catch (_) { return {}; } })(),
       aiImp: { plugin_on: false, key_saved: false, model: "", default_model: "" }, aiErr: "",
@@ -168,6 +169,7 @@
         };
         window.addEventListener("cd-route", (e) => route(e.detail || ""));
         window.addEventListener("hashchange", () => route(location.hash));
+        this.loadGuide();
         if (this.loadAbout) this.loadAbout();
         if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").catch(() => {});
       },
@@ -209,6 +211,13 @@
           this.nw = nw;
           tween(from, nw.net_worth_usd || 0, 1100, (v) => (this.anim.nw = v));
         } catch (_) {}
+      },
+      // ---- setup guide card (app/api/setup.py)
+      async loadGuide() { try { this.guide = await this.getJSON("/api/setup"); } catch (_) {} },
+      guideName(p) { return { wallets: "Crypto wallets", coinbase: "Coinbase", accounts: "Bank and investments", home: "Property", metals: "Precious metals", business: "Business share" }[p] || p; },
+      async hideGuide() {
+        this.guide = null;
+        try { await this.send("PUT", "/api/setup", { state: "hidden" }); this.notify("Hidden. It's in Help → Getting started"); } catch (e) { this.notify(e.message); }
       },
       dismissNw() { this.nwDismissed = true; localStorage.setItem("nwDismissed", "1"); },
 

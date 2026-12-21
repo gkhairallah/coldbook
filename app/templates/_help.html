@@ -84,6 +84,13 @@
             <div class="settings-h">Getting started</div>
             <p class="settings-p">Coldbook is a private dashboard for your crypto and net worth that runs only on {{ P.this_machine }}.</p>
             <p class="legal-note"><span>Free, open-source software, provided as is and used at your own risk. Not financial, tax or legal advice. <a class="help-link" href="/welcome">Read the disclaimer</a>.</span></p>
+            <div class="tour-help">
+              <div><b>Guided tour</b><p>Goes through every page and shows what each part is for. Takes a few minutes, or pick one part.</p>
+                <div class="tour-help-b"><button type="button" class="btn btn-primary" data-tour-start="">Take the tour</button>
+                  <template x-for="t in tourParts" :key="t.id"><button type="button" class="chip" @click="ColdbookTour.start(t.id)" x-text="t.label"></button></template></div></div>
+              <div><b>Setup guide</b><p>Pick what you want to track and add it step by step: wallets, {% if R.has("coinbase") %}Coinbase, {% endif %}bank accounts, property, metals, a business.</p>
+                <div class="tour-help-b"><a class="btn btn-ghost" href="/setup">Open the setup guide</a></div></div>
+            </div>
             <h3>How it keeps your data private</h3>
             <ul>
               <li>The app only listens on {{ P.this_machine }} (<code>localhost</code>). Nothing is uploaded, and there's no online account to create.</li>

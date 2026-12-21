@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en" data-region="{{ R.code }}" data-cur="{{ R.cur }}">
+<html lang="en" data-region="{{ R.code }}" data-cur="{{ R.cur }}" data-demo="{{ '1' if DEMO.ACTIVE else '' }}">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -11,6 +11,7 @@
   <link rel="stylesheet" href="/static/css/app.css?v={{ v }}">
   <script src="/static/js/theme.js?v={{ v }}"></script>
   <script src="/static/js/mobile-nav.js?v={{ v }}" defer></script>
+  <script src="/static/js/tour.js?v={{ v }}" defer></script>
   <script src="/static/js/webauthn.js?v={{ v }}" defer></script>
   <script src="/static/js/lock.js?v={{ v }}" defer></script>
   <script src="/static/js/motion.js?v={{ v }}" defer></script>
@@ -99,7 +100,7 @@
     </template>
 
     <!-- Headline + chart -->
-    <section class="card p-6 sm:p-8 mb-5 enter" style="--i:2" x-show="d" x-cloak>
+    <section data-tour="perf-hero" class="card p-6 sm:p-8 mb-5 enter" style="--i:2" x-show="d" x-cloak>
       <div class="pf-head">
         <div class="min-w-0">
           <div class="eyebrow mb-5" x-text="heroLabel()">Net worth</div>
@@ -178,7 +179,7 @@
     </div>
 
     <!-- By category, down to each item -->
-    <section class="card p-3 sm:p-4 mb-5 enter" style="--i:6" x-show="d" x-cloak>
+    <section data-tour="perf-by" class="card p-3 sm:p-4 mb-5 enter" style="--i:6" x-show="d" x-cloak>
       <div class="px-3 pt-3 pb-4">
         <div class="text-[15px] font-semibold tracking-tight">What moved</div>
         <div class="text-[12.5px] text-fg-3">By category. Open one to see every account in it.</div>

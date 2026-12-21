@@ -41,6 +41,7 @@ More depth: `docs/ARCHITECTURE.md` (components, data flow, security), `docs/DECI
 - `app/static/css/app.css` is prebuilt Tailwind and committed. A utility class not already in `app.css` will not work without a rebuild, so hand-written rules are appended to **both** `input.css` and `app.css`.
 - Dark is the default theme; light overrides are `html.light` rules (`static/js/theme.js` sets the class before paint). New UI must look right in both, and on phones (bottom tab bar in `_mnav.html` / `mobile-nav.js`).
 - New static JS/CSS files must be added to `_asset_version()` in `app/api/routes.py` (cache busting).
+- The guided tour (`static/js/tour.js`) points at `data-tour="..."` anchors in the templates; a test checks each step's anchor exists. New pages or major features get a step there, and new kinds of accounts a step in the setup guide (`templates/setup.html`, `static/js/setup.js`, `app/api/setup.py`).
 - Never truncate account labels; wrap them.
 - OS-specific wording comes from `app/platform_info.py` (Jinja global `P`), not hard-coded "Keychain"/"Finder".
 

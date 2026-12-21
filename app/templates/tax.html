@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-demo="{{ '1' if DEMO.ACTIVE else '' }}">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -11,6 +11,7 @@
   <link rel="stylesheet" href="/static/css/app.css?v={{ v }}">
   <script src="/static/js/theme.js?v={{ v }}"></script>
   <script src="/static/js/mobile-nav.js?v={{ v }}" defer></script>
+  <script src="/static/js/tour.js?v={{ v }}" defer></script>
   <script src="/static/js/webauthn.js?v={{ v }}" defer></script>
   <script src="/static/js/lock.js?v={{ v }}" defer></script>
   <script src="/static/js/motion.js?v={{ v }}" defer></script>
@@ -40,7 +41,7 @@
           <span class="hidden sm:inline" x-show="discreet" x-cloak>Discreet</span>
         </button>
         <a class="btn btn-ghost" :href="`/tax/report/${year}${entQ('?')}`" target="_blank" rel="noopener">Printable report</a>
-        <a class="btn btn-primary btn-export" :href="`/api/tax/export/${year}${entQ('?')}`" download :title="entity === 'all' ? 'Everything, with an Owner column' : 'Only ' + ownerName(entity)">
+        <a class="btn btn-primary btn-export" data-tour="tax-export" :href="`/api/tax/export/${year}${entQ('?')}`" download :title="entity === 'all' ? 'Everything, with an Owner column' : 'Only ' + ownerName(entity)">
           <svg class="size-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11"/><path d="m7 10 5 5 5-5"/><path d="M5 20h14"/></svg>
           <span x-text="entity === 'all' || !multiOwner() ? 'Export for CPA' : 'Export ' + ownerName(entity)"></span>
         </a>
@@ -99,7 +100,7 @@
     </template>
 
     <!-- Summary tiles -->
-    <section class="grid gap-4 sm:grid-cols-2 lg:grid-cols-4 mb-5">
+    <section data-tour="tax-summary" class="grid gap-4 sm:grid-cols-2 lg:grid-cols-4 mb-5">
       <template x-if="!r"><div class="card p-6 h-[118px] skeleton sm:col-span-2 lg:col-span-4"></div></template>
       <template x-if="r">
         <div class="contents">
@@ -130,7 +131,7 @@
     </section>
 
     <!-- Tabs -->
-    <section class="card p-3 sm:p-4 enter" style="--i:7" x-show="r" x-cloak>
+    <section data-tour="tax-tabs" class="card p-3 sm:p-4 enter" style="--i:7" x-show="r" x-cloak>
       <div class="flex flex-wrap items-center gap-3 justify-between px-3 pt-3 pb-4">
         <div class="seg flex-wrap">
           <template x-for="t in [['sales','Sales'],['income','Income'],['yearend','Held at year end'],['inputs','Needs your input'],['now','Holdings now'],['setup','Method & imports']]" :key="t[0]">

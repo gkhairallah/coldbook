@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en" data-region="{{ R.code }}" data-cur="{{ R.cur }}">
+<html lang="en" data-region="{{ R.code }}" data-cur="{{ R.cur }}" data-demo="{{ '1' if DEMO.ACTIVE else '' }}">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -15,6 +15,7 @@
   <link rel="stylesheet" href="/static/css/app.css?v={{ v }}">
   <script src="/static/js/theme.js?v={{ v }}"></script>
   <script src="/static/js/mobile-nav.js?v={{ v }}" defer></script>
+  <script src="/static/js/tour.js?v={{ v }}" defer></script>
   <script src="/static/js/webauthn.js?v={{ v }}" defer></script>
   <script src="/static/js/lock.js?v={{ v }}" defer></script>
   <script src="/static/vendor/htmx.min.js" defer></script>
@@ -49,12 +50,12 @@
         {% if DEMO.ACTIVE %}<button type="button" class="demo-badge" @click="openSettings('demo')" title="You're looking at made-up sample data, not your own. Click to switch back.">Demo data</button>{% endif %}
       </div>
       <div class="app-actions enter flex flex-wrap items-center justify-end gap-1.5" style="--i:1">
-        <button class="btn btn-ghost !px-2.5" :class="discreet && '!text-btc'" @click="toggleDiscreet()" :aria-pressed="discreet ? 'true' : 'false'" aria-label="Discreet view" :title="discreet ? 'Discreet view is on: amounts hidden (press D)' : 'Discreet view: hide amounts (press D)'">
+        <button class="btn btn-ghost !px-2.5" data-tour="discreet" :class="discreet && '!text-btc'" @click="toggleDiscreet()" :aria-pressed="discreet ? 'true' : 'false'" aria-label="Discreet view" :title="discreet ? 'Discreet view is on: amounts hidden (press D)' : 'Discreet view: hide amounts (press D)'">
           <svg class="size-[18px]" x-show="!discreet" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>
           <svg class="size-[18px]" x-show="discreet" x-cloak viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M10.6 5.1A10.8 10.8 0 0 1 12 5c6.5 0 10 7 10 7a17.6 17.6 0 0 1-2.6 3.6M6.6 6.6A17.4 17.4 0 0 0 2 12s3.5 7 10 7a10.6 10.6 0 0 0 5.4-1.5"/><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2"/><path d="m3 3 18 18"/></svg>
           <span class="hidden sm:inline" x-show="discreet" x-cloak>Discreet</span>
         </button>
-        <button class="btn btn-primary" hx-post="/ui/sync" hx-target="#sync-status" hx-swap="outerHTML"
+        <button class="btn btn-primary" data-tour="sync" hx-post="/ui/sync" hx-target="#sync-status" hx-swap="outerHTML"
                 :disabled="syncing || {{ 'true' if DEMO.ACTIVE else 'false' }} || !(p.configured.ledger || p.configured.coinbase || p.configured.copilot || p.configured.plaid)" {% if st.status == "running" or not configured or DEMO.ACTIVE %}disabled{% endif %}{% if DEMO.ACTIVE %} title="Demo data doesn't sync"{% endif %}>
           <svg class="size-4 transition-transform" :class="syncing && 'spin'" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 12a8 8 0 1 1-2.34-5.66"/><path d="M20 4v5h-5"/></svg>
           <span x-text="syncing ? 'Syncing' : 'Sync now'">Sync now</span>
@@ -62,7 +63,7 @@
       </div>
       </div>
       <div class="app-subbar enter flex flex-wrap items-center justify-between gap-3" style="--i:2">
-        <div class="view-seg" role="group" aria-label="Whose totals to show" @click.outside="entMenu = false" @keydown.escape="entMenu = false">
+        <div class="view-seg" data-tour="view" role="group" aria-label="Whose totals to show" @click.outside="entMenu = false" @keydown.escape="entMenu = false">
           <button type="button" :aria-pressed="view === 'all' ? 'true' : 'false'" @click="setView('all')" title="Full balances of every account">All</button>
           <button type="button" :aria-pressed="view === 'mine' ? 'true' : 'false'" @click="setView('mine')" title="Only your share (Settings → Ownership)">Mine</button>
           <button type="button" class="view-ent" :aria-pressed="view === 'entity' ? 'true' : 'false'" :aria-expanded="entMenu ? 'true' : 'false'" aria-haspopup="true"
@@ -85,7 +86,7 @@
         </div>
         <div class="sub-right">
           {% if R.has("coinbase") %}
-          <button type="button" class="m-hide btn btn-ghost sub-trade" x-show="p.configured.coinbase" x-cloak @click="openTrade()" title="Buy, recurring buys and transfers on Coinbase">
+          <button type="button" class="m-hide btn btn-ghost sub-trade" data-tour="trade" x-show="p.configured.coinbase" x-cloak @click="openTrade()" title="Buy, recurring buys and transfers on Coinbase">
             <svg class="size-[17px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M7 7h11l-3-3"/><path d="M17 17H6l3 3"/></svg>
             <span>Trade</span>
           </button>
@@ -139,18 +140,26 @@
     </template>
     {% endif %}
 
-    <!-- Not configured -->
-    <template x-if="loaded && !p.configured.ledger">
-      <section class="card p-8 mb-6 enter" style="--i:2">
-        <div class="eyebrow mb-3">Get started</div>
-        <h2 class="text-2xl font-semibold tracking-tight mb-2">Connect your Ledger, read-only</h2>
-        <p class="text-fg-2 max-w-xl text-[14px] leading-relaxed mb-6">Add a Bitcoin or Litecoin account's public key (xpub), or an Ethereum, Solana or XRP address. Keys are saved to {{ P.your_keystore }} and never shown again.</p>
-        <button class="btn btn-primary" @click="openSettings('ledger'); adding = true">Add a Ledger account</button>
+    <!-- Setup guide (app/api/setup.py): while nothing is connected, or a setup was left half way, until hidden -->
+    <template x-if="guide && guide.show">
+      <section class="card p-7 sm:p-8 mb-5 enter su-home" style="--i:2">
+        <button type="button" class="upd-x su-home-x" @click="hideGuide()" aria-label="Hide the setup guide" title="Hide. It stays in Help → Getting started"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
+        <h2 class="text-2xl font-semibold tracking-tight mb-2" x-text="guide.state === 'started' ? 'Pick up where you left off' : 'Set up Coldbook'"></h2>
+        <p class="text-fg-2 max-w-xl text-[14px] leading-relaxed mb-5" x-text="guide.state === 'started' ? 'Your setup isn’t finished yet. Carry on from the same step, or close this card if you have all you need.' : 'Choose what you want to track, and the guide takes you through each part. You can stop at any point and come back.'"></p>
+        <ul class="su-home-l" x-show="guide.picks.length">
+          <template x-for="p in guide.picks" :key="p"><li :data-done="guide.have[p] ? 'true' : 'false'">
+            <svg x-show="guide.have[p]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12 5 5 9-10"/></svg>
+            <span x-text="guideName(p)"></span></li></template>
+        </ul>
+        <div class="flex flex-wrap gap-2">
+          <a class="btn btn-primary" href="/setup" x-text="guide.state === 'started' ? 'Continue setup' : 'Start setup'"></a>
+          <button type="button" class="btn btn-ghost" data-tour-start="">Take the tour</button>
+        </div>
       </section>
     </template>
 
     <!-- Hero: total value + allocation -->
-    <section class="card p-7 sm:p-8 mb-5 enter overflow-hidden" style="--i:2">
+    <section data-tour="total" class="card p-7 sm:p-8 mb-5 enter overflow-hidden" style="--i:2">
       <div class="grid gap-8 lg:grid-cols-[1.15fr_1fr] lg:items-end">
         <div>
           <div class="eyebrow mb-6" x-text="heroLabel('total')">Total value</div>
@@ -189,7 +198,7 @@
 
     <!-- Net worth: crypto from this app + Copilot Money accounts (Coinbase never counted twice) -->
     <template x-if="loaded && nw && (nw.copilot.connected || (nw.manual || []).length || (nw.ledger || []).length || ((nw.metals || {}).by_metal || []).length)">
-    <section class="card p-7 sm:p-8 mb-5 enter overflow-hidden" style="--i:3">
+    <section data-tour="networth" class="card p-7 sm:p-8 mb-5 enter overflow-hidden" style="--i:3">
       <div class="nw-grid">
         <div>
           <div class="flex items-center justify-between mb-6">
@@ -276,7 +285,7 @@
         <div class="card p-5"><div class="skeleton h-5 w-28 mb-5"></div><div class="skeleton h-7 w-40 mb-2"></div><div class="skeleton h-4 w-24"></div></div>
       </template>
       <template x-for="(a, i) in cardAssets" :key="a.code">
-        <div role="button" tabindex="0" class="card card-hover coin-card p-5 text-left enter flex flex-col" :style="`--i:${3 + i}; --coin:${a.color}`"
+        <div role="button" tabindex="0" data-tour="coins" class="card card-hover coin-card p-5 text-left enter flex flex-col" :style="`--i:${3 + i}; --coin:${a.color}`"
                 :data-active="coinFilter === a.code" :data-editing="cardEdit === a.code" @click="cardEdit !== a.code && selectCoin(a.code)"
                 @keydown.enter.self="selectCoin(a.code)" @keydown.space.self.prevent="selectCoin(a.code)" :aria-pressed="coinFilter === a.code">
           <div class="flex items-center justify-between mb-4">
@@ -447,7 +456,7 @@
 
     <!-- Coinbase: purchases and activity -->
     {% if R.has("coinbase") %}
-    <section class="card p-3 sm:p-4 mb-5 enter" style="--i:9" x-show="loaded && p.coinbase && (cb.items.length || cbAct.length)" x-cloak>
+    <section data-tour="activity" class="card p-3 sm:p-4 mb-5 enter" style="--i:9" x-show="loaded && p.coinbase && (cb.items.length || cbAct.length)" x-cloak>
       <div class="flex flex-wrap items-center gap-3 justify-between px-3 pt-3 pb-4" :class="fold.cb && 'is-folded'">
         <div>
           <button type="button" class="fold-btn" @click="toggleFold('cb')" :aria-expanded="fold.cb ? 'false' : 'true'"><svg class="nw-chev fold-chev" :class="!fold.cb && 'open'" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m9 6 6 6-6 6"/></svg><span class="text-[15px] font-semibold tracking-tight">Coinbase</span></button>
@@ -528,7 +537,7 @@
     {% endif %}
 
     <!-- Transactions -->
-    <section class="card p-3 sm:p-4 enter" style="--i:9">
+    <section data-tour="activity" class="card p-3 sm:p-4 enter" style="--i:9">
       <div class="flex flex-wrap items-center gap-3 justify-between px-3 pt-3 pb-4" :class="fold.tx && 'is-folded'">
         <div>
           <button type="button" class="fold-btn" @click="toggleFold('tx')" :aria-expanded="fold.tx ? 'false' : 'true'"><svg class="nw-chev fold-chev" :class="!fold.tx && 'open'" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m9 6 6 6-6 6"/></svg><span class="text-[15px] font-semibold tracking-tight">Transactions</span></button>
@@ -650,7 +659,7 @@
       </header>
 
       <div class="settings-grid">
-        <nav class="settings-nav" aria-label="Settings sections">
+        <nav data-tour="set-nav" class="settings-nav" aria-label="Settings sections">
           <div class="text-[26px] font-semibold tracking-tight mb-5 settings-title">Settings</div>
           <template x-for="t in setTabs" :key="t.id">
             <button type="button" class="settings-link" :aria-current="setTab === t.id ? 'page' : 'false'" @click="goSettings(t.id)">
@@ -667,7 +676,7 @@
           <template x-if="!cfg"><div class="space-y-3"><div class="skeleton h-20"></div><div class="skeleton h-20"></div></div></template>
 
           <template x-if="cfg">
-          <div>
+          <div data-tour="set-body">
             <div x-show="setTab === 'ledger'" class="space-y-8 settings-pane">
               <div><div class="settings-h">Ledger accounts</div><p class="settings-p">Public keys and addresses of your hardware wallet. Read-only: the app can see balances but never move coins.</p></div>
             <!-- Ledger accounts -->
