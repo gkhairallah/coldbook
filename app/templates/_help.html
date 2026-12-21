@@ -23,7 +23,7 @@
                 <span class="block text-[13.5px] font-semibold" x-text="t.label"></span>
                 <span class="block text-[11.5px] text-fg-3 settings-sub" x-text="t.sub"></span>
               </span>
-              <span class="help-dot !static" x-show="t.id === 'whatsnew' && helpUnseen()"></span>
+              <span class="help-dot !static" x-show="t.id === 'whatsnew' && (updBanner() || helpUnseen())"></span>
             </button>
           </template>
         </nav>
@@ -34,6 +34,21 @@
           <div x-show="helpTab === 'whatsnew'" class="settings-pane">
             <div class="settings-h">What's New</div>
             <p class="settings-p">What changed in each release, newest first. You're on <b class="text-fg-2" x-text="about ? about.version + ' (build ' + about.build + ')' : ''"></b>.</p>
+            <template x-if="updAvailable()">
+              <section class="upd-card">
+                <div class="upd-h" x-text="`Coldbook ${about.update.latest} is available`"></div>
+                <p x-text="`You have ${about.version}.` + (about.update.published ? ` The new version came out on ${relDate(about.update.published)}.` : '')"></p>
+                <ol>
+                  <li>On the {{ P.machine }} that runs Coldbook, download the new version and unzip it anywhere, for example in Downloads. Don't unzip it into your current Coldbook folder.</li>
+                  <li>Open the new folder and double-click <b>Install Coldbook</b>. When it asks <b>Update that copy with this version?</b>, say yes. Your data, keys and password stay as they are.</li>
+                  <li>Delete the folder you unzipped.</li>
+                </ol>
+                <div class="upd-btns">
+                  <a class="btn btn-primary" :href="about.update.download_url" target="_blank" rel="noopener noreferrer">Download</a>
+                  <a class="btn btn-ghost" :href="about.update.notes_url" target="_blank" rel="noopener noreferrer">See what changed</a>
+                </div>
+              </section>
+            </template>
             <template x-for="(r, i) in (about?.releases || [])" :key="r.version">
               <section class="wn-rel" :data-current="r.version === about.version">
                 <div class="wn-head">
@@ -453,6 +468,11 @@
               <li>Opening Coldbook from {{ P.launcher }} starts a small server on {{ P.this_machine }} and opens the dashboard. Closing the browser tab doesn't stop it, so recurring buys and syncs happen on time.</li>
               <li>To stop it, use <b>Stop server</b> in Settings → Sync and data. It warns you about open orders, pending sends, a running sync or a recurring buy that's due. {{ P.launcher_cap }} starts it again.</li>
               <li>When you open the app from {{ P.launcher }} after an update, it notices the new code and restarts the server by itself.</li>
+            </ul>
+            <h3>New versions</h3>
+            <ul>
+              <li>Once a day the app asks GitHub for the latest version number. When there's a newer one, Home shows a notice, and <button class="help-link" @click="goHelp('whatsnew')">What's New</button> has the download and the steps.</li>
+              <li>The request carries nothing about you or your data, and nothing is installed by itself. GitHub sees your internet address, as with any website. Turn it off under <b>Updates</b> in Settings → Sync and data.</li>
             </ul>
             <h3>Backups and reset</h3>
             <ul>

@@ -436,7 +436,7 @@
 
     <footer class="app-foot">
       <span>Worked out on {{ P.this_machine }} from <a class="help-link" href="/accounts#transactions">your transactions</a><span x-show="r && r.today" x-text="r && r.today ? ' · up to ' + date(r.today) : ''"></span></span>
-      <a class="ver-link" href="/#help/whatsnew" x-show="about" x-cloak title="What's New in this version" x-text="about ? `Version ${about.version} · build ${about.build}` : ''"></a>
+      <a class="ver-link" href="/#help/whatsnew" x-show="about" x-cloak :title="about?.update?.available ? `Version ${about.update.latest} is available` : `What's New in this version`"><span x-text="about ? `Version ${about.version} · build ${about.build}` : ''"></span><span class="ver-new" x-show="about?.update?.available" x-cloak>Update</span></a>
     </footer>
   </div>
   {% set m_active = "spending" %}{% set m_help = "spending" %}{% include "_mnav.html" %}

@@ -2464,3 +2464,15 @@ html.light .ask-sent { background: rgb(0 0 0 / 0.3); }
 /* Unlock with this Mac: second button under the passkey on the lock screen and in Confirm it's you */
 .lk-wide:not([hidden]) + .lk-wide, .login-wide:not([hidden]) + .login-mac { margin-top: 8px; }
 .login-fine.login-mac-fine { margin-top: 8px; }
+
+/* A newer version is out: notice on Home, card in Help → What's New (help.js, app/services/updates.py) */
+.upd-bar { display: flex; align-items: center; gap: 12px; padding: 12px 12px 12px 16px; border-radius: 18px; border: 1px solid var(--color-line-strong); background: var(--color-btc-soft); }
+.upd-ico { color: var(--color-btc); }
+.upd-x { flex: none; display: grid; place-items: center; width: 32px; height: 32px; border-radius: 10px; color: var(--color-fg-3); transition: color 200ms, background 200ms; }
+.upd-x svg { width: 16px; height: 16px; }
+.upd-x:hover { color: var(--color-fg); background: rgb(255 255 255 / 0.08); }
+html.light .upd-x:hover { background: rgb(0 0 0 / 0.06); }
+.upd-x:focus-visible { outline: 2px solid var(--color-btc); outline-offset: 2px; }
+.upd-card { margin: 18px 0 24px; padding: 18px 20px; border-radius: 18px; border: 1px solid var(--color-line-strong); background: var(--color-btc-soft); }
+.upd-h { font-size: 17px; font-weight: 600; letter-spacing: -0.01em; color: var(--color-fg); }
+.upd-btns { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }

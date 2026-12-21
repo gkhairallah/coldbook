@@ -1,4 +1,4 @@
-"""Stop the local server from the UI (Settings → Sync and data).
+"""The local server from the UI: stop it (Settings → Sync and data), its version, and the check for a newer one.
 
 Closing the browser tab never stops the server; this does. It warns first when stopping would skip work:
 an open buy, a pending send, a running sync, or a recurring buy due within a day.
@@ -19,6 +19,7 @@ from sqlmodel import Session, select
 
 from app.db import get_session
 from app.models import DcaPlan, SendRequest, TradeOrder, utcnow
+from app.services import updates
 from app.services.sync import sync_in_progress
 from app.services.trading import _aware, _iso
 
@@ -84,8 +85,34 @@ def stop_server(body: StopBody, s: Session = Depends(get_session)):
 
 
 @router.get("/api/about")
-def about():
-    """Version, build number and release notes (Help → What's New)."""
+def about(s: Session = Depends(get_session)):
+    """Version, build number and release notes (Help → What's New), and whether a newer release is out."""
     from app import release_notes
 
-    return release_notes.about()
+    return {**release_notes.about(), "update": updates.status(s)}
+
+
+class UpdateCheckBody(BaseModel):
+    on: bool
+
+
+@router.put("/api/updates")
+def set_update_check(body: UpdateCheckBody, s: Session = Depends(get_session)):
+    """The daily check for a new version, on or off. Turning it on checks right away."""
+    updates.set_on(s, body.on)
+    if body.on:
+        try:
+            return updates.check(s)
+        except updates.UpdateError as exc:
+            log.info("Update check failed: %s", exc)
+    return updates.status(s)
+
+
+@router.post("/api/updates/check")
+def check_for_update(s: Session = Depends(get_session)):
+    if not updates.is_on(s):
+        raise HTTPException(409, "Checking for new versions is turned off.")
+    try:
+        return updates.check(s)
+    except updates.UpdateError as exc:
+        raise HTTPException(502, str(exc)) from exc

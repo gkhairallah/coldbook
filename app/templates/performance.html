@@ -317,7 +317,7 @@
 
     <footer class="app-foot">
       <span>Worked out on {{ P.this_machine }} from the daily history · <span x-show="r && r.as_of" x-text="r && r.as_of ? 'latest values ' + date(r.as_of) : ''"></span></span>
-      <a class="ver-link" href="/#help/whatsnew" x-show="about" x-cloak title="What's New in this version" x-text="about ? `Version ${about.version} · build ${about.build}` : ''"></a>
+      <a class="ver-link" href="/#help/whatsnew" x-show="about" x-cloak :title="about?.update?.available ? `Version ${about.update.latest} is available` : `What's New in this version`"><span x-text="about ? `Version ${about.version} · build ${about.build}` : ''"></span><span class="ver-new" x-show="about?.update?.available" x-cloak>Update</span></a>
     </footer>
   </div>
   {% set m_active = "performance" %}{% set m_help = "performance" %}{% include "_mnav.html" %}

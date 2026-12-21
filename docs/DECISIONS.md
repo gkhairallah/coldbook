@@ -292,3 +292,22 @@ An opt-in setting (`prefs.mac_unlock` in `data/auth.json`, off by default; turni
 - The prompt names Python, the program the server runs in, not Coldbook.
 - A release that adds the library needs the installer re-run; until then the setting explains that.
 - Windows Hello has no equivalent here yet.
+
+## ADR-019: Check for new versions, never install them
+
+**Date:** 2026-12-21 · **Status:** Accepted · **Owner:** Maintainer
+
+### Context
+Releases are published on GitHub, but nothing in the app said that one was out.
+
+### Alternatives Considered
+- Update itself with one click: the server would download and run code, a much larger risk for an app that holds exchange keys, and the installer already updates a copy safely.
+- Off by default: most people would never learn about fixes, including security fixes.
+
+### Decision
+`app/services/updates.py` reads the project's latest GitHub release about once a day (`scheduler.run_update_check`) and compares it with the running version on this computer. The request carries no identifier and not even the running version. It is on by default, with a switch in Settings → Sync and data (`update:check`). The pages read the saved answer through `GET /api/about`; the browser never contacts GitHub (the CSP stays `connect-src 'self'`). The app only links to the release: the notes link is built from the parsed version number, and the download link must be in the project's own releases. Demo mode never checks.
+
+### Consequences
+- GitHub sees the computer's internet address once a day, disclosed in Help, the README and the website.
+- The notice appears only once the release is published (tag pushed), not when a change is merged.
+- A copy newer than the latest release shows no notice.
