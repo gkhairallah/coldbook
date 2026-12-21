@@ -13,13 +13,14 @@ import threading
 import time
 from datetime import timedelta
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel
 from sqlmodel import Session, select
 
+from app.api.auth import _on_this_mac, require_recent_auth
 from app.db import get_session
 from app.models import DcaPlan, SendRequest, TradeOrder, utcnow
-from app.services import updates
+from app.services import updater, updates
 from app.services.sync import sync_in_progress
 from app.services.trading import _aware, _iso
 
@@ -27,6 +28,7 @@ log = logging.getLogger(__name__)
 router = APIRouter()
 STARTED = time.time()
 LAUNCHD_LABEL = "com.local.coldbook"
+stopping = False  # set by _shutdown; app/main.py then ends the process with exit code 0
 
 
 def _warnings(s: Session) -> list[dict]:
@@ -53,6 +55,8 @@ def _shutdown() -> None:
     """Ask uvicorn to stop the way Ctrl+C would: finish the reply, stop the scheduler, close the database.
     On Windows os.kill(pid, SIGTERM) would end the process at once (TerminateProcess), so raise the signal
     inside this process instead, where uvicorn's own handler catches it."""
+    global stopping
+    stopping = True
     if sys.platform == "win32":
         signal.raise_signal(signal.SIGINT)
     else:
@@ -65,7 +69,9 @@ def _managed_by_launchd() -> bool:
 
 @router.get("/api/server")
 def server_status(s: Session = Depends(get_session)):
-    return {"pid": os.getpid(), "uptime_s": int(time.time() - STARTED), "launchd": _managed_by_launchd(),
+    from app import release_notes
+
+    return {"pid": os.getpid(), "version": release_notes.version(), "uptime_s": int(time.time() - STARTED), "launchd": _managed_by_launchd(),
             "warnings": _warnings(s)}
 
 
@@ -85,11 +91,16 @@ def stop_server(body: StopBody, s: Session = Depends(get_session)):
 
 
 @router.get("/api/about")
-def about(s: Session = Depends(get_session)):
+def about(request: Request, s: Session = Depends(get_session)):
     """Version, build number and release notes (Help → What's New), and whether a newer release is out."""
     from app import release_notes
 
-    return {**release_notes.about(), "update": updates.status(s)}
+    return {**release_notes.about(), "update": _update_status(request, s)}
+
+
+def _update_status(request: Request, s: Session) -> dict:
+    why = updater.blocked() or (None if _on_this_mac(request) else "To update, open Coldbook on the computer it runs on.")
+    return {**updates.status(s), "cant_install": why, "last": updater.last_result()}
 
 
 class UpdateCheckBody(BaseModel):
@@ -97,22 +108,39 @@ class UpdateCheckBody(BaseModel):
 
 
 @router.put("/api/updates")
-def set_update_check(body: UpdateCheckBody, s: Session = Depends(get_session)):
+def set_update_check(body: UpdateCheckBody, request: Request, s: Session = Depends(get_session)):
     """The daily check for a new version, on or off. Turning it on checks right away."""
     updates.set_on(s, body.on)
     if body.on:
         try:
-            return updates.check(s)
+            updates.check(s)
         except updates.UpdateError as exc:
             log.info("Update check failed: %s", exc)
-    return updates.status(s)
+    return _update_status(request, s)
 
 
 @router.post("/api/updates/check")
-def check_for_update(s: Session = Depends(get_session)):
+def check_for_update(request: Request, s: Session = Depends(get_session)):
     if not updates.is_on(s):
         raise HTTPException(409, "Checking for new versions is turned off.")
     try:
-        return updates.check(s)
+        updates.check(s)
     except updates.UpdateError as exc:
         raise HTTPException(502, str(exc)) from exc
+    return _update_status(request, s)
+
+
+@router.get("/api/updates/install")
+def update_progress():
+    return updater.job()
+
+
+@router.post("/api/updates/install", dependencies=[Depends(require_recent_auth)])
+def install_update(request: Request):
+    """Update now: replaces the app's own code, so it needs a fresh password or passkey, on this computer."""
+    if not _on_this_mac(request):
+        raise HTTPException(403, "To update, open Coldbook on the computer it runs on.")
+    try:
+        return updater.start()
+    except updater.CannotUpdate as exc:
+        raise HTTPException(409, str(exc)) from exc

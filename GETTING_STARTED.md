@@ -178,8 +178,11 @@ limits how fast it can be queried. After that, **Settings → Sync and data** se
 ### Updating to a new version
 
 Once a day the app asks GitHub for the latest version number (nothing about you or your data is sent). When
-there's a newer one, the dashboard shows a notice, and **Help → What's New** has the download and these steps.
-You can turn the check off in **Settings → Sync and data → Updates**. Nothing is installed by itself.
+there's a newer one, the dashboard shows a notice with **Update now**: Coldbook downloads the release, checks it,
+backs up your database, swaps its files and restarts, and goes back to the old version if the new one doesn't
+start. You can turn the check off in **Settings → Sync and data → Updates**. Nothing is installed until you ask.
+
+**By hand** (versions before 0.17.0, or if Update now can't be used):
 
 You don't copy any files by hand. The new download unzips into its own folder (its name changes with each
 release), and its installer copies the new version into the folder you already use.

@@ -13,6 +13,20 @@ ROOT = Path(__file__).resolve().parent.parent
 
 RELEASES: list[dict] = [
     {
+        "version": "0.17.0",
+        "build": 61,
+        "date": "2026-12-21",
+        "title": "Update with one click",
+        "highlights": [
+            ("Update now", "When a new version is out, press Update now on Home or in Help → What's New. Coldbook downloads it, checks it, backs up your database, swaps its files and restarts. It asks for your password or passkey first."),
+            ("Goes back by itself", "The new version is tried out before anything is replaced. If it still doesn't start, the old version and your database come back, and Home tells you."),
+            ("This one by hand", "Versions before 0.17.0 don't have the button yet, so update to this one with Install Coldbook, as before."),
+        ],
+        "fixes": [
+            "Stop server now really stops it when Coldbook starts at log in: macOS used to take the stop for a crash and could start it again.",
+        ],
+    },
+    {
         "version": "0.16.0",
         "build": 60,
         "date": "2026-12-21",

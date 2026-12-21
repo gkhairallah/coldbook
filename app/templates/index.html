@@ -93,6 +93,18 @@
       </div>
     </header>
 
+    <!-- How the last Update now went (app/services/updater.py), until closed -->
+    <template x-if="updNote()">
+      <div class="upd-bar enter mb-5" role="status" style="--i:1">
+        <div class="flex-1 min-w-0">
+          <div class="text-[13.5px] font-semibold" x-text="updNote().title"></div>
+          <div class="text-[12.5px] text-fg-2" x-text="updNote().text"></div>
+        </div>
+        <div class="upd-acts"><button type="button" class="btn btn-ghost !h-8" x-show="updNote().ok" @click="openHelp('whatsnew')">What's new</button></div>
+        <button type="button" class="upd-x" @click="closeUpdNote()" aria-label="Close" title="Close"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
+      </div>
+    </template>
+
     <!-- A newer version is out (app/services/updates.py); closing it hides it for that version -->
     <template x-if="updBanner()">
       <div class="upd-bar enter mb-5" role="status" style="--i:1">
@@ -101,7 +113,10 @@
           <div class="text-[13.5px] font-semibold" x-text="`Coldbook ${about.update.latest} is available`"></div>
           <div class="text-[12.5px] text-fg-2" x-text="`You have ${about.version}.`"></div>
         </div>
-        <button type="button" class="btn btn-ghost !h-8 shrink-0" @click="openHelp('whatsnew')">How to update</button>
+        <div class="upd-acts">
+          <button type="button" class="btn btn-ghost !h-8" @click="openHelp('whatsnew')">Details</button>
+          <button type="button" class="btn btn-primary !h-8" x-show="!about.update.cant_install" @click="installUpdate()">Update now</button>
+        </div>
         <button type="button" class="upd-x" @click="hideUpdate()" aria-label="Hide until the next version" title="Hide until the next version">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>
         </button>
@@ -1346,13 +1361,14 @@
               <div class="eyebrow mb-3">Updates</div>
               <div class="rounded-2xl border border-line bg-white/[0.02] p-4 space-y-3">
                 <div class="flex items-center justify-between gap-4">
-                  <span><span class="block text-[13.5px] font-semibold">Check for new versions</span><span class="block text-[12px] text-fg-3">Asks GitHub once a day for the latest version number and tells you when there's a newer one. Sends nothing about you or your data, and never installs anything by itself.</span></span>
+                  <span><span class="block text-[13.5px] font-semibold">Check for new versions</span><span class="block text-[12px] text-fg-3">Asks GitHub once a day for the latest version number and tells you when there's a newer one. Sends nothing about you or your data, and installs nothing until you press Update now.</span></span>
                   <button type="button" role="switch" class="switch shrink-0" :disabled="updBusy" :aria-checked="about?.update?.on ? 'true' : 'false'" aria-label="Check for new versions" @click="toggleUpdates()"></button>
                 </div>
                 <div class="flex items-center justify-between gap-4" x-show="about?.update?.on">
                   <span class="text-[12.5px] text-fg-2" role="status" x-text="updText()"></span>
                   <span class="flex gap-2 shrink-0">
-                    <button type="button" class="btn btn-ghost !h-[34px]" x-show="updAvailable()" @click="openHelp('whatsnew')">How to update</button>
+                    <button type="button" class="btn btn-ghost !h-[34px]" x-show="updAvailable()" @click="openHelp('whatsnew')">Details</button>
+                    <button type="button" class="btn btn-primary !h-[34px]" x-show="updAvailable() && !about.update.cant_install" @click="installUpdate()">Update now</button>
                     <button type="button" class="btn btn-ghost !h-[34px]" x-show="!updAvailable()" :disabled="updBusy" @click="checkUpdates()" x-text="updBusy ? 'Checking' : 'Check now'"></button>
                   </span>
                 </div>
@@ -2299,6 +2315,21 @@
         </template>
       </div>
     </aside>
+  </div>
+
+  <!-- Update now: progress, from download to restart (help.js installUpdate) -->
+  <div class="stopped-screen" x-show="updRun" x-cloak x-transition.opacity role="dialog" aria-modal="true" aria-label="Updating Coldbook">
+    <div class="text-center max-w-[380px] px-6">
+      <img src="/static/icons/icon.svg" alt="" class="size-16 mx-auto mb-5 rounded-[18px]">
+      <div class="text-[20px] font-semibold tracking-tight" x-text="updRun?.error ? 'The update stopped' : 'Updating Coldbook'"></div>
+      <p class="text-[13.5px] text-fg-2 mt-2 leading-relaxed" aria-live="polite" x-text="updRun?.error || updRun?.step"></p>
+      <p class="text-[12.5px] text-fg-3 mt-2 leading-relaxed" x-show="!updRun?.error">This can take a few minutes. The app restarts and this page comes back by itself.</p>
+      <div class="upd-spin" x-show="!updRun?.error" aria-hidden="true"></div>
+      <div class="upd-btns justify-center" x-show="updRun?.error">
+        <button type="button" class="btn btn-ghost" @click="updRun = null; openHelp('whatsnew')">Update by hand</button>
+        <button type="button" class="btn btn-primary" @click="updRun = null">Close</button>
+      </div>
+    </div>
   </div>
 
   <!-- Shown after "Stop server" -->

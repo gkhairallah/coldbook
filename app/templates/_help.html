@@ -38,13 +38,19 @@
               <section class="upd-card">
                 <div class="upd-h" x-text="`Coldbook ${about.update.latest} is available`"></div>
                 <p x-text="`You have ${about.version}.` + (about.update.published ? ` The new version came out on ${relDate(about.update.published)}.` : '')"></p>
-                <ol>
-                  <li>On the {{ P.machine }} that runs Coldbook, download the new version and unzip it anywhere, for example in Downloads. Don't unzip it into your current Coldbook folder.</li>
-                  <li>Open the new folder and double-click <b>Install Coldbook</b>. When it asks <b>Update that copy with this version?</b>, say yes. Your data, keys and password stay as they are.</li>
-                  <li>Delete the folder you unzipped.</li>
-                </ol>
+                <p x-show="!about.update.cant_install">Update now downloads it, checks it, backs up your database, swaps the app's files and restarts. If the new version doesn't start, Coldbook goes back to this one.</p>
+                <p x-show="about.update.cant_install" x-text="about.update.cant_install"></p>
+                <details class="upd-hand" :open="!!about.update.cant_install">
+                  <summary>Update by hand instead</summary>
+                  <ol>
+                    <li>On the {{ P.machine }} that runs Coldbook, download the new version and unzip it anywhere, for example in Downloads. Don't unzip it into your current Coldbook folder.</li>
+                    <li>Open the new folder and double-click <b>Install Coldbook</b>. When it asks <b>Update that copy with this version?</b>, say yes. Your data, keys and password stay as they are.</li>
+                    <li>Delete the folder you unzipped.</li>
+                  </ol>
+                  <p><a class="help-link" :href="about.update.download_url" target="_blank" rel="noopener noreferrer">Download the new version</a></p>
+                </details>
                 <div class="upd-btns">
-                  <a class="btn btn-primary" :href="about.update.download_url" target="_blank" rel="noopener noreferrer">Download</a>
+                  <button type="button" class="btn btn-primary" x-show="!about.update.cant_install" @click="installUpdate()">Update now</button>
                   <a class="btn btn-ghost" :href="about.update.notes_url" target="_blank" rel="noopener noreferrer">See what changed</a>
                 </div>
               </section>
@@ -471,8 +477,11 @@
             </ul>
             <h3>New versions</h3>
             <ul>
-              <li>Once a day the app asks GitHub for the latest version number. When there's a newer one, Home shows a notice, and <button class="help-link" @click="goHelp('whatsnew')">What's New</button> has the download and the steps.</li>
-              <li>The request carries nothing about you or your data, and nothing is installed by itself. GitHub sees your internet address, as with any website. Turn it off under <b>Updates</b> in Settings → Sync and data.</li>
+              <li>Once a day the app asks GitHub for the latest version number. When there's a newer one, Home shows a notice, and <button class="help-link" @click="goHelp('whatsnew')">What's New</button> has the details.</li>
+              <li><b>Update now</b> asks for your password or passkey, then downloads the release from GitHub, checks it against GitHub's checksum and tries it out before touching anything. It waits for a running sync, backs up the database to <span class="font-mono text-[12px]">data/backups/</span>, swaps the app's files, adds new libraries if there are any, and restarts.</li>
+              <li>If the new version doesn't start, the old files, libraries and database come back by themselves, and Home says so. The replaced files stay in <span class="font-mono text-[12px]">data/updates/previous/</span> until the next update, including any you had edited yourself.</li>
+              <li>It works on {{ P.this_machine }} only, not from your phone. Now and then a release also changes the app icon or the start at log in; Home then asks you to run Install Coldbook once.</li>
+              <li>The daily check carries nothing about you or your data, and nothing is installed until you ask. GitHub sees your internet address, as with any website. Turn it off under <b>Updates</b> in Settings → Sync and data.</li>
             </ul>
             <h3>Backups and reset</h3>
             <ul>

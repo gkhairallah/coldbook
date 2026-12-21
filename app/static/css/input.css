@@ -2917,3 +2917,11 @@ html.light .upd-x:hover { background: rgb(0 0 0 / 0.06); }
 .upd-card { margin: 18px 0 24px; padding: 18px 20px; border-radius: 18px; border: 1px solid var(--color-line-strong); background: var(--color-btc-soft); }
 .upd-h { font-size: 17px; font-weight: 600; letter-spacing: -0.01em; color: var(--color-fg); }
 .upd-btns { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
+.upd-hand { margin-top: 10px; }
+.upd-hand summary { cursor: pointer; width: fit-content; font-size: 13px; color: var(--color-fg-2); }
+.upd-hand summary:hover { color: var(--color-fg); }
+.upd-acts { display: flex; flex: none; gap: 6px; }
+@media (max-width: 639px) { .upd-bar { flex-wrap: wrap; } .upd-bar .upd-x { order: 1; } .upd-bar .upd-acts { order: 2; width: 100%; } .upd-bar .upd-acts:empty { display: none; } }
+.upd-spin { width: 22px; height: 22px; margin: 22px auto 0; border-radius: 50%; border: 2px solid var(--color-line-strong); border-top-color: var(--color-btc); animation: upd-spin 0.9s linear infinite; }
+@keyframes upd-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .upd-spin { animation-duration: 3s; } }

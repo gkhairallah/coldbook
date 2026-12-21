@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import logging
+import os
 import time
 from contextlib import asynccontextmanager
 from urllib.parse import quote
@@ -31,6 +32,7 @@ from app.plugins.assistant.api import router as assistant_router
 from app.plugins.plaid.api import router as plaid_router
 from app.api.properties import router as properties_router
 from app.api.trading import router as trading_router
+from app.api import server as server_api
 from app.api.server import router as server_router
 from app.api.assets import router as assets_router
 from app.api.data import router as data_router
@@ -103,6 +105,9 @@ async def lifespan(_: FastAPI):
 
     import_wizard.sweep()  # uploaded files left waiting by the import wizard for over an hour
     auth.ensure_launcher_token()
+    from app.services import updater
+
+    updater.sweep()
     auth.start_sleep_watch()
     import threading
 
@@ -112,6 +117,14 @@ async def lifespan(_: FastAPI):
     yield
     auth.stop_sleep_watch()
     scheduler.stop()
+    if server_api.stopping:
+        # Stop server and Update now: uvicorn would end with the signal's exit code, which launchd takes for a
+        # crash and starts the server again. Everything is closed by now, so end with 0.
+        from app.db import get_engine
+
+        get_engine().dispose()
+        logging.shutdown()
+        os._exit(0)
 
 
 app = FastAPI(title="Coldbook", lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
