@@ -14,12 +14,23 @@ ROOT = Path(__file__).resolve().parent.parent
 RELEASES: list[dict] = [
     {
         "version": "0.16.0",
-        "build": 59,
+        "build": 60,
         "date": "2026-12-21",
         "title": "Know when there's an update",
         "highlights": [
             ("New version notice", "When a newer Coldbook is out, Home says so, and Help → What's New shows the download and the steps to update. Close the notice and it stays away until the next version."),
             ("Checked once a day, off if you like", "The app asks GitHub for the latest version number, sending nothing about you or your data, and never installs anything by itself. Settings → Sync and data → Updates has a switch and Check now."),
+        ],
+        "fixes": [],
+    },
+    {
+        "version": "0.15.1",
+        "build": 59,
+        "date": "2026-12-21",
+        "title": "Clearer sends in Activity",
+        "highlights": [
+            ("See where a send stands", "A send Coinbase is still clearing now says so in Trade → Activity. If it is still clearing after 10 minutes, Activity reminds you that Coinbase may be waiting for you to verify your identity by email or in its app, since Coinbase doesn't tell the app about that check."),
+            ("Open the send on the blockchain", "Once Coinbase broadcasts a send, its Activity entry links to it on the block explorer (mempool.space for Bitcoin) and shows the start and end of the transaction id."),
         ],
         "fixes": [],
     },

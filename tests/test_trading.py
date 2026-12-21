@@ -314,12 +314,15 @@ def test_receive_and_send_to_own_ledger(client, cb):
     assert client.post("/api/transfers/confirm", json={"token": q["token"]}, headers=H).status_code == 422  # box
     r = client.post("/api/transfers/confirm", json={"token": q["token"], "address_checked": True}, headers=H).json()
     assert r["status"] == "pending" and cb.sends[-1]["to"] == "1Ledger2" and cb.sends[-1]["idem"]
+    assert r["network_hash"] is None and r["explorer"] is None  # not broadcast yet: nothing to link to
     # the next send goes to a fresh address, never one already used
     d = client.get("/api/transfers/destinations?asset=BTC").json()["destinations"]
     assert d[0]["address"] == "1Ledger3"
     with Session(client.engine) as s:
         transfers.tick_sends(s)
-        assert s.exec(select(SendRequest)).first().status == "completed"
+        sent = s.exec(select(SendRequest)).first()
+        assert sent.status == "completed"
+        assert transfers.send_view(sent)["explorer"] == "https://mempool.space/tx/" + "ab" * 32
     # limits
     q = client.post("/api/transfers/preview", json={"asset": "BTC", "amount": "1", "account": "acct1"}, headers=H)
     assert q.status_code == 422 and "per-send" in q.json()["detail"]

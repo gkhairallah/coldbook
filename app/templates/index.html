@@ -2284,7 +2284,7 @@
                   <span class="coin-mark shrink-0" :style="`--coin:${trAsset(x.asset).color}`" x-text="x.asset"></span>
                   <div class="flex-1 min-w-0">
                     <div class="text-[13px] font-semibold" x-text="'Send · ' + coinAmt(x.amount, x.asset) + ' ' + x.asset + (x.portfolio && x.portfolio !== 'primary' ? ' from Coinbase ' + ((tr.portfolios || []).find((p) => p.id === x.portfolio) || {}).name : '') + ' to ' + x.label"></div>
-                    <div class="text-[12px] text-fg-3 truncate"><a x-show="x.explorer" :href="x.explorer" target="_blank" rel="noopener" class="hover:text-fg-2">View on explorer ↗</a><span x-show="!x.explorer" x-text="x.error || x.address"></span></div>
+                    <div class="text-[12px] text-fg-3"><a x-show="x.explorer" :href="x.explorer" target="_blank" rel="noopener noreferrer" class="text-fg-2 hover:text-btc transition-colors" x-text="sendLink(x)"></a><span x-show="!x.explorer" :class="sendNote(x) === x.address ? 'break-all' : ''" x-text="sendNote(x)"></span></div>
                   </div>
                   <div class="text-right shrink-0">
                     <div class="text-[12px] font-semibold" :class="stClass(x.status)" x-text="stText(x.status)"></div>

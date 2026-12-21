@@ -279,6 +279,25 @@
         .sort((a, b) => at(b.item.created_at) - at(a.item.created_at));
     },
     stText(st) { return STATUS[st] || st; },
+    // A send gets a network hash only once Coinbase broadcasts it, which can take from minutes to an hour
+    // (Coinbase holds it as "waiting for clearing"). Until then there is nothing to look up on an explorer.
+    sendLink(x) {
+      let host = "explorer";
+      try { host = new URL(x.explorer).host; } catch (e) { /* keep the generic name */ }
+      const h = x.network_hash || "";
+      return `View on ${host} ↗` + (h ? ` · ${h.slice(0, 8)}…${h.slice(-6)}` : "");
+    },
+    sendNote(x) {
+      if (x.error) return x.error;
+      if (x.status === "pending") {
+        // Coinbase's API says only "waiting_for_clearing" here, also when the send is held for an identity
+        // check it asks for by email or in its app, so after a while point there.
+        const mins = (Date.now() - (Date.parse(x.created_at) || Date.now())) / 60000;
+        if (mins >= 10) return "Still clearing at Coinbase. If it asked you to verify your identity (by email or in the Coinbase app), the send waits until you do.";
+        return "Coinbase is clearing this send. The explorer link appears once it reaches the network.";
+      }
+      return x.address;
+    },
     stClass(st) {
       return { filled: "text-in", completed: "text-in", working: "text-btc", pending: "text-btc", partial: "text-amber-300",
                failed: "text-danger", cancelled: "text-fg-3" }[st] || "text-fg-3";
