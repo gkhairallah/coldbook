@@ -1,6 +1,6 @@
 [project]
 name = "coldbook"
-version = "0.14.5"
+version = "0.15.0"
 description = "Coldbook: a private, local-only dashboard for your crypto and net worth (hardware wallets, Coinbase, US cost basis)."
 requires-python = ">=3.12"
 dependencies = [
@@ -19,6 +19,7 @@ dependencies = [
     "argon2-cffi>=23.1",  # login password and recovery code hashing (Argon2id)
     "webauthn>=2.0",  # passkeys for the login lock
     "openpyxl>=3.1.5",  # reads and writes the Excel workbook of the Accounts page (pure Python)
+    "pyobjc-framework-LocalAuthentication>=10.0; sys_platform == 'darwin'",  # Unlock with this Mac (Touch ID, Apple Watch)
 ]
 
 [dependency-groups]

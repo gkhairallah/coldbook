@@ -10,7 +10,7 @@ from pydantic import BaseModel
 
 from app.config import ROOT
 from app.platform_info import P as PLATFORM_WORDS
-from app.services import auth, remote_access
+from app.services import auth, mac_unlock, remote_access
 
 router = APIRouter()
 templates = Jinja2Templates(directory=str(ROOT / "app" / "templates"))
@@ -47,6 +47,18 @@ def _passkeys_here(request: Request) -> int:
     """Passkeys usable at this address (each belongs to the address it was added on)."""
     here = remote_access.split_host(request.headers.get("host", ""))
     return sum(1 for k in auth.passkeys() if k["rp_id"] == here)
+
+
+def _on_this_mac(request: Request) -> bool:
+    """A browser on this computer (not phone access): only there can someone answer a prompt shown on the Mac."""
+    if _is_remote(request) or any(h in request.headers for h in ("x-forwarded-for", "tailscale-user-login")):
+        return False  # tailscale serve forwards the phone's requests from 127.0.0.1 with these headers
+    return remote_access.split_host(request.headers.get("host", "")) in ("localhost", "127.0.0.1")
+
+
+def _mac_unlock_here(request: Request) -> bool:
+    """Unlock with this Mac is on, this Mac can show the prompt, and the browser is on this Mac."""
+    return bool(auth.prefs().get("mac_unlock")) and _on_this_mac(request) and mac_unlock.available()
 
 
 def _rp(request: Request) -> tuple[str, str]:
@@ -100,7 +112,7 @@ def status(request: Request):
     signed_in = bool(auth.session(token_of(request)))
     out = {"setup": auth.is_setup(), "signed_in": signed_in, "passkeys": _passkeys_here(request),
            "passkey_host": _passkey_host(request), "retry_after": auth.retry_after(),
-           "recovery": auth.has_recovery()}
+           "recovery": auth.has_recovery(), "mac_unlock": auth.is_setup() and _mac_unlock_here(request)}
     if signed_in:
         out["prefs"] = auth.prefs()
         out["confirmed"] = auth.recently_confirmed(token_of(request))
@@ -198,6 +210,41 @@ def passkey_verify(body: CredentialBody, request: Request):
     return _with_cookie(JSONResponse({"ok": True}), token, request)
 
 
+MAC_REASONS = {"login": "unlock Coldbook", "reauth": "confirm a Coldbook buy, send or key change"}
+
+
+@router.post("/api/auth/mac")
+def mac_unlock_now(body: PurposeBody, request: Request):
+    """Unlock with this Mac: macOS asks for Touch ID, an Apple Watch double-click or the Mac's password."""
+    if body.purpose not in MAC_REASONS:
+        raise HTTPException(400, "Unknown purpose")
+    if not auth.is_setup():
+        raise HTTPException(409, "Create a password first")
+    tok = token_of(request)
+    if body.purpose == "reauth" and not auth.session(tok):
+        raise HTTPException(401, "Locked", headers={"X-Auth": "locked"})
+    if not auth.prefs().get("mac_unlock"):
+        raise HTTPException(400, "Unlock with this Mac is off. Turn it on in Settings → Security")
+    if not _on_this_mac(request):
+        raise HTTPException(400, "Unlock with this Mac only works in a browser on the Mac itself")
+    wait = auth.retry_after()
+    if wait:
+        raise _rate_limited(auth.RateLimited(wait))
+    try:
+        ok = mac_unlock.ask(MAC_REASONS[body.purpose])
+    except mac_unlock.Busy as e:
+        raise HTTPException(409, str(e)) from e
+    except mac_unlock.Unavailable as e:
+        raise HTTPException(400, str(e)) from e
+    if not ok:
+        raise HTTPException(400, "The Mac didn't approve it (cancelled or timed out)")
+    token = auth.mac_confirmed(body.purpose)
+    if body.purpose == "reauth":
+        auth.mark_confirmed(tok)
+        return {"ok": True}
+    return _with_cookie(JSONResponse({"ok": True}), token, request)
+
+
 # ---------------------------------------------------------------- signed-in endpoints
 
 @router.post("/api/auth/lock")
@@ -233,7 +280,9 @@ def _security(request: Request | None = None) -> dict:
     here = remote_access.split_host(request.headers.get("host", "")) if request is not None else "localhost"
     return {"prefs": auth.prefs(), "idle_choices": list(auth.IDLE_CHOICES), "passkeys": auth.passkeys(),
             "recovery": auth.has_recovery(), "step_up_minutes": auth.STEP_UP_SECONDS // 60,
-            "here": here, "remote": remote_access.status()}
+            "here": here, "remote": remote_access.status(),
+            "mac": {"offered": mac_unlock.IS_MAC, "available": mac_unlock.IS_MAC and mac_unlock.available(),
+                    "here": request is None or _on_this_mac(request)}}
 
 
 @router.get("/api/auth/settings")
@@ -275,6 +324,7 @@ class PrefsBody(BaseModel):
     autolock: bool | None = None
     idle_minutes: int | None = None
     lock_on_sleep: bool | None = None
+    mac_unlock: bool | None = None
 
 
 @router.put("/api/auth/settings")
@@ -282,6 +332,11 @@ def update_security(body: PrefsBody, request: Request):
     new = body.model_dump(exclude_none=True)
     if auth.weakens(new):
         require_recent_auth(request)
+    if new.get("mac_unlock"):
+        if not _on_this_mac(request):
+            raise HTTPException(400, "Turn this on from a browser on the Mac itself")
+        if not mac_unlock.available():
+            raise HTTPException(400, "This Mac can't show the unlock prompt. Run the Coldbook installer again, then retry")
     try:
         auth.set_prefs(**new)
     except auth.AuthError as e:
@@ -329,7 +384,8 @@ def remove_passkey(cid: str, request: Request):
 # ---------------------------------------------------------------- gate (used by the middleware in main.py)
 
 PUBLIC_PATHS = {"/login", "/manifest.json", "/sw.js", "/favicon.ico", "/api/auth/status", "/api/auth/setup",
-                "/api/auth/login", "/api/auth/recover", "/api/auth/passkey/options", "/api/auth/passkey/verify"}
+                "/api/auth/login", "/api/auth/recover", "/api/auth/passkey/options", "/api/auth/passkey/verify",
+                "/api/auth/mac"}
 LAUNCHER_ROUTES = {("GET", "/api/server"), ("POST", "/api/server/stop")}
 
 

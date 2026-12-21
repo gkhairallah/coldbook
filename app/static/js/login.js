@@ -1,4 +1,4 @@
-// Lock screen: unlock (password or passkey), first-run setup, forgot password, recovery code.
+// Lock screen: unlock (password, passkey or this Mac's own prompt), first-run setup, forgot password, recovery code.
 (function () {
   const H = { "X-Requested-With": "coldbook", "Content-Type": "application/json" };
   const card = document.querySelector(".login-card");
@@ -104,6 +104,19 @@
     } finally { btn.disabled = false; }
   }
   $("[data-pk-login]").addEventListener("click", async (e) => { if (await passkeyLogin(e.currentTarget, $('[data-form="signin"]'))) finish(); });
+  async function macLogin(btn, form) {
+    const label = btn.querySelector("[data-mac-label]"), was = label.textContent;
+    try {
+      btn.disabled = true; err(form, "");
+      label.textContent = "Answer the prompt on your Mac…";
+      await post("/api/auth/mac", { purpose: "login" });
+      return true;
+    } catch (x) {
+      if (x.wait) waitFor(x.wait, form); else err(form, x.message);
+      return false;
+    } finally { btn.disabled = false; label.textContent = was; }
+  }
+  $("[data-mac-login]")?.addEventListener("click", async (e) => { if (await macLogin(e.currentTarget, $('[data-form="signin"]'))) finish(); });
   $("[data-pk-login-reset]").addEventListener("click", async (e) => {
     if (await passkeyLogin(e.currentTarget, $('[data-form="recover"]'))) {
       card.classList.add("login-out");
@@ -188,7 +201,14 @@
     if (status.signed_in) return location.replace(next);
     const pk = status.passkeys > 0 && window.CDPasskey.supported();
     $("[data-pk-login]").hidden = !pk;
-    $("[data-pk-or]").hidden = !pk;
+    const macBtn = $("[data-mac-login]"), mac = !!(status.mac_unlock && macBtn);
+    if (macBtn) {
+      macBtn.hidden = !mac;
+      $("[data-mac-fine]").hidden = !mac;
+      macBtn.classList.toggle("btn-primary", mac && !pk);
+      macBtn.classList.toggle("btn-ghost", pk);
+    }
+    $("[data-pk-or]").hidden = !(pk || mac);
     $("[data-pk-reset]").hidden = !pk;
     $("[data-n-code]").textContent = pk ? "2" : "1";
     $("[data-n-term]").textContent = pk ? "3" : "2";

@@ -37,6 +37,13 @@
           <svg class="size-[18px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 11c0 3.5-1 6.5-3 9"/><path d="M8.5 7.8A4 4 0 0 1 16 10c0 2-.2 4-.8 6"/><path d="M5.3 9.5A7 7 0 0 1 19 10c0 1.1 0 2.2-.2 3.3"/><path d="M12 11c0 2-.3 4-1 6"/></svg>
           Unlock with passkey
         </button>
+        {% if P.os == "mac" %}
+        <button type="button" class="btn btn-ghost login-wide login-mac" data-mac-login hidden>
+          <svg class="size-[18px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="5" width="16" height="11" rx="1.8"/><path d="M2.5 19h19"/></svg>
+          <span data-mac-label>Unlock with this Mac</span>
+        </button>
+        <p class="login-fine login-mac-fine" data-mac-fine hidden>Touch ID, a double-click on your Apple Watch, or your Mac's password.</p>
+        {% endif %}
         <div class="lk-or" data-pk-or hidden><span>or use your password</span></div>
         <form class="login-form" data-form="signin" autocomplete="on">
           <input type="text" name="username" value="Coldbook" autocomplete="username" hidden>

@@ -6,7 +6,7 @@
   const origFetch = window.fetch.bind(window);
   const chan = "BroadcastChannel" in window ? new BroadcastChannel("cd-auth") : null;
   let prefs = { autolock: true, idle_minutes: 15, lock_on_sleep: true };
-  let passkeys = 0, leaving = false, lastPing = Date.now(), lastInputSeen = Date.now();
+  let passkeys = 0, macUnlock = false, leaving = false, lastPing = Date.now(), lastInputSeen = Date.now();
 
   function goLogin() {
     if (leaving) return;
@@ -73,6 +73,7 @@
       if (!s.signed_in) return goLogin();
       prefs = s.prefs || prefs;
       passkeys = s.passkeys || 0;
+      macUnlock = !!s.mac_unlock;
     } catch (_) { /* server restarting; keep defaults */ }
   }
   load();
@@ -104,20 +105,24 @@
           <p class="lk-text"></p>
           ${usePk ? `<button type="button" class="btn btn-primary lk-wide" data-pk>
             <svg class="size-[17px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 11c0 3.5-1 6.5-3 9"/><path d="M8.5 7.8A4 4 0 0 1 16 10c0 2-.2 4-.8 6"/><path d="M5.3 9.5A7 7 0 0 1 19 10c0 1.1 0 2.2-.2 3.3"/><path d="M12 11c0 2-.3 4-1 6"/></svg>
-            Use passkey</button><div class="lk-or"><span>or</span></div>` : ""}
+            Use passkey</button>` : ""}
+          ${macUnlock ? `<button type="button" class="btn ${usePk ? "btn-ghost" : "btn-primary"} lk-wide" data-mac>
+            <svg class="size-[17px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="5" width="16" height="11" rx="1.8"/><path d="M2.5 19h19"/></svg>
+            <span data-mac-label>Use this Mac</span></button>` : ""}
+          ${usePk || macUnlock ? `<div class="lk-or"><span>or</span></div>` : ""}
           <input class="input lk-input" type="password" name="password" placeholder="Password" autocomplete="current-password" aria-label="Password">
           <div class="lk-err" role="alert"></div>
           <div class="lk-actions">
             <button type="button" class="btn btn-ghost" data-cancel>Cancel</button>
-            <button type="submit" class="btn ${usePk ? "btn-ghost lk-solid" : "btn-primary"}">Confirm</button>
+            <button type="submit" class="btn ${usePk || macUnlock ? "btn-ghost lk-solid" : "btn-primary"}">Confirm</button>
           </div>
         </form>`;
-      ov.querySelector(".lk-text").textContent = text || "For your safety, buys, sends and key changes need your password or passkey again after a few minutes.";
+      ov.querySelector(".lk-text").textContent = text || `For your safety, buys, sends and key changes need your password${macUnlock ? ", passkey or this Mac's approval" : " or passkey"} again after a few minutes.`;
       document.body.appendChild(ov);
       requestAnimationFrame(() => ov.classList.add("lk-in"));
       const form = ov.querySelector("form"), pw = ov.querySelector("input"), err = ov.querySelector(".lk-err");
       const prevFocus = document.activeElement;
-      if (!usePk) setTimeout(() => pw.focus(), 60);
+      if (!usePk && !macUnlock) setTimeout(() => pw.focus(), 60);
       const done = (ok) => {
         ov.classList.remove("lk-in");
         setTimeout(() => ov.remove(), 220);
@@ -150,11 +155,23 @@
         } catch (e) { fail(window.CDPasskey.friendly(e)); }
         finally { pk.disabled = false; }
       };
+      const mac = ov.querySelector("[data-mac]");
+      if (mac) mac.onclick = async () => {
+        const label = mac.querySelector("[data-mac-label]");
+        try {
+          mac.disabled = true; err.textContent = "";
+          label.textContent = "Answer the prompt on your Mac…";
+          const r = await origFetch("/api/auth/mac", { method: "POST", headers: H, body: JSON.stringify({ purpose: "reauth" }) });
+          if (r.ok) return done(true);
+          fail((await r.json().catch(() => ({}))).detail || "The Mac didn't approve it");
+        } catch (_) { fail("The Mac didn't approve it"); }
+        finally { mac.disabled = false; label.textContent = "Use this Mac"; }
+      };
     });
     return pending;
   }
 
   window.CDLock = { lock: lockNow, confirm: confirmIt, reload: load,
     setPrefs(p) { prefs = { ...prefs, ...p }; try { localStorage.setItem("cdPrefs", String(Date.now())); } catch (_) { /* ignore */ } },
-    setPasskeys(n) { passkeys = n; } };
+    setPasskeys(n) { passkeys = n; }, setMacUnlock(on) { macUnlock = !!on; } };
 })();

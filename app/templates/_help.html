@@ -470,6 +470,7 @@
             <h3>Unlocking</h3>
             <ul>
               <li>The app opens on a lock screen. Unlock with your password, or with a passkey ({{ P.unlock }}) once you've added one.</li>
+              {% if P.os == "mac" %}<li><b>Unlock with this Mac</b> (turn it on in <button class="help-link" @click="helpToSettings('security')">Settings → Security</button>) lets macOS approve instead: Touch ID, a double-click on your Apple Watch's side button when the lid is closed, or your Mac's password. Use it when you work with the lid closed: passkeys can't use the Apple Watch, so macOS asks for your Mac's password for them. It works only in a browser on the Mac, never from your phone. For the Watch, turn on Apple Watch in System Settings → Touch ID &amp; Password.</li>{% endif %}
               <li>The first time, the app asks you to create a password (12 characters or more) and shows a one-time <b>recovery code</b>. Print it or keep it in your password manager.</li>
               <li>After 5 wrong tries, unlocking pauses for 30 seconds, then longer each time, up to 15 minutes. Restarting doesn't reset that.</li>
             </ul>

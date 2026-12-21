@@ -198,7 +198,8 @@ def test_weakening_auto_lock_needs_step_up(client, auth):
     assert r.headers.get("x-auth") == "step-up"
     client.post("/api/auth/reauth", json={"password": PW}, headers=H)
     r = client.put("/api/auth/settings", json={"autolock": False, "idle_minutes": 60}, headers=H)
-    assert r.status_code == 200 and r.json()["prefs"] == {"autolock": False, "idle_minutes": 60, "lock_on_sleep": True}
+    assert r.status_code == 200 and r.json()["prefs"] == {"autolock": False, "idle_minutes": 60, "lock_on_sleep": True,
+                                                     "mac_unlock": False}
     assert client.put("/api/auth/settings", json={"idle_minutes": 7}, headers=H).status_code == 400
 
 
