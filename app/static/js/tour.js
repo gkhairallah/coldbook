@@ -15,11 +15,14 @@
     { id: "home", label: "Home" }, { id: "accounts", label: "Accounts" }, { id: "spending", label: "Spending" },
     { id: "performance", label: "Performance" }, { id: "tax", label: "Taxes", us: true }, { id: "settings", label: "Settings and Help" },
   ];
+  const ASK = !!document.querySelector(".ask-fab");
+  const ASK_TEXT = "Ask about your own money in plain words: why your net worth changed, what you spent on groceries, how a budget is going. Claude answers from your data, with your own Anthropic account. It can only read, never change or send anything, and each answer shows what was sent.";
   // page: where the step is. open: a Settings section to open first. tab: a tab to switch to first. us: not in Canada.
   const STEPS = [
     { part: "home", page: "/", title: "Welcome to Coldbook", text: "This tour goes through every page in a few minutes. Use Next, or the arrow keys, and stop whenever you like. Nothing you see here changes your data." },
     { part: "home", page: "/", at: "nav", title: "Getting around", text: `Home shows the whole picture. Accounts holds the detail, Spending and Performance explain it${CA ? "" : ", and Taxes works out your crypto gains"}.` },
-    { part: "home", page: "/", at: "total", title: "Your crypto total", text: "What all your coins are worth right now, and how they split between them. Click a coin to focus the page on it." },
+    { part: "home", page: "/", at: "total", title: "Your crypto total", text: "What all your coins are worth right now, and how they split between them. Click a coin to focus the page on it.",
+      none: `Once you add a wallet${CA ? "" : " or connect Coinbase"}, Home opens with what all your coins are worth and how they split between them.` },
     { part: "home", page: "/", at: "networth", title: "Net worth", text: "Crypto plus everything else: bank accounts, investments, property, metals, minus what you owe. Open a line to see what's in it.",
       none: "Once you add a bank account, a property or metals, a Net worth card on Home adds them to your crypto and takes off what you owe." },
     { part: "home", page: "/", at: "view", title: "All, Mine or one business", text: "All shows every account in full. Mine counts only your share. Entity shows one business by itself. Set who owns what in Settings → Ownership." },
@@ -27,7 +30,8 @@
       none: "Each coin you hold gets its own card here, listing every wallet it's in." },
     { part: "home", page: "/", at: "trade", us: true, title: "Trade", text: "Buy, set up recurring buys, and send from Coinbase to your own hardware wallet. It's off until you turn it on in Settings → Coinbase, and every buy or send asks you to confirm.",
       none: "With Coinbase connected, Trade is on Home (under More on a phone): buys, recurring buys and sends to your own hardware wallet. It stays off until you turn it on." },
-    { part: "home", page: "/", at: "activity", title: "Transactions", text: `Every movement in your wallets${CA ? "" : ", and on Coinbase once it's connected"}, newest first. Click a row for the details.` },
+    { part: "home", page: "/", at: "activity", title: "Transactions", text: `Every movement in your wallets${CA ? "" : ", and on Coinbase once it's connected"}, newest first. Click a row for the details.`,
+      none: "Once you have crypto, every movement in your wallets is listed here, newest first." },
     { part: "home", page: "/", at: "sync", title: "Sync now", text: "Coldbook refreshes by itself while it's running. Press this when you don't want to wait." },
 
     { part: "accounts", page: "/accounts", at: "accounts", tab: "accounts", title: "Accounts", text: "Bank accounts, cards, loans and investments. Update a balance by hand, or let a file or a plugin bring it in. Click an account for its history." },
@@ -54,7 +58,10 @@
 
     { part: "settings", page: "/", at: "set-nav", open: "ledger", title: "Settings", text: `Wallets${CA ? "" : ", Coinbase keys"}, properties, metals storage and your country are all here. Keys are saved in this computer's own key store and never shown again.` },
     { part: "settings", page: "/", at: "set-body", open: "ownership", title: "Ownership", text: "Add a business with your percentage, then say which accounts belong to it, or aren't yours at all. That's what the All, Mine and Entity views use." },
-    { part: "settings", page: "/", at: "set-body", open: "plugins", title: "Plugins", text: "Optional extras, all off by default: bank connections through Plaid, Ask Coldbook (questions answered by Claude), help with imports, and using Coldbook from your phone. Each one says what it shares before you turn it on." },
+    { part: "settings", page: "/", at: "set-body", open: "plugins", title: "Plugins", text: "Optional extras, all off by default: bank connections through Plaid, help with imports, and using Coldbook from your phone. Each one says what it shares before you turn it on." },
+    // On: the Ask button itself. Off (or not shown on this phone): its switch among the plugins.
+    ASK ? { part: "settings", page: "/", at: "ask", title: "Ask Coldbook", text: ASK_TEXT }
+      : { part: "settings", page: "/", at: "ask-plugin", open: "plugins", title: "Ask Coldbook", text: `${ASK_TEXT} It's off until you turn it on here.` },
     { part: "settings", page: "/", at: "set-body", open: "security", title: "Password and lock", text: "Change your password, add a passkey, and choose how soon Coldbook locks itself. Press L to lock it at any time." },
     { part: "settings", page: "/", at: "set-body", open: "sync", title: "Sync and backups", text: "How often to refresh, weekly backups, and a backup you can download and keep elsewhere. Your data is only on this computer, so keep a copy." },
     { part: "settings", page: "/", at: "discreet", title: "Hide the amounts", text: "One click, or the D key, hides every amount. Handy when someone is looking over your shoulder." },

@@ -13,6 +13,18 @@ ROOT = Path(__file__).resolve().parent.parent
 
 RELEASES: list[dict] = [
     {
+        "version": "0.19.1",
+        "build": 64,
+        "date": "2026-12-21",
+        "title": "Home without crypto",
+        "highlights": [
+            ("Only what you use", "Without a wallet or Coinbase, Home leaves out the crypto total, the holdings chart and the crypto transactions, and starts with your net worth. They appear as soon as you add some."),
+            ("Ask Coldbook in the tour", "The guided tour now has a stop for Ask Coldbook, the plugin that answers questions about your own data."),
+            ("Setup guide for one more thing", "Open the setup guide again from Help to add a single part, such as Coinbase. It marks what is already set up, starts with nothing ticked, and never changes or removes what you have."),
+        ],
+        "fixes": [],
+    },
+    {
         "version": "0.19.0",
         "build": 63,
         "date": "2026-12-21",

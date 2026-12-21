@@ -53,14 +53,16 @@
         <div class="su-count" x-text="`Step ${at() + 1} of ${steps().length}`"></div>
 
         <!-- What to track -->
+        <div class="su-ok su-already" x-show="already()" x-text="already()" x-cloak></div>
         <section x-show="step === 'pick'" class="su-pane">
           <h1 class="su-h">What do you want to keep track of?</h1>
           <p class="su-p">Pick what applies and Coldbook takes you through each one. Everything stays on {{ P.this_machine }}, and you can add or change any of it later.</p>
+          <p class="su-p" x-show="!empty" x-cloak><b>Adding something new?</b> Tick only that. What you already have stays as it is.</p>
           <div class="su-picks" role="group" aria-label="What to track">
             <template x-for="c in choices" :key="c.id">
               <button type="button" class="su-pick" :aria-pressed="picks.includes(c.id) ? 'true' : 'false'" @click="toggle(c.id)">
                 <span class="su-pick-ico" x-html="c.icon"></span>
-                <span class="su-pick-t"><b x-text="c.title"></b><small x-text="c.text"></small></span>
+                <span class="su-pick-t"><b x-text="c.title"></b><small x-text="c.text"></small><small class="su-has" x-show="have[c.id]">Already set up</small></span>
                 <span class="su-tick" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12 5 5 9-10"/></svg></span>
               </button>
             </template>

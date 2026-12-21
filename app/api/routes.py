@@ -89,6 +89,11 @@ def _has_coinbase() -> bool:
     return bool(coinbase_status().get("configured"))
 
 
+def _has_crypto(s: Session) -> bool:
+    """Whether Home shows its crypto parts: a wallet or Coinbase is connected, or there are coins from before."""
+    return _has_ledger() or _has_coinbase() or s.exec(select(Transaction.id).limit(1)).first() is not None
+
+
 def _has_copilot() -> bool:
     from app.plugins.copilot_money.service import is_enabled
 
@@ -262,7 +267,7 @@ def portfolio(s: Session = Depends(get_session), view: str = "all"):
                            "share": round(extra / total, 4)})
     return {
         "configured": {"ledger": bool(configured), "coinbase": cb_on, "copilot": _has_copilot(),
-                       "plaid": _has_plaid()},
+                       "plaid": _has_plaid(), "crypto": _has_crypto(s)},
         "prices": prices,
         "currency": region.currency(),
         "prices_complete": all(x["usd"] is not None for x in assets if x["base"])
@@ -533,5 +538,5 @@ def index(request: Request, s: Session = Depends(get_session)):
     st = _state(s, Source.LEDGER)
     return templates.TemplateResponse(
         request, "index.html", {"st": st, "configured": _has_any(), "poll": st.status == "running", "alerts": failure_alerts(s),
-                                "v": _asset_version()}
+                                "crypto": _has_crypto(s), "v": _asset_version()}
     )
