@@ -18,6 +18,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlmodel import Session, select
 
 from app.models import ManualAccount, ManualBalance, MetalItem, Setting
+from app.services import fx
 
 log = logging.getLogger(__name__)
 
@@ -296,11 +297,12 @@ def metals_view(s: Session, prices=None) -> dict:
     spot = spot_prices(s, prices)
     manual = manual_prices(s)
     price_of = {}
+    rate = fx.now(prices, s)
     for mid in METALS:
         if manual.get(mid):
             price_of[mid] = {"price": float(manual[mid]), "as_of": None, "source": "your price"}
-        elif spot.get(mid):
-            price_of[mid] = spot[mid]
+        elif spot.get(mid) and rate is not None:  # quoted in US dollars; no exchange rate: no price
+            price_of[mid] = spot[mid] if rate == 1.0 else {**spot[mid], "price": spot[mid]["price"] * rate}
     today = _today()
     rows = s.exec(select(MetalItem).order_by(MetalItem.metal, MetalItem.id)).all()
     serials: dict[tuple, int] = {}

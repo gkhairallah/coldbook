@@ -37,6 +37,7 @@ NEXT_DB = DATA / "demo.next.db"  # a rebuilt sample, swapped in at the next star
 SHIPPED_DB = ROOT / "app" / "sample" / "demo.db"
 ENV = "COLDBOOK_DEMO"
 ENV_OPEN = "COLDBOOK_DEMO_OPEN"  # with COLDBOOK_DEMO=1: no sign-in (screenshot runs; demo data only)
+ENV_REGION = "COLDBOOK_DEMO_REGION"  # US or CA for a screenshot run; otherwise the sample follows your own country
 _TRUE, _FALSE = {"1", "true", "yes", "on"}, {"0", "false", "no", "off"}
 
 
@@ -59,10 +60,29 @@ _activated = False
 blocked_connections = 0
 
 
+def region_wanted() -> str:
+    """The country the sample should show: the one chosen for a screenshot run, else the one your own data had when
+    demo mode was turned on (the demo process never opens your database to ask)."""
+    env = os.environ.get(ENV_REGION, "").strip().upper()
+    if not ACTIVE:
+        from app.services import region
+
+        code = region.code()
+    elif env or FORCED:
+        code = env
+    else:
+        try:
+            code = json.loads(MODE_FILE.read_text()).get("region")
+        except (OSError, ValueError, AttributeError):
+            code = None
+    return "CA" if code == "CA" else "US"
+
+
 def save_mode(mode: str) -> None:
+    region = region_wanted()
     DATA.mkdir(parents=True, exist_ok=True)
     tmp = MODE_FILE.with_suffix(".tmp")
-    tmp.write_text(json.dumps({"mode": mode}) + "\n")
+    tmp.write_text(json.dumps({"mode": mode, "region": region}) + "\n")
     tmp.replace(MODE_FILE)
 
 
@@ -237,6 +257,8 @@ def _patch_prices() -> None:
         code = code.upper()
         if code in ("USD", "USDC", "USDT", "DAI"):
             return 1.0
+        if code == "CAD":
+            return CAD_USD
         return current(self).get(code)
 
     def current_usd(self, asset: str = "BTC", max_age: float = 60.0):
@@ -303,7 +325,7 @@ def ensure_db(rebuild: bool = False) -> None:
             DEMO_DB.with_name(DEMO_DB.name + suffix).unlink(missing_ok=True)
         NEXT_DB.replace(DEMO_DB)
     if DEMO_DB.exists() and not rebuild and schema_of(DEMO_DB) >= _schema() and _has_history(DEMO_DB) \
-            and _has_rows(DEMO_DB, "ledgeraccount"):
+            and _has_rows(DEMO_DB, "ledgeraccount") and region_of(DEMO_DB) == region_wanted():
         return
     for suffix in ("-wal", "-shm"):
         DEMO_DB.with_name(DEMO_DB.name + suffix).unlink(missing_ok=True)
@@ -375,13 +397,79 @@ def fresh_copy(dest: Path) -> str:
         tmp = dest.with_name(dest.name + ".copying")
         shutil.copyfile(SHIPPED_DB, tmp)
         tmp.replace(dest)
+        localize(dest, region_wanted())
         log.info("Demo data: copied the shipped sample to %s", dest.name)
         return "shipped"
     from app import demo_data
 
     log.info("Demo data: building the sample (%s)", dest.name)
     demo_data.build(dest)
+    localize(dest, region_wanted())
     return "built"
+
+
+CAD_USD = 0.72  # the frozen exchange rate of the Canadian sample, in US dollars per Canadian dollar
+_CA_NAMES = {"Acme 401(k)": "Acme Group RRSP", "Roth IRA": "TFSA", "Health Savings Account": "Home Savings (FHSA)",
+             "Share Draft Checking": "Share Draft Chequing", "Everyday Checking": "Everyday Chequing",
+             "Rollover Brokerage": "RRSP Brokerage"}
+
+
+def region_of(path: Path) -> str:
+    import sqlite3
+
+    try:
+        con = sqlite3.connect(f"file:{path}?mode=ro", uri=True)
+        try:
+            row = con.execute("SELECT value FROM setting WHERE key = 'region'").fetchone()
+        finally:
+            con.close()
+        return row[0] if row else "US"
+    except Exception:
+        return "US"
+
+
+def localize(path: Path, code: str) -> None:
+    """Turn a copy of the sample (made for the US) into the Canadian one: the made-up accounts are in Canadian
+    dollars, the ones that came from Copilot Money come from Plaid, and there is a frozen exchange rate for coins
+    and metals. Nothing else changes; what Canada doesn't have is hidden by the app itself (services/region.py)."""
+    if code != "CA":
+        return
+    import sqlite3
+
+    con = sqlite3.connect(path)
+    try:
+        if "currency" not in {r[1] for r in con.execute("PRAGMA table_info(snapshot)")}:
+            con.execute("ALTER TABLE snapshot ADD COLUMN currency VARCHAR NOT NULL DEFAULT 'USD'")
+        for aid, ref in con.execute("SELECT id, source_ref FROM ledgeraccount WHERE source = 'copilot'").fetchall():
+            con.execute("UPDATE snapshot SET kind = 'ledger', ref = ? WHERE kind = 'copilot' AND ref = ?",
+                        (f"ledger_account:{aid}", f"copilot:{ref}"))
+            con.execute("UPDATE setting SET key = ? WHERE key = ?",
+                        (f"own:acct:ledger_account:{aid}", f"own:acct:copilot:{ref}"))
+        # A Copilot balance includes its positions, a Plaid account's holdings would count on top: keep the balance.
+        con.execute("DELETE FROM holding WHERE source = 'copilot'")
+        for table in ("ledgeraccount", "ledgertx", "holding", "balancepoint", "category"):
+            con.execute(f"UPDATE {table} SET source = 'plaid' WHERE source = 'copilot'")
+        con.execute("UPDATE ledgeraccount SET currency = 'CAD'")
+        con.execute("UPDATE metalitem SET cost_usd = round(cost_usd / ?, 2), market_usd = round(market_usd / ?, 2)",
+                    (CAD_USD, CAD_USD))
+        con.execute("UPDATE snapshot SET currency = 'CAD', asset = 'CAD' WHERE kind IN ('ledger', 'manual', 'property')")
+        for old, new in _CA_NAMES.items():
+            con.execute("UPDATE ledgeraccount SET name = ? WHERE name = ?", (new, old))
+            con.execute("UPDATE snapshot SET label = ? WHERE label = ?", (new, old))
+            con.execute("UPDATE ledgertx SET payee = replace(payee, ?, ?)", (old, new))
+        first, last = con.execute("SELECT min(day), max(day) FROM snapshot").fetchone()
+        if first:
+            from datetime import date, timedelta
+
+            day, end = date.fromisoformat(first) - timedelta(days=7), date.fromisoformat(last)
+            while day <= end + timedelta(days=7):
+                con.execute("INSERT OR REPLACE INTO pricecache (asset, hour_utc, usd) VALUES ('CAD', ?, ?)",
+                            (f"{day.isoformat()} 00:00:00.000000", CAD_USD))
+                day += timedelta(days=7)
+        con.execute("INSERT OR REPLACE INTO setting (key, value) VALUES ('region', 'CA')")
+        con.commit()
+    finally:
+        con.close()
 
 
 def _db_open() -> bool:
@@ -421,6 +509,7 @@ BLOCKED: list[tuple[set[str] | None, re.Pattern, str]] = [
     (_WRITE, re.compile(r"^/api/history/snapshot$"), "Recording history"),
     (_WRITE, re.compile(r"^/api/settings/"), "Changing keys and connections"),
     (_WRITE, re.compile(r"^/api/updates(/|$)"), "Checking for new versions"),
+    (_WRITE, re.compile(r"^/api/region$"), "Changing your country"),
     (_WRITE, re.compile(r"^/api/plugins/"), "Turning plugins on or off"),
     (_WRITE, re.compile(r"^/api/assistant/ant-(install|login)$"), "Installing ant and signing in to Anthropic"),
     (_WRITE, re.compile(r"^/api/copilot/transactions$"), "Turning Copilot transactions on or off"),

@@ -40,8 +40,9 @@ from app.api.ownership import router as ownership_router
 from app.api.auth import router as auth_router
 from app.api.demo import router as demo_router
 from app.api import terms as terms_api
+from app.api.region import router as region_router
 from app.api import auth as auth_api
-from app.services import auth, remote_access
+from app.services import auth, region, remote_access
 from fastapi.exceptions import RequestValidationError
 from app.config import ROOT, get_settings
 from app.db import init_db
@@ -171,6 +172,8 @@ async def security(request: Request, call_next):
         return _harden(request, blocked)
     if not demo.ACTIVE and (blocked := terms_api.gate(request)) is not None:  # first-run disclaimer (app/legal.py)
         return _harden(request, blocked)
+    if (blocked := region.gate(request)) is not None:  # parts switched off in your country (Coinbase and Taxes in Canada)
+        return _harden(request, blocked)
     t0 = time.perf_counter()
     response = await call_next(request)
     took = time.perf_counter() - t0
@@ -250,6 +253,7 @@ app.include_router(trading_router)
 app.include_router(data_router)
 app.include_router(ownership_router)
 app.include_router(demo_router)
+app.include_router(region_router)
 
 
 @app.exception_handler(RequestValidationError)

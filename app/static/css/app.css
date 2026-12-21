@@ -2484,3 +2484,20 @@ html.light .upd-x:hover { background: rgb(0 0 0 / 0.06); }
 .upd-spin { width: 22px; height: 22px; margin: 22px auto 0; border-radius: 50%; border: 2px solid var(--color-line-strong); border-top-color: var(--color-btc); animation: upd-spin 0.9s linear infinite; }
 @keyframes upd-spin { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { .upd-spin { animation-duration: 3s; } }
+
+/* Country: the question on the welcome page and Settings → Country (0.18.0) */
+.rg-ask { border: 0; padding: 0; margin: 0 0 8px; display: grid; gap: 8px; }
+.rg-ask legend { padding: 0; margin-bottom: 8px; font-size: 14px; font-weight: 600; color: var(--color-fg); }
+.rg-list { display: grid; gap: 8px; }
+.rg-opt { display: flex; align-items: flex-start; gap: 12px; padding: 12px 14px; border-radius: 14px; border: 1px solid var(--color-line);
+  background: var(--color-ink-1); cursor: pointer; transition: border-color 200ms, box-shadow 200ms; }
+.rg-opt:hover { border-color: var(--color-line-strong); }
+.rg-opt:has(input:checked) { border-color: color-mix(in oklab, var(--color-btc) 60%, transparent); box-shadow: 0 0 0 3px var(--color-btc-soft); }
+.rg-opt:has(input:focus-visible) { outline: 2px solid var(--color-btc); outline-offset: 2px; }
+.rg-opt input { margin-top: 2px; width: 16px; height: 16px; flex: none; accent-color: var(--color-btc); }
+.rg-opt b { display: block; font-size: 13.5px; font-weight: 600; color: var(--color-fg); }
+.rg-opt small { display: block; margin-top: 2px; font-size: 12px; line-height: 1.45; color: var(--color-fg-2); }
+.rg-note { margin-top: 14px; padding: 14px 16px; border-radius: 14px; border: 1px solid var(--color-line-strong); background: var(--color-btc-soft); }
+.rg-note ul { list-style: disc; padding-left: 18px; margin-bottom: 14px; display: grid; gap: 6px; font-size: 13px; line-height: 1.5; color: var(--color-fg-2); }
+.rg-err { margin-bottom: 12px; font-size: 13px; color: var(--color-danger); }
+@media (prefers-reduced-motion: reduce) { .rg-opt { transition: none; } }

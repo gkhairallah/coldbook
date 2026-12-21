@@ -10,6 +10,7 @@ from pydantic import BaseModel
 
 from app.config import ROOT
 from app.platform_info import P as PLATFORM_WORDS
+from app.services.region import R as REGION_WORDS
 from app.services import auth, mac_unlock, remote_access
 
 router = APIRouter()
@@ -17,6 +18,7 @@ templates = Jinja2Templates(directory=str(ROOT / "app" / "templates"))
 templates.env.globals["P"] = PLATFORM_WORDS
 templates.env.globals["LEGAL"] = __import__("app.legal", fromlist=["legal"])
 templates.env.globals["DEMO"] = __import__("app.demo", fromlist=["demo"])
+templates.env.globals["R"] = REGION_WORDS  # US or Canada: currency words, and what is shown
 
 
 # ---------------------------------------------------------------- helpers

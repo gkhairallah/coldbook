@@ -37,11 +37,12 @@ from bisect import bisect_right
 from datetime import date, datetime, timedelta, timezone, tzinfo
 from decimal import Decimal
 
-from sqlalchemy import func
+from sqlalchemy import and_, func, not_, or_
 from sqlmodel import Session, select
 
 from app.models import (CoinbaseAccount, CoinbaseTx, ManualAccount, ManualBalance, Property, PropertyEstimate,
                         Setting, Snapshot, Source, Transaction, utcnow)
+from app.services import fx, region
 from app.services.networth import CATEGORIES, own_key
 from app.services.ownership import Shares, scale
 
@@ -84,7 +85,7 @@ def take_snapshot(session: Session, day: date | None = None, prices=None) -> dic
                 continue
             row = old.get(key) or Snapshot(day=day, kind=it["kind"], ref=it["ref"])
             row.label, row.category, row.asset = it["label"], it["category"], it["asset"]
-            row.quantity, row.price = it["quantity"], it["price"]
+            row.quantity, row.price, row.currency = it["quantity"], it["price"], region.currency()
             row.value_usd, row.backfilled, row.created_at = round(it["value_usd"], 2), False, utcnow()
             session.add(row)
             written += 1
@@ -187,6 +188,8 @@ def _crypto_tracks(session: Session, tz: tzinfo | None) -> tuple[list[_Track], l
         elif every or x["base"]:
             skipped.append(tr.ref)
 
+    if not region.has("coinbase"):
+        return tracks, skipped
     # Coinbase: per portfolio and currency, from Coinbase's own completed transactions (cash included).
     current: dict[tuple[str, str], Decimal] = {}
     for r in session.exec(select(CoinbaseAccount)).all():
@@ -211,7 +214,7 @@ def _manual_tracks(session: Session) -> list[_Track]:
     for a in session.exec(select(ManualAccount).order_by(ManualAccount.id)).all():
         if not a.counted:
             continue
-        tr = _Track("manual", f"manual:{a.id}", a.name, a.category, "USD")
+        tr = _Track("manual", f"manual:{a.id}", a.name, a.category, region.currency())
         for h in session.exec(select(ManualBalance).where(ManualBalance.account_id == a.id)
                               .order_by(ManualBalance.as_of, ManualBalance.id)).all():
             value = -abs(h.balance) if a.category == "loan" else h.balance
@@ -233,9 +236,9 @@ def _ledger_tracks(session: Session, until: date) -> list[_Track]:
 
     out = []
     for a in session.exec(select(LedgerAccount).order_by(LedgerAccount.id)).all():
-        if not (a.counted and not a.closed and a.currency == "USD") or book.mirrored(a):
+        if not (a.counted and not a.closed and a.currency == region.currency()) or book.mirrored(a):
             continue  # a Copilot mirror's history is its Copilot account's (kind copilot), see backfill_copilot
-        tr = _Track("ledger", f"{book.REF}{a.id}", a.name, a.category, "USD")
+        tr = _Track("ledger", f"{book.REF}{a.id}", a.name, a.category, a.currency)
         for day, value in book.daily_track(session, a, until):
             tr.days.append(day)
             tr.values.append(value)
@@ -254,9 +257,9 @@ def _property_tracks(session: Session, tz: tzinfo | None) -> list[_Track]:
         ex = _excluded(p)
         dated = [(e.as_of, e.value) for e in session.exec(
             select(PropertyEstimate).where(PropertyEstimate.property_id == p.id)).all() if f"e{e.id}" not in ex]
-        if p.rentcast_value and p.rentcast_at and "rentcast" not in ex:
+        if p.rentcast_value and p.rentcast_at and "rentcast" not in ex and region.has("us_home_values"):
             dated.append((p.rentcast_at, p.rentcast_value))
-        tr = _Track("property", f"property:{p.id}", p.label, "property", "USD")
+        tr = _Track("property", f"property:{p.id}", p.label, "property", region.currency())
         for ts, value in sorted(dated, key=lambda x: (x[0] if x[0].tzinfo else x[0].replace(tzinfo=timezone.utc))):
             day = _local_day(ts, tz)
             if tr.days and tr.days[-1] == day:
@@ -309,6 +312,9 @@ def backfill(session: Session, prices=None, today_: date | None = None, tz: tzin
             if need and not closes[asset]:
                 failed.append(asset)
 
+        rates = fx.Rates(session) if region.currency() != "USD" else None  # closes are in US dollars
+        if rates and any(not t.priced for t in tracks) and not rates.days:
+            failed.append("CAD")  # no exchange rates yet: try again later, like missing prices
         have = {(r[0], r[1], r[2]) for r in session.exec(select(Snapshot.day, Snapshot.kind, Snapshot.ref)).all()}
         rows = 0
         for day in days:
@@ -321,11 +327,15 @@ def backfill(session: Session, prices=None, today_: date | None = None, tz: tzin
                     if not v:
                         continue  # nothing held that day
                     qty, price = v, 1.0 if t.asset in routes.CASH else closes.get(t.asset, {}).get(day)
+                    if rates and price is not None:
+                        rate = rates.home(day)
+                        price = price * rate if rate else None
                     if price is None:
                         continue  # no price for that day and coin: skipped, never guessed
                     v = qty * price
                 session.add(Snapshot(day=day, kind=t.kind, ref=t.ref, label=t.label, category=t.category,
-                                     asset=t.asset, quantity=qty, price=price, value_usd=round(v, 2), backfilled=True))
+                                     asset=t.asset, quantity=qty, price=price, value_usd=round(v, 2),
+                                     currency=region.currency(), backfilled=True))
                 rows += 1
         attempts = int(state.get("attempts", 0)) + 1
         done = not failed or attempts >= MAX_ATTEMPTS
@@ -359,13 +369,13 @@ def redraw_ledger_account(session: Session, account_id: int, today_: date | None
     from app.services import ledger as book
 
     a = session.get(LedgerAccount, account_id)
-    if a is None or book.mirrored(a) or not (a.counted and not a.closed and a.currency == "USD") \
+    if a is None or book.mirrored(a) or not (a.counted and not a.closed and a.currency == region.currency()) \
             or book.holdings_of(session, a):
         return 0
     last = (today_ or today()) - timedelta(days=1)
     ref = f"{book.REF}{a.id}"
     with _lock:
-        tr = _Track("ledger", ref, a.name, a.category, "USD")
+        tr = _Track("ledger", ref, a.name, a.category, a.currency)
         for day, value in book.daily_track(session, a, last):
             tr.days.append(day)
             tr.values.append(value)
@@ -384,10 +394,10 @@ def redraw_ledger_account(session: Session, account_id: int, today_: date | None
             v = round(v, 2)
             if row is None:
                 row = Snapshot(day=day, kind="ledger", ref=ref, backfilled=True)
-            elif row.value_usd == v and row.label == a.name:
+            elif row.value_usd == v and row.label == a.name and row.currency == a.currency:
                 continue
-            row.label, row.category, row.asset, row.quantity, row.price = a.name, a.category, "USD", None, None
-            row.value_usd, row.created_at = v, utcnow()
+            row.label, row.category, row.asset, row.quantity, row.price = a.name, a.category, a.currency, None, None
+            row.value_usd, row.currency, row.created_at = v, a.currency, utcnow()
             session.add(row)
             changed += 1
         session.commit()
@@ -450,7 +460,7 @@ def backfill_copilot(session: Session, points: dict[str, list[tuple[date, float]
         have = {(r[0], r[1]) for r in session.exec(select(Snapshot.day, Snapshot.ref)
                                                    .where(Snapshot.kind == "copilot")).all()}
         for v in _copilot(session)["accounts"]:
-            if not (v["included"] and not v["linked_property"] and v["currency"] == "USD"
+            if not (v["included"] and not v["linked_property"] and v["currency"] == region.currency()
                     and v["category"] in CATEGORIES):
                 continue  # not in net worth: no history either (the same rule as networth.items)
             hist = sorted(points.get(v["id"]) or [])
@@ -493,13 +503,45 @@ def _iso(d: date | None) -> str | None:
     return d.isoformat() if d else None
 
 
+def _shown_here() -> list:
+    """Which rows count in your country: not the parts switched off there (Coinbase and Copilot in Canada), and of
+    the Accounts page only accounts in the home currency, as net worth does."""
+    out = [or_(Snapshot.kind != "ledger", Snapshot.asset == None, Snapshot.asset == region.currency())]  # noqa: E711
+    if not region.has("coinbase"):
+        out.append(not_(and_(Snapshot.kind == "crypto", Snapshot.ref.startswith("coinbase"))))
+    if not region.has("copilot"):
+        out.append(Snapshot.kind != "copilot")
+    return out
+
+
+def _in_region(session: Session, rows: list[Snapshot]) -> list[Snapshot]:
+    """Rows recorded before you changed your country hold the other currency. Coins and metals are converted at
+    that day's exchange rate (a day without one is left out); values you entered yourself are kept as entered."""
+    cur = region.currency()
+    if all(r.currency == cur for r in rows):
+        return rows
+    rates, out = fx.Rates(session), []
+    for r in rows:
+        if r.currency == cur or r.kind not in ("crypto", "metals"):
+            out.append(r)
+            continue
+        rate = rates.between(r.currency, cur, r.day)
+        if rate is None:
+            continue
+        # A copy, never the stored row: nothing here is written back.
+        out.append(Snapshot(**{**r.model_dump(exclude={"id"}), "currency": cur,
+                               "price": None if r.price is None else r.price * rate,
+                               "value_usd": round(r.value_usd * rate, 2)}))
+    return out
+
+
 class _View:
     """Snapshot rows of a period, each scaled to the view (rows outside a Mine / entity view dropped)."""
 
     def __init__(self, session: Session, view: str = "all", start: date | None = None, end: date | None = None,
                  kind: str | None = None, ref: str | None = None) -> None:
         self.s, self.view, self.sh = session, view, Shares(session, view)
-        q = select(Snapshot)
+        q = select(Snapshot).where(*_shown_here())
         if start:
             q = q.where(Snapshot.day >= start)
         if end:
@@ -508,13 +550,15 @@ class _View:
             q = q.where(Snapshot.kind == kind)
         if ref is not None:
             q = q.where(Snapshot.ref == ref)
-        self.rows = [(r, self.factor(r.ref)) for r in session.exec(q.order_by(Snapshot.day, Snapshot.kind, Snapshot.ref)).all()]
+        rows = _in_region(session, session.exec(q.order_by(Snapshot.day, Snapshot.kind, Snapshot.ref)).all())
+        self.rows = [(r, self.factor(r.ref)) for r in rows]
         self.rows = [(r, f) for r, f in self.rows if self.shown(f)]
         self.days = sorted({r.day for r, _ in self.rows})
         # Where each item's history starts, whatever period was asked for.
         self.first: dict[tuple[str, str], date] = {}
         self.first_cat: dict[str, date] = {}
         for k, rf, cat, d in session.exec(select(Snapshot.kind, Snapshot.ref, Snapshot.category, func.min(Snapshot.day))
+                                          .where(*_shown_here())
                                           .group_by(Snapshot.kind, Snapshot.ref, Snapshot.category)).all():
             if self.shown(self.factor(rf)):
                 self.first[(k, rf)] = min(d, self.first.get((k, rf), d))

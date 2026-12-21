@@ -13,6 +13,7 @@ from sqlmodel import Session
 
 from app.db import get_session
 from app.models import Setting
+from app.services import region
 
 PLUGINS: dict[str, dict] = {
     "copilot_money": {
@@ -61,7 +62,7 @@ PLUGINS: dict[str, dict] = {
         "name": "Plaid bank connections",
         "summary": "Links your own bank, card and loan logins through Plaid, with your own free Plaid developer "
                    "account, so their balances and transactions come in by themselves. Good for a few personal "
-                   "logins when you don't use Copilot Money.",
+                   "logins.",
         "warning": "Your bank data goes through Plaid, a separate company you sign up with yourself, under Plaid's "
                    "terms and prices. You sign in to your bank on Plaid's own page, so Coldbook never sees your bank "
                    "password; your Plaid keys and each login's access key are kept in your system's key store. "
@@ -90,8 +91,14 @@ def _get(s: Session, key: str) -> str | None:
     return row.value if row else None
 
 
+def available(pid: str) -> bool:
+    """Copilot Money is sold in the US only. In Canada its plugin isn't offered and counts as off; its saved state
+    and its data stay, so it's back when you switch to the US."""
+    return pid != "copilot_money" or region.has("copilot")
+
+
 def is_on(s: Session | None, pid: str) -> bool:
-    if pid not in PLUGINS:
+    if pid not in PLUGINS or not available(pid):
         return False
     if pid == "phone_access":  # kept in data/auth.json, where the host check reads it on every request
         from app.services import remote_access
@@ -133,7 +140,14 @@ def set_on(s: Session, pid: str, on: bool) -> None:
 
 
 def listing(s: Session) -> list[dict]:
-    return [{"id": pid, **meta, "enabled": is_on(s, pid)} for pid, meta in PLUGINS.items()]
+    from app.services import region
+
+    out = [{"id": pid, **meta, "enabled": is_on(s, pid)} for pid, meta in PLUGINS.items() if available(pid)]
+    if not region.has("tax"):  # its tax tools are off there too
+        for p in out:
+            p["summary"] = p["summary"].replace("how budgets are going, or which crypto lots turn long term soon.",
+                                                "or how budgets are going.")
+    return out
 
 
 router = APIRouter()
@@ -151,7 +165,7 @@ def get_plugins(s: Session = Depends(get_session)):
 
 @router.put("/api/plugins/{pid}")
 def put_plugin(pid: str, body: Toggle, request: Request, s: Session = Depends(get_session)):
-    if pid not in PLUGINS:
+    if pid not in PLUGINS or not available(pid):
         raise HTTPException(404, "No such plugin")
     if body.enabled and not body.acknowledged:
         raise HTTPException(400, "Read and accept the plugin's warning first.")

@@ -49,7 +49,7 @@ from sqlmodel import Session, select
 
 from app.models import Category, LedgerAccount, LedgerTx, LedgerTxTag, Tag
 from app.services import ledger as book
-from app.services import looks, ownership
+from app.services import looks, ownership, region
 
 PERIODS = {"this_week": "This week", "this_month": "This month", "this_quarter": "This quarter",
            "this_year": "This year", "last_30": "Last 30 days", "last_90": "Last 90 days",
@@ -175,7 +175,7 @@ class Loaded:
     factors: dict[int, float]
     cats: dict[int, Category]
     foreign: list[tuple[int, date]]  # (account, day) of rows left out for their currency
-    first_day: date | None  # the earliest transaction in a USD account, whatever the view
+    first_day: date | None  # the earliest transaction in an account in your currency, whatever the view
 
 
 def _ids(v) -> set[int]:
@@ -207,7 +207,8 @@ def load(s: Session, view: str = "all", since: date | None = None, until: date |
     if acc_ids:
         cond.append(LedgerTx.account_id.in_(acc_ids))
     first = s.exec(select(func.min(LedgerTx.date)).join(LedgerAccount, LedgerAccount.id == LedgerTx.account_id)
-                   .where(*cond, LedgerAccount.currency == "USD")).one()
+                   .where(*cond, LedgerAccount.currency == region.currency(),
+                          LedgerAccount.source.not_in(book.hidden_sources()))).one()
     if since is not None:
         cond.append(LedgerTx.date >= since)
     txs = s.exec(select(LedgerTx).where(*cond).order_by(LedgerTx.date, LedgerTx.id)).all()
@@ -225,7 +226,7 @@ def load(s: Session, view: str = "all", since: date | None = None, until: date |
     rows, foreign = [], []
     for t in txs:
         a = accts.get(t.account_id)
-        if a is None:
+        if a is None or a.source in book.hidden_sources():
             continue
         if a.id not in factors:
             factors[a.id] = sh.factor(book.own_key(a))
@@ -238,7 +239,7 @@ def load(s: Session, view: str = "all", since: date | None = None, until: date |
             names = names + [n for n in overlays.get((t.source, t.source_ref), []) if n.casefold() not in have]
         if want and not want & {n.casefold() for n in names}:
             continue
-        if a.currency != "USD":
+        if a.currency != region.currency():
             foreign.append((a.id, t.date))
             continue
         # A split transaction counts as its lines, each in its own category (see app/models.py TxSplit).
@@ -567,7 +568,8 @@ def report(s: Session, view: str = "all", period: str = "this_month", compare: s
 
 def options(s: Session) -> dict:
     """What the page's account and tag filters offer."""
-    accts = s.exec(select(LedgerAccount).order_by(LedgerAccount.closed, func.lower(LedgerAccount.name))).all()
+    accts = s.exec(select(LedgerAccount).where(LedgerAccount.source.not_in(book.hidden_sources()))
+                   .order_by(LedgerAccount.closed, func.lower(LedgerAccount.name))).all()
     out = []
     for t in book.categories(s):
         for c in [t] + t["children"]:

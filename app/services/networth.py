@@ -35,13 +35,16 @@ def items(s, prices=None) -> list[dict]:
     from app.api import routes
     from app.assets import ASSETS
     from app.models import ManualAccount, MetalItem, Property
+    from app.services import fx, region
     from app.services import manual_assets as ma
     from app.services.accounts import PORTFOLIOS
     from app.services.coinbase import coinbase_holdings, to_base
     from app.services.sync import ledger_accounts
 
     prices = prices or routes._prices
-    spot = prices.current()
+    home = fx.HomePrices(prices, s)
+    spot = home.current()
+    cur = region.currency()
     out: list[dict] = []
 
     def add(kind, ref, label, category, value, asset=None, quantity=None, price=None):
@@ -65,42 +68,42 @@ def items(s, prices=None) -> list[dict]:
         by: dict[tuple[str, str], Decimal] = {}
         for r in coinbase_holdings(s, set(PORTFOLIOS)):
             by[(r.portfolio, r.currency)] = by.get((r.portfolio, r.currency), Decimal(0)) + Decimal(r.balance)
-        for (port, cur), amt in sorted(by.items()):
+        for (port, code), amt in sorted(by.items()):
             name = "Coinbase" if port == "primary" else f"Coinbase {PORTFOLIOS[port]['label']}"
-            if cur in ASSETS:
-                px = spot.get(cur) or None
-                qty = to_base(cur, amt) * (1 if amt > 0 else -1) / ASSETS[cur].base
+            if code in ASSETS:
+                px = spot.get(code) or None
+                qty = to_base(code, amt) * (1 if amt > 0 else -1) / ASSETS[code].base
             else:
-                px = prices.usd_of(cur)
+                px = home.of(code)
                 qty = float(amt)
-                if px is None and cur in routes.CASH:
+                if px is None and code in routes.CASH:
                     px = 1.0
-            add("crypto", f"{PORTFOLIOS[port]['own_key']}:{cur}", f"{name} {cur}", "crypto",
-                qty * px if px is not None else None, cur, qty, px)
+            add("crypto", f"{PORTFOLIOS[port]['own_key']}:{code}", f"{name} {code}", "crypto",
+                qty * px if px is not None else None, code, qty, px)
 
-    # Copilot accounts (plugin): included, in USD, and not already counted through a property.
+    # Copilot accounts (plugin): included, in your currency, and not already counted through a property.
     from app.api.networth import _copilot
 
     for a in _copilot(s)["accounts"]:
-        if a["included"] and not a["linked_property"] and a["currency"] == "USD" and a["category"] in CATEGORIES:
-            add("copilot", "copilot:" + a["id"], a["name"], a["category"], a["value"], "USD")
+        if a["included"] and not a["linked_property"] and a["currency"] == cur and a["category"] in CATEGORIES:
+            add("copilot", "copilot:" + a["id"], a["name"], a["category"], a["value"], cur)
 
     from app.services.properties import property_view
 
     for p in s.exec(select(Property).order_by(Property.id)).all():
-        add("property", f"property:{p.id}", p.label, "property", property_view(s, p)["value"], "USD")
+        add("property", f"property:{p.id}", p.label, "property", property_view(s, p)["value"], cur)
 
     for m in s.exec(select(ManualAccount).order_by(ManualAccount.id)).all():
         if m.counted:
-            add("manual", f"manual:{m.id}", m.name, m.category, ma.manual_view(s, m)["value"], "USD")
+            add("manual", f"manual:{m.id}", m.name, m.category, ma.manual_view(s, m)["value"], cur)
 
-    # Accounts kept on the Accounts page (app/services/ledger.py): counted, open and in USD. "ledger_account:" so
+    # Accounts kept on the Accounts page (app/services/ledger.py): counted, open and in your currency. "ledger_account:" so
     # the ref can never be taken for a Ledger hardware wallet account ("ledger:<fingerprint>", kind crypto).
     from app.services import ledger as book
 
     for a in book.accounts(s, include_closed=False):
         if a["in_net_worth"]:
-            add("ledger", f"{book.REF}{a['id']}", a["name"], a["category"], a["value"], "USD")
+            add("ledger", f"{book.REF}{a['id']}", a["name"], a["category"], a["value"], cur)
 
     if s.exec(select(MetalItem.id).limit(1)).first() is not None:
         mv = ma.metals_view(s, prices)

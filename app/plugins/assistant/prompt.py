@@ -54,7 +54,7 @@ PAGES = {"/": "Home (net worth dashboard)", "/accounts": "Accounts and transacti
 
 def dynamic(s: Session, view: str, page: str | None) -> str:
     from app.plugins.assistant.tools import _owners
-    from app.services import tax
+    from app.services import region, tax
 
     tz = tax.tz_of(s)
     now = datetime.now(tz)
@@ -64,6 +64,11 @@ def dynamic(s: Session, view: str, page: str | None) -> str:
     lines = [f"Today is {now:%A, %B} {now.day}, {now.year}, {hour}:{now:%M %p} ({tz.key}).",
              f"The user is looking at the {view_text} view.",
              f"Owners: {owners}."]
+    if region.is_ca():
+        lines.append("The user is in Canada and uses the Canadian version of Coldbook: every total and every field named "
+                     "*_usd is in Canadian dollars (CAD). It has no Coinbase, no Copilot Money and no Taxes page, and "
+                     "cost basis isn't tracked, so don't point to them; for Canadian tax questions, say Coldbook "
+                     "doesn't do them yet. Accounts in other currencies are left out of the totals.")
     if page and page in PAGES:
         lines.append(f"The user asked from the {PAGES[page]} page.")
     return "\n".join(lines)

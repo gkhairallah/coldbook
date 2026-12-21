@@ -82,7 +82,7 @@
 </div>
 {%- endmacro %}
 <!doctype html>
-<html lang="en">
+<html lang="en" data-region="{{ R.code }}" data-cur="{{ R.cur }}">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -214,8 +214,8 @@
               </button>
             </div>
             <div class="nw-stats ac-stats">
-              <div class="nw-stat"><div class="nw-stat-label">Assets</div><div class="nw-stat-value num" x-text="cash(a.totals.assets_usd, 'USD', 0)"></div></div>
-              <div class="nw-stat"><div class="nw-stat-label">Debts</div><div class="nw-stat-value num" x-text="cash(a.totals.debts_usd ? -a.totals.debts_usd : 0, 'USD', 0)"></div></div>
+              <div class="nw-stat"><div class="nw-stat-label">Assets</div><div class="nw-stat-value num" x-text="cash(a.totals.assets_usd, '{{ R.cur }}', 0)"></div></div>
+              <div class="nw-stat"><div class="nw-stat-label">Debts</div><div class="nw-stat-value num" x-text="cash(a.totals.debts_usd ? -a.totals.debts_usd : 0, '{{ R.cur }}', 0)"></div></div>
             </div>
             <ul class="pf-notes" x-show="totalNotes().length">
               <template x-for="n in totalNotes()" :key="n"><li x-text="n"></li></template>
@@ -241,7 +241,7 @@
                         <svg x-show="acct.locked" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>
                         <span x-text="acct.source_label"></span>
                       </span>
-                      <span class="ac-chip" x-show="acct.currency !== 'USD'" x-text="acct.currency + ' · not in dollar totals'"></span>
+                      <span class="ac-chip" x-show="acct.currency !== '{{ R.cur }}'" x-text="acct.currency + ' · not in the {{ 'Canadian dollar' if R.ca else 'dollar' }} totals'"></span>
                       <span class="ac-chip is-warn" x-show="acct.unpriced.length" :title="'No price entered for ' + acct.unpriced.join(', ')" x-text="acct.unpriced.length + ' without a price'"></span>
                       <span class="ac-chip is-warn" x-show="acct.update_due">Needs updating</span>
                       <span class="own-tag" x-show="shareTag(acct)" x-text="shareTag(acct)"></span>
@@ -349,7 +349,7 @@
                   </template>
                 </div>
               </div>
-              <label class="ac-field ac-f-amt"><span class="ac-label" x-text="'Amount' + (acctCur(form.account_id) !== 'USD' ? ' (' + acctCur(form.account_id) + ')' : '')">Amount</span>
+              <label class="ac-field ac-f-amt"><span class="ac-label" x-text="'Amount' + (acctCur(form.account_id) !== '{{ R.cur }}' ? ' (' + acctCur(form.account_id) + ')' : '')">Amount</span>
                 <input class="input ac-input num" inputmode="decimal" x-model="form.amount" placeholder="0.00" autocomplete="off"></label>
               <label class="ac-field ac-f-amt2" x-show="twoCurrencies"><span class="ac-label" x-text="'Amount received (' + acctCur(form.to_account_id) + ')'">Amount received</span>
                 <input class="input ac-input num" inputmode="decimal" x-model="form.to_amount" placeholder="0.00" autocomplete="off"></label>
@@ -580,7 +580,7 @@
                 <span>Holdings <b x-text="cash(det.holdings_value, det.currency)"></b></span>
                 <span x-show="det.cash">Cash <b x-text="cash(det.cash, det.currency)"></b></span>
               </div>
-              <div class="ac-acct-asof" x-show="det.currency !== 'USD'" x-text="'Kept in ' + det.currency + '. Listed here, but left out of the dollar totals and net worth.'"></div>
+              <div class="ac-acct-asof" x-show="det.currency !== '{{ R.cur }}'" x-text="'Kept in ' + det.currency + '. Listed here, but left out of the {{ 'Canadian dollar' if R.ca else 'dollar' }} totals and net worth.'"></div>
               <div class="ac-acct-asof" x-show="det.notes" x-text="det.notes"></div>
               <div class="ac-acct-asof" x-show="det.remind_days" :class="det.update_due && 'text-amber-300'" x-text="det.update_due ? 'Needs updating: enter the latest balance.' : 'Reminds you to update the balance ' + ({30: 'every month', 90: 'every 3 months', 180: 'every 6 months', 365: 'every year'}[det.remind_days] || 'every ' + det.remind_days + ' days') + '.'"></div>
             </div>
@@ -597,7 +597,7 @@
             <form class="ac-inline" x-show="balForm" @submit.prevent="saveBalance()">
               <template x-if="balForm">
                 <div class="ac-inline-grid">
-                  <label class="ac-field"><span class="ac-label" x-text="balanceWord(det) + (det.currency !== 'USD' ? ' (' + det.currency + ')' : '')"></span>
+                  <label class="ac-field"><span class="ac-label" x-text="balanceWord(det) + (det.currency !== '{{ R.cur }}' ? ' (' + det.currency + ')' : '')"></span>
                     <input class="input ac-input num" inputmode="decimal" x-model="balForm.balance" placeholder="0.00" autocomplete="off"></label>
                   <label class="ac-field"><span class="ac-label">On</span>
                     <input type="date" class="input ac-input" x-model="balForm.date" :max="today"></label>
@@ -696,7 +696,7 @@
             <select class="input ac-input" x-model="acctForm.category">
               <template x-for="t in a.types" :key="t.id"><option :value="t.id" x-text="t.label" :selected="t.id === acctForm.category"></option></template>
             </select></label>
-          <label class="ac-field" x-show="!acctForm.id || acctMore"><span class="ac-label" x-text="(typeOf(acctForm.category).liability ? (acctForm.id ? 'Amount owed at the start' : 'Amount owed') : (acctForm.id ? 'Starting balance' : 'Balance')) + (acctForm.currency && acctForm.currency !== 'USD' ? ' (' + acctForm.currency + ')' : '')"></span>
+          <label class="ac-field" x-show="!acctForm.id || acctMore"><span class="ac-label" x-text="(typeOf(acctForm.category).liability ? (acctForm.id ? 'Amount owed at the start' : 'Amount owed') : (acctForm.id ? 'Starting balance' : 'Balance')) + (acctForm.currency && acctForm.currency !== '{{ R.cur }}' ? ' (' + acctForm.currency + ')' : '')"></span>
             <input class="input ac-input num" inputmode="decimal" x-model="acctForm.balance" placeholder="0.00" autocomplete="off"></label>
         </div>
         <div class="ac-hint" x-show="typeOf(acctForm.category).liability">Enter what you owe as a plain number, like 1250. It counts against your net worth.</div>
@@ -705,7 +705,7 @@
           <div class="form-2">
             <label class="ac-field"><span class="ac-label">Bank or company</span><input class="input ac-input" x-model="acctForm.institution" maxlength="80" placeholder="Optional" autocomplete="off"></label>
             <label class="ac-field"><span class="ac-label" x-text="acctForm.id ? 'Starting balance as of' : 'Balance as of'"></span><input type="date" class="input ac-input" x-model="acctForm.opening_date" :max="today"></label>
-            <label class="ac-field"><span class="ac-label">Currency</span><input class="input ac-input" x-model="acctForm.currency" maxlength="3" placeholder="USD" autocomplete="off" style="text-transform:uppercase"></label>
+            <label class="ac-field"><span class="ac-label">Currency</span><input class="input ac-input" x-model="acctForm.currency" maxlength="3" placeholder="{{ R.cur }}" autocomplete="off" style="text-transform:uppercase"></label>
             <label class="ac-field"><span class="ac-label">Notes</span><input class="input ac-input" x-model="acctForm.notes" maxlength="500" placeholder="Optional" autocomplete="off"></label>
             <label class="ac-field"><span class="ac-label">Remind me to update the balance</span>
               <select class="input ac-input" x-model.number="acctForm.remind_days">
@@ -713,7 +713,7 @@
               </select></label>
           </div>
           <div class="ac-hint" x-show="+acctForm.remind_days">For a balance nothing updates for you, like a pension: once the last balance you entered is older than this, the account and the dashboard say it needs updating.</div>
-          <div class="ac-hint" x-show="acctForm.currency && acctForm.currency.toUpperCase() !== 'USD'">An account in another currency is listed with its own balance, and left out of the dollar totals and net worth.</div>
+          <div class="ac-hint" x-show="acctForm.currency && acctForm.currency.toUpperCase() !== '{{ R.cur }}'">An account in another currency is listed with its own balance, and left out of the {{ 'Canadian dollar' if R.ca else 'dollar' }} totals and net worth.</div>
           <label class="ac-check"><input type="checkbox" x-model="acctForm.counted"> Count it in the net worth total</label>
         </div>
         <div class="ac-err" x-show="acctErr" x-text="acctErr" role="alert"></div>

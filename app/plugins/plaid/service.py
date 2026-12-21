@@ -35,6 +35,7 @@ import httpx
 from sqlmodel import Session, func, select
 
 from app.models import BalancePoint, Category, LedgerAccount, LedgerTx, Setting, utcnow
+from app.services import region
 
 log = logging.getLogger(__name__)
 
@@ -275,11 +276,12 @@ def _user_id(s: Session) -> str:
 def start_link(s: Session, item_id: str | None = None) -> dict:
     """Asks Plaid for a Hosted Link page. With `item_id` it is a repair of that login (update mode)."""
     environment = env(s)
-    body: dict = {"client_name": "Coldbook", "language": "en", "country_codes": ["US"],
+    body: dict = {"client_name": "Coldbook", "language": "en", "country_codes": [region.code()],
                   "user": {"client_user_id": _user_id(s)},
                   "hosted_link": {"url_lifetime_seconds": LINK_LIFETIME}}
     if item_id:
         it = _item(s, item_id)
+        body["country_codes"] = [it.get("country") or "US"]  # a repair: the country the login was linked in
         token = _access(item_id)
         if not token:
             raise PlaidError("This login's access key is missing from the " + _store() + ". Remove it and link the "
@@ -299,7 +301,8 @@ def start_link(s: Session, item_id: str | None = None) -> dict:
     if not url or not token:
         raise PlaidError("Plaid didn't return a sign-in page. Hosted Link may not be turned on for your Plaid "
                          "account yet; Plaid's support can turn it on.", "NO_HOSTED_LINK")
-    _set(s, LINK_KEY, json.dumps({"token": token, "item_id": item_id, "env": environment, "started": time.time()}))
+    _set(s, LINK_KEY, json.dumps({"token": token, "item_id": item_id, "env": environment, "country": region.code(),
+                              "started": time.time()}))
     s.commit()
     return {"url": url, "repair": bool(item_id), "expires_in": LINK_LIFETIME}
 
@@ -351,7 +354,7 @@ def link_status(s: Session) -> dict:
         return {"state": "done", "repair": True, "item": public_item(it)}
     if not publics:
         return {"state": "exited", "repair": False}
-    added = [_add_item(s, tok, inst, pending.get("env") or env(s)) for tok, inst in publics]
+    added = [_add_item(s, tok, inst, pending.get("env") or env(s), pending.get("country") or "US") for tok, inst in publics]
     return {"state": "done", "repair": False, "items": [public_item(it) for it in added]}
 
 
@@ -359,14 +362,14 @@ def _exited(sessions: list[dict]) -> bool:
     return any(x.get("exit") or x.get("on_exit") for x in sessions)
 
 
-def _add_item(s: Session, public_token: str, institution: dict, environment: str) -> dict:
+def _add_item(s: Session, public_token: str, institution: dict, environment: str, country: str = "US") -> dict:
     data = _post(s, "/item/public_token/exchange", {"public_token": public_token}, environment)
     token, item_id = data.get("access_token"), data.get("item_id")
     if not token or not item_id:
         raise PlaidError("Plaid didn't finish linking the bank. Try again.", "NO_ACCESS_TOKEN")
     _keychain().set(ACCESS_PREFIX + item_id, token)
     it = {"item_id": item_id, "env": environment, "institution": institution.get("name") or "Bank",
-          "institution_id": institution.get("institution_id"), "created_at": utcnow().isoformat(),
+          "institution_id": institution.get("institution_id"), "country": country, "created_at": utcnow().isoformat(),
           "status": "ok", "error": None, "cursor": None, "accounts": {}, "last_sync": None}
     _put_item(s, it)
     n = created(s)
@@ -560,7 +563,7 @@ def sync_item(s: Session, it: dict) -> dict:
             if a is None and pid in known:
                 continue  # you deleted it from the Accounts page: it stays deleted
             bal = (pa.get("balances") or {})
-            cur = (bal.get("iso_currency_code") or bal.get("unofficial_currency_code") or "USD").upper()
+            cur = (bal.get("iso_currency_code") or bal.get("unofficial_currency_code") or region.currency()).upper()
             if a is None:
                 a = LedgerAccount(name=_account_name(pa), institution=it.get("institution"),
                                   category=_category_of(pa), currency=cur, source=SOURCE, source_ref=pid,

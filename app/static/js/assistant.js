@@ -8,7 +8,8 @@
   const H = { "X-Requested-With": "coldbook" };
   const $ = (sel, el = root) => el.querySelector(sel);
   const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
-  const usd = (v) => "$" + (v < 0.01 && v > 0 ? v.toFixed(4) : v.toFixed(2));
+  // What the AI costs is always billed in US dollars, whatever currency the app counts in.
+  const usd = (v) => (document.documentElement.dataset.cur === "CAD" ? "US$" : "$") + (v < 0.01 && v > 0 ? v.toFixed(4) : v.toFixed(2));
 
   const panel = $(".ask-panel"), list = $(".ask-list"), form = $(".ask-form"), input = $(".ask-input"),
     sendBtn = $(".ask-send"), histBox = $(".ask-history"), note = $(".ask-note"), fab = document.querySelector(".ask-fab");

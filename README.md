@@ -19,6 +19,7 @@ _Screenshots use built-in sample data (Jane Doe, Acme LLC), never a real portfol
 - **Cost basis and taxes (US only).** Per-wallet FIFO lots with optional HIFO standing orders, Form 8949 boxes, income, year-end lots and a ZIP to hand to your CPA. Missing basis is flagged, never guessed. Record keeping, not tax advice.
 
 - **Net worth.** Properties (your own estimates, RentCast, last sale plus a regional house-price index), accounts you update by hand such as a pension (with a reminder), and a gold and silver inventory valued at spot.
+- **United States and Canada.** Setup asks which one, and Settings → Country changes it. The Canadian version adds up in Canadian dollars and has accounts, Plaid with Canadian banks, spending, budgets, performance, properties, metals and read-only wallets. Coinbase, taxes and Copilot Money are US only for now.
 - **Ownership.** Assign accounts to yourself, a business you own part of, or someone else, then view everything, only your share, or one entity at a time. Taxes keep separate books per owner.
 - **Private by design.** Password or passkey lock, auto-lock, discreet mode, dark and light themes, and an in-app Help with release notes.
 - **Backups.** Downloading a backup asks for your password or passkey; optional weekly automatic backups keep the last eight in `data/backups/`. A warning shows when a sync has failed three times in a row.
@@ -77,7 +78,7 @@ Runs on Windows 10/11 with the same code. Keys go in Windows Credential Manager 
 - **Login lock.** Every page and API route needs a signed-in session (`tests/test_auth.py` checks every route). Argon2id password, optional passkeys (WebAuthn), HttpOnly SameSite=Strict cookie, auto-lock when idle or asleep, growing waits after wrong tries.
 - **No secrets in the browser.** Settings is write-only for keys; the page only sees a fingerprint and label.
 - **Public keys only.** Private keys (`xprv`, `zprv`) are rejected outright.
-- **Privacy note.** Public block explorers (mempool.space by default) see which addresses you look up and your IP. Point the app at your own node for full privacy. Once a day the app also asks GitHub for the latest version number (Settings → Sync and data → Updates turns that off).
+- **Privacy note.** Public block explorers (mempool.space by default) see which addresses you look up and your IP. In the Canadian version the app also reads exchange rates from the Bank of Canada. Point the app at your own node for full privacy. Once a day the app also asks GitHub for the latest version number (Settings → Sync and data → Updates turns that off).
 
 Found a security problem? See [SECURITY.md](SECURITY.md).
 

@@ -43,6 +43,7 @@ from datetime import date, timedelta
 from sqlmodel import Session, select
 
 from app.models import Holding, HoldingDay, LedgerAccount, Setting, Snapshot
+from app.services import region
 from app.services.history import _View, _iso
 from app.services.networth import CATEGORIES
 
@@ -140,6 +141,8 @@ def _funds(session: Session, v: _View, then_day: date, end: date, skip: set) -> 
     change how many shares you hold, not what they earned, so they are left out. A holding with no history at the
     start is listed as new and not compared. Scaled to the view by its account's share; an account left out of
     Performance leaves its holdings out too. Never part of the totals: the account's own change already counts it."""
+    if not region.has("copilot"):
+        return []
     accts = {a.id: a for a in session.exec(select(LedgerAccount).where(LedgerAccount.source == "copilot")).all()}
     if not accts:
         return []

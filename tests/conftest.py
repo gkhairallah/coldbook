@@ -74,3 +74,13 @@ def no_tailscale(monkeypatch):
     monkeypatch.setitem(remote_access._detected, "at", 0.0)
     monkeypatch.setitem(remote_access._blocked, "host", "")
     return Fake
+
+
+@pytest.fixture(autouse=True)
+def us_region():
+    """Tests run as the United States unless they switch; a test that did never leaks into the next one."""
+    from app.services import region
+
+    region._code = region.DEFAULT
+    yield
+    region._code = region.DEFAULT

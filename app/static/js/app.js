@@ -8,6 +8,7 @@
   const usdFmt = (d) => new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", minimumFractionDigits: d, maximumFractionDigits: d });
   const usd2 = usdFmt(2), usd0 = usdFmt(0);
   const intFmt = new Intl.NumberFormat("en-US");
+  const HOME = document.documentElement.dataset.cur || "USD", CA = document.documentElement.dataset.region === "CA";
   const dateFmt = new Intl.DateTimeFormat(undefined, { year: "numeric", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
   const rtf = new Intl.RelativeTimeFormat(undefined, { numeric: "auto" });
 
@@ -71,7 +72,7 @@
       discreet: localStorage.getItem("discreet") === "1",
       hideZero: localStorage.getItem("hideZero") === "1",  // Settings → Appearance: hide empty accounts/coins
       propData: { properties: [], rentcast: {}, copilot_candidates: [] }, propOpen: null, propAdding: false,
-      propNew: { label: "", address: "" }, propError: "", metros: [], estNew: { source: "Redfin", value: "" }, rcError: "", bsError: "",
+      propNew: { label: "", address: "" }, propError: "", metros: [], estNew: { source: CA ? "Appraisal" : "Redfin", value: "" }, rcError: "", bsError: "",
       txs: [],
       hist: {},
       coin: null,        // coin shown in the chart
@@ -106,9 +107,11 @@
         { id: "sync", label: "Sync and data", sub: "Refresh and data source", icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M20 12a8 8 0 1 1-2.34-5.66"/><path d="M20 4v5h-5"/></svg>' },
         { id: "plugins", label: "Plugins", sub: "Optional extras, off by default", icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M9 3v4M15 3v4"/><rect x="6" y="7" width="12" height="7" rx="2"/><path d="M12 14v3a3 3 0 0 1-3 3H8"/></svg>' },
         { id: "appearance", label: "Appearance", sub: "Theme, discreet view, empty accounts", icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>' },
+        { id: "country", label: "Country", sub: "United States or Canada", icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.5 2.6 3.8 5.6 3.8 9s-1.3 6.4-3.8 9c-2.5-2.6-3.8-5.6-3.8-9S9.5 5.6 12 3z"/></svg>' },
         { id: "demo", label: "Demo data", sub: "Sample data for showing the app", icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="4.5" width="17" height="12" rx="2"/><path d="M8 20.5h8M12 16.5v4"/><path d="m10 8.5 4 2-4 2z"/></svg>' },
-      ],
+      ].filter((t) => !(CA && t.id === "coinbase")),
       theme: window.CDTheme ? window.CDTheme.get() : "dark",
+      regPick: CA ? "CA" : "US", regBusy: false, regErr: "",
       stopAsk: null, stopBusy: false, stopErr: "", srvLaunchd: false, serverStopped: false,
       resetOpen: false, resetWord: "", resetKeys: false, resetBusy: false, resetErr: "", resetDone: "", backupErr: "", autoBk: null,
       settingsOpen: false, cfg: null, adding: false, newLabel: "", newType: "auto", newAsset: "auto", formError: "", busy: false,
@@ -155,12 +158,12 @@
           if (cpResult === "connected") { this.refreshSyncStatus(); this.openSettings("networth"); }
           else if (cpResult === "error") this.openSettings("networth");
         } else if (location.hash.startsWith("#settings")) this.openSettings(location.hash.split("/")[1]);
-        else if (location.hash.startsWith("#trade")) this.openTrade(location.hash.split("/")[1] || "buy");
+        else if (location.hash.startsWith("#trade") && !CA) this.openTrade(location.hash.split("/")[1] || "buy");
         else if (location.hash.startsWith("#help")) this.openHelp(location.hash.split("/")[1] || "start");
         // Same-page links (the phone's More sheet sends cd-route; typed or bookmarked hashes fire hashchange)
         const route = (h) => {
           if (h.startsWith("#settings")) this.openSettings(h.split("/")[1]);
-          else if (h.startsWith("#trade")) this.openTrade(h.split("/")[1] || "buy");
+          else if (h.startsWith("#trade") && !CA) this.openTrade(h.split("/")[1] || "buy");
           else if (h.startsWith("#help")) this.openHelp(h.split("/")[1] || "start");
         };
         window.addEventListener("cd-route", (e) => route(e.detail || ""));
@@ -254,6 +257,7 @@
       },
 
       async loadCoinbase() {
+        if (CA) return; // not in the Canadian version (app/services/region.py)
         try {
           const [cb, act] = await Promise.all([this.getJSON("/api/coinbase/purchases"), this.getJSON("/api/coinbase/activity")]);
           this.cb = cb; this.cbAct = act;
@@ -573,7 +577,16 @@
         finally { this.busy = false; }
       },
       async loadCopilot() {
+        if (CA) return;
         try { this.cp = await this.getJSON("/api/copilot"); } catch (_) {}
+      },
+      // ---- Settings → Country ----
+      async saveCountry() {
+        this.regBusy = true; this.regErr = "";
+        try {
+          await this.send("PUT", "/api/region", { code: this.regPick });
+          location.replace("/"); // every page is drawn for one country, so start again from Home
+        } catch (e) { this.regErr = e.message; this.regBusy = false; }
       },
       async setCpTransactions(on) {
         this.busy = true;
@@ -880,8 +893,8 @@
           .map((m) => ({ id: "m" + m.id, name: m.name, institution: m.stale ? "Needs updating · " + this.manAge(m) : this.manAge(m), value: m.value, included: m.counted, stale: m.stale, own: m.key ? m : null }));
         // Accounts kept on the Accounts page: shown like manual accounts; ones left out of the total are dimmed.
         const kept = (this.nw?.ledger || []).filter((a) => a.category === cat)
-          .map((a) => ({ id: "l" + a.id, name: a.name, institution: a.in_net_worth ? (a.institution || "") : a.currency !== "USD" ? a.currency + ", not in the total" : "Not counted",
-                         value: a.currency === "USD" ? a.value : null, included: a.in_net_worth, own: a.key ? a : null }));
+          .map((a) => ({ id: "l" + a.id, name: a.name, institution: a.in_net_worth ? (a.institution || "") : a.currency !== HOME ? a.currency + ", not in the total" : "Not counted",
+                         value: a.currency === HOME ? a.value : null, included: a.in_net_worth, own: a.key ? a : null }));
         if (cat === "metals") return (this.nw?.metals?.by_metal || []).map((b) => ({ id: "x" + b.metal, name: b.label, institution: this.oz(b.fine_oz) + " pure", value: b.value_usd, included: true, own: this.nw.metals.ownership || null }));
         const accts = (this.nw?.accounts || []).filter((a) => a.category === cat).map((a) => ({ ...a, own: a.key ? a : null })).concat(manual, kept);
         if (cat !== "property") return accts;

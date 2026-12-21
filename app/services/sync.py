@@ -23,7 +23,7 @@ from sqlmodel import Session, select
 from app.assets import ASSETS, ORDER
 from app.config import Settings, get_settings
 from app.models import Source, SyncState, Transaction, TxType, WalletAddress, utcnow
-from app.services import utxo
+from app.services import region, utxo
 from app.services.chains import eth, sol, xrp
 from app.services.chains.base import InvalidAddress, Movement
 from app.services.utxo import SCRIPTS, AccountKey, InvalidKeyError, kv_get, kv_set, upsert_tx
@@ -360,6 +360,8 @@ def failure_alerts(s: Session) -> list[dict]:
              "SYNC": "Sync"}
     out = []
     for code, v in streaks.items():
+        if (code == "COINBASE" and not region.has("coinbase")) or (code == "COPILOT" and not region.has("copilot")):
+            continue  # from before you changed your country
         if int(v.get("count", 0)) >= ALERT_AFTER:
             name = names.get(code) or (ASSETS[code].name if code in ASSETS else code)
             out.append({"code": code, "name": name, "count": int(v["count"]), "since": v.get("since"),
@@ -435,8 +437,11 @@ def run_sync(s: Session, settings: Settings | None = None, *, clients: dict | No
         # Coinbase (read-only), when a key is saved
         from app.services.accounts import coinbase_credentials
 
-        creds = coinbase_credentials(settings) if "COINBASE" not in clients else None
-        if creds or "COINBASE" in clients:
+        cb_shown = region.has("coinbase")
+        creds = coinbase_credentials(settings) if cb_shown and "COINBASE" not in clients else None
+        if not cb_shown:
+            pass  # switched off in your country, not removed: the data already here stays for switching back
+        elif creds or "COINBASE" in clients:
             from app.services.coinbase import CoinbaseClient, CoinbaseSync
 
             base_txs = st.tx_found

@@ -21,7 +21,7 @@ from app.api.routes import _asset_version, templates
 from app.db import get_session
 from app.models import BalancePoint, Category, Holding, LedgerAccount, LedgerTx, Tag
 from app.services import ledger as book
-from app.services import looks, ownership
+from app.services import looks, ownership, region
 from app.services.networth import CATEGORIES
 
 log = logging.getLogger(__name__)
@@ -97,7 +97,7 @@ def _account_data(body: AccountIn) -> dict:
 
 @router.get("/api/book/accounts")
 def list_accounts(s: Session = Depends(get_session), view: str = "all"):
-    """Every account with its balance, grouped by type. view=mine scales the counted USD accounts by your share,
+    """Every account with its balance, grouped by type. view=mine scales the counted accounts by your share,
     view=ent:<ids> keeps those entities' accounts; accounts outside net worth are always shown in full."""
     sh = ownership.Shares(s, view)
     rows = []
@@ -106,7 +106,7 @@ def list_accounts(s: Session = Depends(get_session), view: str = "all"):
         a.update(full_value=a["value"], full_balance=a["balance"], **sh.info(key))
         # In this page's totals: what net worth counts from here, plus the Copilot mirrors (net worth counts those
         # as Copilot accounts, with the same share).
-        a["in_totals"] = a["in_net_worth"] or (a["counted_via_copilot"] and not a["closed"] and a["currency"] == "USD")
+        a["in_totals"] = a["in_net_worth"] or (a["counted_via_copilot"] and not a["closed"] and a["currency"] == region.currency())
         if a["in_totals"]:
             f = sh.factor(key)
             if sh.filtering and f == 0:
@@ -130,7 +130,7 @@ def list_accounts(s: Session = Depends(get_session), view: str = "all"):
         "accounts": [{"id": a["id"], "name": a["name"], "category": a["category"], "currency": a["currency"],
                       "locked": a["locked"], "closed": a["closed"]} for a in book.accounts(s)],
         "totals": {"assets_usd": assets, "debts_usd": debts, "net_usd": round(assets - debts, 2),
-                   "other_currency": sum(1 for a in rows if a["currency"] != "USD" and not a["closed"]),
+                   "other_currency": sum(1 for a in rows if a["currency"] != region.currency() and not a["closed"]),
                    "not_counted": sum(1 for a in rows if not a["counted"] and not a["closed"])},
         "types": [{"id": c, "label": CATEGORIES[c][0], "liability": CATEGORIES[c][2]} for c in book.ACCOUNT_CATEGORIES],
         "entities": [{"id": ownership.ME, "name": "Personal"}] + [

@@ -28,7 +28,7 @@ from app.config import ROOT
 from app.db import get_engine, init_db
 from app.models import SendRequest, Setting, TradeOrder
 from app.services import accounts as acc
-from app.services import backups
+from app.services import backups, region
 from app.services import sync as sync_mod
 
 log = logging.getLogger(__name__)
@@ -151,6 +151,7 @@ def reset_database(body: ResetBody):
             from app.services import metal_locations
 
             location_items = metal_locations.keychain_names(s)
+            country = region.chosen(s)
         backup = _backup_to(BACKUP_DIR / f"crypto-{_stamp()}.db")
         with engine.begin() as conn:
             conn.execute(text("PRAGMA foreign_keys=OFF"))
@@ -164,6 +165,9 @@ def reset_database(body: ResetBody):
         except Exception:
             log.warning("VACUUM after reset failed; old rows may remain in free pages until the next VACUUM")
         init_db()
+        if country:  # where you live isn't data to wipe: the welcome page only asks once
+            with Session(engine) as s:
+                region.save(s, country)
     finally:
         sync_mod._sync_lock.release()
 

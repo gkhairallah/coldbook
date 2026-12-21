@@ -126,9 +126,10 @@
           return names.length > 2 ? names.length + " entities" : names.join(" + ");
         },
         heroLabel() {
-          if (this.view === "mine") return "Your net worth";
-          if (this.view === "entity") return this.entLabel() + " · net worth";
-          return "Net worth";
+          const home = document.documentElement.dataset.cur || "USD", cur = home !== "USD" ? " · " + home : "";
+          if (this.view === "mine") return "Your net worth" + cur;
+          if (this.view === "entity") return this.entLabel() + " · net worth" + cur;
+          return "Net worth" + cur;
         },
 
         // ---- formatting --------------------------------------------------------

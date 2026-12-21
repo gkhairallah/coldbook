@@ -49,6 +49,10 @@ window.OwnershipMixin = function () {
       return names.length > 2 ? names.length + " entities" : names.join(" + ");
     },
     heroLabel(what) {
+      const cur = document.documentElement.dataset.cur; // say which dollars, unless they're US dollars
+      return this.heroName(what) + (cur && cur !== "USD" ? " · " + cur : "");
+    },
+    heroName(what) {
       if (this.view === "mine") return what === "nw" ? "Your net worth" : "Your share";
       if (this.view === "entity") return this.entLabel() + (what === "nw" ? " · net worth" : " · total");
       return what === "nw" ? "Net worth" : "Total value";

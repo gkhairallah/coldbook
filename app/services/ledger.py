@@ -38,7 +38,7 @@ from sqlmodel import Session, select
 from app.models import (LOCKED_SOURCES, BalancePoint, Category, Holding, LedgerAccount, LedgerTx, LedgerTxTag,
                         PayeeMemory, Setting, Tag, TxOverlay, utcnow)
 from app.models import Budget, HoldingDay, TxSplit
-from app.services import looks
+from app.services import looks, region
 from app.services.networth import CATEGORIES
 
 log = logging.getLogger(__name__)
@@ -158,6 +158,12 @@ def _next_hash(s: Session, tx: LedgerTx) -> str:
     while (h := dedupe_hash(tx.account_id, tx.date, tx.amount, tx.payee, n)) in taken:
         n += 1
     return h
+
+
+def hidden_sources() -> tuple[str, ...]:
+    """Sources whose accounts and transactions aren't shown or counted in your country (Copilot Money in Canada).
+    Their rows stay in the database, for when you switch back."""
+    return () if region.has("copilot") else ("copilot",)
 
 
 def own_key(a: LedgerAccount) -> str:
@@ -348,14 +354,14 @@ def account_view(s: Session, a: LedgerAccount, day: date | None = None, detail: 
     else:
         hold_value, value = None, round(cash or 0.0, 2)
         cash = value
-    usd = a.currency == "USD"
+    home = a.currency == region.currency()
     out = {
         "id": a.id, "name": a.name, "institution": a.institution, "category": a.category, "category_label": label,
         "color": color, "liability": liab, "currency": a.currency, "balance": round(_sign(a) * value, 2) + 0.0,
-        "value": value, "value_usd": value if usd else None, "as_of": as_of.isoformat() if as_of else None,
+        "value": value, "value_usd": value if home else None, "as_of": as_of.isoformat() if as_of else None,
         "counted": a.counted, "closed": a.closed, "own_key": own_key(a),
         # A Copilot mirror is in net worth already, as its Copilot account: counted there, once.
-        "in_net_worth": bool(a.counted and not a.closed and usd and not mirrored(a)),
+        "in_net_worth": bool(a.counted and not a.closed and home and not mirrored(a)),
         "counted_via_copilot": mirrored(a),
         "notes": a.notes, "source": a.source, "source_label": SOURCE_LABELS.get(a.source, a.source),
         "remind_days": a.remind_days or 0, "update_due": update_due(s, a, day),
@@ -377,7 +383,7 @@ def account_view(s: Session, a: LedgerAccount, day: date | None = None, detail: 
 
 
 def accounts(s: Session, include_closed: bool = True) -> list[dict]:
-    q = select(LedgerAccount).order_by(LedgerAccount.id)
+    q = select(LedgerAccount).where(LedgerAccount.source.not_in(hidden_sources())).order_by(LedgerAccount.id)
     if not include_closed:
         q = q.where(LedgerAccount.closed == False)  # noqa: E712
     day = today()
@@ -386,7 +392,7 @@ def accounts(s: Session, include_closed: bool = True) -> list[dict]:
 
 def save_account(s: Session, a: LedgerAccount | None, data: dict) -> LedgerAccount:
     new = a is None
-    a = a or LedgerAccount(name="")
+    a = a or LedgerAccount(name="", currency=region.currency())
     ensure_editable(a)
     if "name" in data or new:
         a.name = _text(data.get("name"), 80)
@@ -665,7 +671,7 @@ def _mark_spare_starters(s: Session, tops: dict[int, dict]) -> None:
     (none kept here, imported or from a workbook), a starter category that no transaction uses only doubles Copilot's
     own. The pages leave spare ones out unless you ask to see them; nothing is deleted, and they all come back as
     soon as you add an account of your own. Categories you made, and starters in use, are never spare."""
-    sources = set(s.exec(select(LedgerAccount.source).distinct()).all())
+    sources = set(s.exec(select(LedgerAccount.source).distinct()).all()) - set(hidden_sources())
     own = sources != {"copilot"}  # no accounts yet, or one of your own: every category shows
     for t in tops.values():
         kids_spare = True
@@ -1217,7 +1223,7 @@ def _views(s: Session, rows: list[LedgerTx]) -> list[dict]:
         p = pairs.get(t.transfer_pair_id)
         pa = accts.get(p.account_id) if p else None
         out.append({
-            "id": t.id, "account_id": t.account_id, "account": a.name if a else "", "currency": a.currency if a else "USD",
+            "id": t.id, "account_id": t.account_id, "account": a.name if a else "", "currency": a.currency if a else region.currency(),
             "date": t.date.isoformat(), "amount": t.amount, "payee": t.payee, "memo": t.memo,
             "category_id": t.category_id, "category": cats.get(t.category_id), "type": t.type,
             "transfer_pair_id": t.transfer_pair_id, "transfer_account_id": pa.id if pa else None,
@@ -1253,10 +1259,12 @@ def list_tx(s: Session, *, account_id: int | list[int] | None = None, start: dat
             type: str | None = None, q: str | None = None, uncategorized: bool = False, source: str | None = None,
             limit: int = 50, offset: int = 0) -> dict:
     """Transactions newest first (date, then id), filtered on the server, a page at a time, with the totals of
-    everything the filter matches. Money in and out leave transfers and trades out, and count USD accounts only.
+    everything the filter matches. Money in and out leave transfers and trades out, and count accounts in your own currency only.
     `account_id`, `category_id` and `tag` each take several values, matched as any of them (like Spending):
     category 0 is "no category" (`uncategorized` is the same), a parent category includes its subcategories."""
     cond = []
+    if hidden_sources():
+        cond.append(LedgerTx.account_id.not_in(select(LedgerAccount.id).where(LedgerAccount.source.in_(hidden_sources()))))
     accounts = [int(x) for x in _many(account_id)]
     if accounts:
         cond.append(LedgerTx.account_id.in_(accounts))
@@ -1298,12 +1306,12 @@ def list_tx(s: Session, *, account_id: int | list[int] | None = None, start: dat
     rows = s.exec(select(LedgerTx).where(*cond).order_by(LedgerTx.date.desc(), LedgerTx.id.desc())
                   .limit(limit).offset(offset)).all()
     count = s.exec(select(func.count(LedgerTx.id)).where(*cond)).one()
-    spend = and_(LedgerTx.type.not_in(NOT_SPENDING), LedgerAccount.currency == "USD")
-    moved = and_(LedgerTx.type.in_(NOT_SPENDING), LedgerAccount.currency == "USD")  # shown apart, never hidden
+    spend = and_(LedgerTx.type.not_in(NOT_SPENDING), LedgerAccount.currency == region.currency())
+    moved = and_(LedgerTx.type.in_(NOT_SPENDING), LedgerAccount.currency == region.currency())  # shown apart, never hidden
     money_in, money_out, other_cur, moved_in, moved_out = s.exec(
         select(func.coalesce(func.sum(case((and_(spend, LedgerTx.amount > 0), LedgerTx.amount), else_=0.0)), 0.0),
                func.coalesce(func.sum(case((and_(spend, LedgerTx.amount < 0), LedgerTx.amount), else_=0.0)), 0.0),
-               func.coalesce(func.sum(case((LedgerAccount.currency != "USD", 1), else_=0)), 0),
+               func.coalesce(func.sum(case((LedgerAccount.currency != region.currency(), 1), else_=0)), 0),
                func.coalesce(func.sum(case((and_(moved, LedgerTx.amount > 0), LedgerTx.amount), else_=0.0)), 0.0),
                func.coalesce(func.sum(case((and_(moved, LedgerTx.amount < 0), LedgerTx.amount), else_=0.0)), 0.0))
         .join(LedgerAccount, LedgerAccount.id == LedgerTx.account_id).where(*cond)).one()

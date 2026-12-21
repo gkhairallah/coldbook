@@ -27,11 +27,13 @@
   <div class="m-scrim" data-m-close></div>
   <div class="m-panel" role="dialog" aria-modal="true" aria-label="More">
     <div class="m-grab" aria-hidden="true"></div>
+    {% if R.has("tax") %}
     <a class="m-row" href="/tax" {% if m_active == 'tax' %}aria-current="page"{% endif %}>
       <span class="m-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M7 3h7l5 5v13H7z"/><path d="M14 3v5h5"/><path d="M10 13h6M10 17h4"/></svg></span>
       <span class="m-txt"><b>Taxes</b><small>Cost basis, gains and reports</small></span>
     </a>
-    {% if m_active == 'dash' %}
+    {% endif %}
+    {% if m_active == 'dash' and R.has('coinbase') %}
     <a class="m-row" href="/#trade/buy" x-show="p.configured.coinbase" x-cloak>
       <span class="m-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M7 7h11l-3-3"/><path d="M17 17H6l3 3"/></svg></span>
       <span class="m-txt"><b>Trade</b><small>Buy, recurring buys and transfers</small></span>

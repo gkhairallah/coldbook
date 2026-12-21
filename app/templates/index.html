@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-region="{{ R.code }}" data-cur="{{ R.cur }}">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -55,7 +55,7 @@
           <span class="hidden sm:inline" x-show="discreet" x-cloak>Discreet</span>
         </button>
         <button class="btn btn-primary" hx-post="/ui/sync" hx-target="#sync-status" hx-swap="outerHTML"
-                :disabled="syncing || {{ 'true' if DEMO.ACTIVE else 'false' }} || !(p.configured.ledger || p.configured.coinbase || p.configured.copilot)" {% if st.status == "running" or not configured or DEMO.ACTIVE %}disabled{% endif %}{% if DEMO.ACTIVE %} title="Demo data doesn't sync"{% endif %}>
+                :disabled="syncing || {{ 'true' if DEMO.ACTIVE else 'false' }} || !(p.configured.ledger || p.configured.coinbase || p.configured.copilot || p.configured.plaid)" {% if st.status == "running" or not configured or DEMO.ACTIVE %}disabled{% endif %}{% if DEMO.ACTIVE %} title="Demo data doesn't sync"{% endif %}>
           <svg class="size-4 transition-transform" :class="syncing && 'spin'" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 12a8 8 0 1 1-2.34-5.66"/><path d="M20 4v5h-5"/></svg>
           <span x-text="syncing ? 'Syncing' : 'Sync now'">Sync now</span>
         </button>
@@ -84,10 +84,12 @@
           </div>
         </div>
         <div class="sub-right">
+          {% if R.has("coinbase") %}
           <button type="button" class="m-hide btn btn-ghost sub-trade" x-show="p.configured.coinbase" x-cloak @click="openTrade()" title="Buy, recurring buys and transfers on Coinbase">
             <svg class="size-[17px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M7 7h11l-3-3"/><path d="M17 17H6l3 3"/></svg>
             <span>Trade</span>
           </button>
+          {% endif %}
           {% include "_sync.html" %}
         </div>
       </div>
@@ -124,6 +126,7 @@
     </template>
 
     <!-- Coinbase balance over your limits -->
+    {% if R.has("coinbase") %}
     <template x-if="loaded && p.coinbase && p.coinbase.alerts && p.coinbase.alerts.length">
       <div class="ex-alert enter mb-5" role="alert" style="--i:1">
         <svg class="size-5 shrink-0 text-amber-300" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3 2 21h20z"/><path d="M12 10v4M12 18h.01"/></svg>
@@ -134,6 +137,7 @@
         <button class="btn btn-ghost !h-8 shrink-0" @click="openTrade('send')" x-show="p.coinbase.alerts.some(a => a.kind === 'crypto')">Send to Ledger</button>
       </div>
     </template>
+    {% endif %}
 
     <!-- Not configured -->
     <template x-if="loaded && !p.configured.ledger">
@@ -225,7 +229,7 @@
                   <svg class="nw-chev" :class="nwOpen === b.id && 'open'" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m9 6 6 6-6 6"/></svg>
                   <span class="nw-dot" :style="`background:${b.color}`"></span>
                   <span class="text-fg" x-text="b.label"></span>
-                  <span class="text-fg-3 text-[12px]" x-text="b.from_app ? 'Ledger + Coinbase' : b.id === 'metals' ? 'Gold, silver & more' : b.accounts + (b.id === 'property' ? (b.accounts === 1 ? ' property' : ' properties') : (b.accounts === 1 ? ' account' : ' accounts'))"></span>
+                  <span class="text-fg-3 text-[12px]" x-text="b.from_app ? '{{ 'Ledger + Coinbase' if R.has('coinbase') else 'Your wallets' }}' : b.id === 'metals' ? 'Gold, silver & more' : b.accounts + (b.id === 'property' ? (b.accounts === 1 ? ' property' : ' properties') : (b.accounts === 1 ? ' account' : ' accounts'))"></span>
                   <span class="num ml-auto" :class="b.usd < 0 ? 'text-danger' : 'text-fg-2'" x-text="usd(b.usd, 0)"></span>
                 </button>
                 <div class="nw-accts" x-show="nwOpen === b.id" x-transition.opacity.duration.250ms>
@@ -249,6 +253,7 @@
       </div>
     </section>
     </template>
+    {% if R.has("copilot") %}
     <template x-if="loaded && nw && nw.copilot.plugin && !nw.copilot.connected && nw.copilot.available && !nwDismissed">
     <section class="card p-6 mb-5 enter border-dashed !bg-transparent" style="--i:3">
       <div class="flex flex-wrap items-center gap-4">
@@ -263,6 +268,7 @@
       </div>
     </section>
     </template>
+    {% endif %}
 
     <!-- One card per coin -->
     <section class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 mb-5">
@@ -318,6 +324,7 @@
           </div>
         </div>
       </template>
+      {% if R.has("coinbase") %}
       <template x-if="loaded && p.coinbase && (view === 'all' || (p.coinbase.portfolios || []).some((x) => x.shown) || p.coinbase.ownership?.shown !== false)">
       <div class="card p-5 enter coin-card" :style="`--i:${3 + (p.assets || []).length}; --coin:#5b7cfa`">
         <div class="flex items-center justify-between mb-4">
@@ -367,6 +374,8 @@
         </div>
       </div>
       </template>
+      {% endif %}
+      {% if R.has("coinbase") %}
       <template x-if="loaded && !p.coinbase">
       <button type="button" class="card card-hover p-5 enter border-dashed !bg-transparent text-left" :style="`--i:${3 + (p.assets || []).length}`" @click="openSettings()">
         <div class="flex items-center gap-2.5 mb-4">
@@ -376,6 +385,17 @@
         <div class="text-[13px] text-fg-3">Add a View-only API key in Settings to see your Coinbase balances and history.</div>
       </button>
       </template>
+      {% else %}
+      <a class="card card-hover p-5 enter border-dashed !bg-transparent text-left rg-req" :style="`--i:${3 + (p.assets || []).length}`" x-show="loaded" x-cloak href="{{ R.request_url }}" target="_blank" rel="noopener noreferrer">
+        <div class="flex items-center gap-2.5 mb-4">
+          <span class="badge bg-white/5 text-fg-3"><svg class="size-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="8.5"/><path d="M14.8 9.6a3.6 3.6 0 1 0 0 4.8" stroke-linecap="round"/></svg></span>
+          <div><div class="text-[14px] font-semibold text-fg-2">Coinbase</div><div class="text-[12px] text-fg-3">Not in Coldbook for Canada yet</div></div>
+        </div>
+        <div class="text-[13px] text-fg-3">Coins in your own wallets work already: add a public key or address in Settings.</div>
+        <div class="text-[13px] font-semibold text-btc mt-3">Request Coinbase support ↗</div>
+        <div class="text-[11.5px] text-fg-3 mt-1">Opens a public request on GitHub for you to send. Leave out personal details.</div>
+      </a>
+      {% endif %}
     </section>
 
     <!-- Holdings chart -->
@@ -426,6 +446,7 @@
     </section>
 
     <!-- Coinbase: purchases and activity -->
+    {% if R.has("coinbase") %}
     <section class="card p-3 sm:p-4 mb-5 enter" style="--i:9" x-show="loaded && p.coinbase && (cb.items.length || cbAct.length)" x-cloak>
       <div class="flex flex-wrap items-center gap-3 justify-between px-3 pt-3 pb-4" :class="fold.cb && 'is-folded'">
         <div>
@@ -504,6 +525,7 @@
       <div class="more-load pt-3 pb-2" x-show="cbCount > cbLimit" x-more="cbLimit += 50" aria-hidden="true"><span class="more-spin"></span></div>
       </div>
     </section>
+    {% endif %}
 
     <!-- Transactions -->
     <section class="card p-3 sm:p-4 enter" style="--i:9">
@@ -731,6 +753,7 @@
 
             </div>
 
+            {% if R.has("coinbase") %}
             <div x-show="setTab === 'coinbase'" class="space-y-8 settings-pane">
               <div><div class="settings-h">Coinbase</div><p class="settings-p">Three separate keys, so each can only do its own job: read for the sync, trade for buys, transfer for addresses and sends to your Ledger.</p></div>
             <!-- Coinbase -->
@@ -888,9 +911,11 @@
             </section>
 
             </div>
+            {% endif %}
 
             <div x-show="setTab === 'networth'" class="space-y-8 settings-pane">
               <div><div class="settings-h">Net worth</div><p class="settings-p">Your properties, plus accounts from plugins you turn on in Settings → Plugins.</p></div>
+            {% if R.has("copilot") %}
             <!-- Copilot Money (plugin: hidden until it's turned on in Settings → Plugins) -->
             <section x-show="cp.plugin" x-cloak>
               <div class="flex items-center justify-between mb-3">
@@ -938,6 +963,7 @@
                 </div>
               </template>
             </section>
+            {% endif %}
 
             <!-- Properties -->
             <section>
@@ -949,11 +975,11 @@
                 <label class="block"><span class="text-[12px] font-semibold text-fg-2">Name</span>
                   <input class="input !pl-3 mt-1.5" x-model="propNew.label" placeholder="Home, Rental, Cabin…" maxlength="80"></label>
                 <label class="block"><span class="text-[12px] font-semibold text-fg-2">Address</span>
-                  <input class="input !pl-3 mt-1.5" x-model="propNew.address" placeholder="Street, city, state ZIP" maxlength="200"></label>
+                  <input class="input !pl-3 mt-1.5" x-model="propNew.address" placeholder="{{ 'Street, city, province, postal code' if R.ca else 'Street, city, state ZIP' }}" maxlength="200"></label>
                 <div class="text-[12.5px] text-danger" x-show="propError" x-text="propError"></div>
                 <div class="flex justify-end"><button type="submit" class="btn btn-primary" :disabled="busy">Add property</button></div>
               </form>
-              <div class="rounded-2xl border border-dashed border-line p-4 text-[12.5px] text-fg-3 text-center" x-show="!propData.properties.length && !propAdding">No properties yet. Copilot's Zillow homes appear here after a sync, or add one yourself.</div>
+              <div class="rounded-2xl border border-dashed border-line p-4 text-[12.5px] text-fg-3 text-center" x-show="!propData.properties.length && !propAdding">{% if R.ca %}No properties yet. Add one and enter its value yourself.{% else %}No properties yet. Copilot's Zillow homes appear here after a sync, or add one yourself.{% endif %}</div>
               <div class="space-y-3">
                 <template x-for="h in propData.properties" :key="h.id">
                   <div class="rounded-2xl border border-line bg-white/[0.02] p-4">
@@ -988,12 +1014,13 @@
                         <div class="text-[11.5px] text-fg-3 mt-1" x-show="h.spread" x-text="'Counted estimates differ by ' + usd(h.spread, 0) + '. Switch one off to leave it out of the value.'"></div>
                         <form class="flex gap-2 mt-2" @submit.prevent="addEstimate(h)">
                           <select class="input !pl-3 !w-[130px]" x-model="estNew.source">
-                            <option>Redfin</option><option>Realtor.com</option><option>Appraisal</option><option>Agent</option><option>Other</option>
+                            {% if R.ca %}<option>Appraisal</option><option>Property assessment</option><option>HouseSigma</option>{% else %}<option>Redfin</option><option>Realtor.com</option><option>Appraisal</option>{% endif %}<option>Agent</option><option>Other</option>
                           </select>
                           <input class="input !pl-3 num" x-model="estNew.value" inputmode="decimal" placeholder="Value, e.g. 2,024,000">
                           <button class="btn btn-ghost !h-[34px] shrink-0" type="submit">Add</button>
                         </form>
                       </div>
+                      {% if R.has("us_home_values") %}
                       <div class="flex items-center gap-2 text-[12px]">
                         <span class="text-fg-3 flex-1" x-text="propData.rentcast.configured ? (h.rentcast_error ? 'RentCast: ' + h.rentcast_error : (h.rentcast_at ? 'RentCast checked ' + relTime(h.rentcast_at) + ', refreshes monthly' : 'RentCast checks after the address is saved')) : 'Add a RentCast key below for an independent estimate'"></span>
                         <button class="btn btn-ghost !h-8" x-show="propData.rentcast.configured && h.address" @click="refreshRentcast(h)">Check now</button>
@@ -1002,10 +1029,14 @@
                         <span class="flex-1 text-fg-2">You changed the home details. RentCast hasn't seen them yet.</span>
                         <button class="btn btn-primary !h-8" @click="refreshRentcast(h)" x-text="'Check with these details (1 call)'"></button>
                       </div>
+                      {% endif %}
+                      {% if R.has("us_home_values") %}
                       <div class="text-[12px] leading-relaxed rounded-xl border border-line px-3 py-2" x-show="h.rentcast_subject" :class="rcMismatch(h) ? 'text-danger' : 'text-fg-3'">
                         <span x-text="rcSubjectText(h)"></span>
                         <span x-show="rcMismatch(h)"> That's well below the size you entered, which explains a low estimate.</span>
                       </div>
+                      {% endif %}
+                      {% if R.has("us_home_values") %}
                       <div>
                         <span class="block text-[12px] font-semibold text-fg-2">Home details <span class="font-normal text-fg-3">(optional, corrects RentCast's public records)</span></span>
                         <div class="grid grid-cols-3 gap-2 mt-1.5">
@@ -1027,10 +1058,12 @@
                         </select>
                         <div class="text-[11.5px] mt-1.5" :class="h.hpi?.error ? 'text-danger' : 'text-fg-3'" x-show="h.hpi" x-text="h.hpi?.error || (h.hpi ? h.hpi.metro + ': home prices ' + ((h.hpi.factor - 1) * 100).toFixed(1) + '% from ' + h.hpi.from + ' to ' + h.hpi.to : '')"></div>
                       </div>
+                      {% endif %}
                       <label class="block"><span class="text-[12px] font-semibold text-fg-2">Address</span>
-                        <input class="input !pl-3 mt-1.5" :value="h.address || ''" @change="editProperty(h, { address: $event.target.value })" placeholder="Street, city, state ZIP"></label>
+                        <input class="input !pl-3 mt-1.5" :value="h.address || ''" @change="editProperty(h, { address: $event.target.value })" placeholder="{{ 'Street, city, province, postal code' if R.ca else 'Street, city, state ZIP' }}"></label>
                       <label class="block"><span class="text-[12px] font-semibold text-fg-2">Name</span>
                         <input class="input !pl-3 mt-1.5" :value="h.label" @change="$event.target.value.trim() && editProperty(h, { label: $event.target.value })"></label>
+                      {% if R.has("copilot") %}
                       <label class="block" x-show="propData.copilot_candidates.length"><span class="text-[12px] font-semibold text-fg-2">Copilot account (Zillow estimate)</span>
                         <select class="input !pl-3 mt-1.5" @change="editProperty(h, { copilot_account_id: $event.target.value || null })">
                           <option value="" :selected="!h.copilot_account_id">None</option>
@@ -1038,6 +1071,7 @@
                             <option :value="c.id" :selected="h.copilot_account_id === c.id" x-text="c.name + (c.institution ? ' · ' + c.institution : '')"></option>
                           </template>
                         </select></label>
+                      {% endif %}
                       <label class="block"><span class="text-[12px] font-semibold text-fg-2">Your value <span class="font-normal text-fg-3">(optional, replaces the median)</span></span>
                         <input class="input !pl-3 mt-1.5 num" :value="h.override_value ?? ''" inputmode="decimal" placeholder="Leave empty to use the median" @change="editProperty(h, { override_value: parseMoney($event.target.value) })"></label>
                       <div class="flex justify-end">
@@ -1047,6 +1081,7 @@
                   </div>
                 </template>
               </div>
+              {% if R.has("us_home_values") %}
               <div class="rounded-2xl border border-line bg-white/[0.02] p-4 mt-3">
                 <template x-if="propData.rentcast.configured">
                   <div class="flex items-center gap-3">
@@ -1065,6 +1100,7 @@
                   </form>
                 </template>
               </div>
+              {% endif %}
             </section>
 
             <!-- Accounts you update by hand moved to the Accounts page in 0.10.1 -->
@@ -1107,7 +1143,7 @@
                         <select class="input !pl-3 mt-1.5" x-model="manForm.category">
                           <template x-for="c in manCats" :key="c[0]"><option :value="c[0]" x-text="c[1]" :selected="manForm.category === c[0]"></option></template>
                         </select></label>
-                      <label class="block"><span class="text-[12px] font-semibold text-fg-2">Balance (USD)</span>
+                      <label class="block"><span class="text-[12px] font-semibold text-fg-2">Balance ({{ R.cur }})</span>
                         <input class="input !pl-3 mt-1.5 num" inputmode="decimal" x-model="manForm.balance" placeholder="0.00"></label>
                       <label class="block"><span class="text-[12px] font-semibold text-fg-2">Balance as of</span>
                         <input type="date" class="input !pl-3 mt-1.5" x-model="manForm.as_of"></label>
@@ -1208,7 +1244,7 @@
                     </div>
                   </template>
                 </div>
-                <p class="text-[12px] text-fg-3 mt-3 leading-relaxed">Transactions, Taxes and the holdings chart always show the real balances. Copilot accounts already left out of net worth (e.g. duplicates of Coinbase) aren't listed.</p>
+                <p class="text-[12px] text-fg-3 mt-3 leading-relaxed">Transactions{% if R.has("tax") %}, Taxes{% endif %} and the holdings chart always show the real balances.{% if R.has("copilot") %} Copilot accounts already left out of net worth (e.g. duplicates of Coinbase) aren't listed.{% endif %}</p>
               </section>
             </div>
             <div x-show="setTab === 'metals'" class="space-y-8 settings-pane">
@@ -1345,7 +1381,7 @@
                 </template>
                 <template x-if="cfg && cfg.blockscout && !cfg.blockscout.configured">
                   <form class="space-y-2.5" @submit.prevent="saveBlockscout()" autocomplete="off">
-                    <p class="text-[12px] text-fg-3 leading-relaxed">Ethereum balances update without a key. To load new Ethereum transactions (for Taxes and Activity), create a free key at dev.blockscout.com and paste it here. The free plan is far more than the app needs. It's read-only and is saved to {{ P.your_keystore }}.</p>
+                    <p class="text-[12px] text-fg-3 leading-relaxed">Ethereum balances update without a key. To load new Ethereum transactions {% if R.has("tax") %}(for Taxes and Activity){% else %}(for Activity){% endif %}, create a free key at dev.blockscout.com and paste it here. The free plan is far more than the app needs. It's read-only and is saved to {{ P.your_keystore }}.</p>
                     <div class="flex gap-2">
                       <input x-ref="bsKey" type="password" class="input !pl-3 font-mono !text-[12px]" placeholder="proapi_…" autocomplete="off">
                       <button type="submit" class="btn btn-primary !h-[34px] shrink-0" :disabled="busy">Save</button>
@@ -1432,7 +1468,7 @@
                   <p class="text-[12.5px] text-fg-2">A backup is saved to <span class="font-mono text-[12px]">data/backups/</span> first. For a copy outside this folder, <button type="button" class="underline" @click="downloadBackup()">download a backup</button> now.</p>
                   <label class="flex items-start gap-2.5 text-[12.5px] text-fg-2 cursor-pointer">
                     <input type="checkbox" class="mt-0.5" x-model="resetKeys">
-                    <span>Also remove saved keys from the {{ P.keystore_short }}: Ledger accounts, Coinbase keys (read, trade, send), the RentCast key and the names of your metals locations, plus this app's password, passkeys and recovery code (it then asks for a new password). <span class="text-fg-3">Keys aren't in the backup; you'd have to paste them in again.</span></span>
+                    <span>Also remove saved keys from the {{ P.keystore_short }}: Ledger accounts, {% if R.has("coinbase") %}Coinbase keys (read, trade, send), the RentCast key{% else %}any Coinbase and other keys{% endif %} and the names of your metals locations, plus this app's password, passkeys and recovery code (it then asks for a new password). <span class="text-fg-3">Keys aren't in the backup; you'd have to paste them in again.</span></span>
                   </label>
                   <label class="block text-[12.5px] text-fg-2">Type <span class="font-mono font-semibold">RESET</span> to confirm
                     <input class="input !pl-3 mt-1.5 font-mono" x-model="resetWord" autocomplete="off" spellcheck="false" placeholder="RESET" @keydown.enter="resetWord === 'RESET' && doReset()"></label>
@@ -1715,7 +1751,7 @@
                           </select>
                         </label>
                       </div>
-                      <p class="text-[12px] text-fg-3 leading-relaxed">This month: <span class="money" x-text="'$' + (ask.usage ? ask.usage.cost_usd : 0).toFixed(2)"></span> for <span x-text="ask.usage ? ask.usage.questions : 0"></span> question<span x-show="!ask.usage || ask.usage.questions !== 1">s</span><span x-show="ask.cap_usd > 0" x-text="' (cap $' + (+ask.cap_usd).toFixed(2) + ')'"></span>. Set the cap to 0 for none. Costs are estimated from Anthropic's prices<span x-show="!ask.model_priced"> (this model isn't in Coldbook's price list, so it is priced like Opus)</span>.</p>
+                      <p class="text-[12px] text-fg-3 leading-relaxed">This month: <span class="money" x-text="'{{ "US$" if R.ca else "$" }}' + (ask.usage ? ask.usage.cost_usd : 0).toFixed(2)"></span> for <span x-text="ask.usage ? ask.usage.questions : 0"></span> question<span x-show="!ask.usage || ask.usage.questions !== 1">s</span><span x-show="ask.cap_usd > 0" x-text="' (cap $' + (+ask.cap_usd).toFixed(2) + ')'"></span>. Set the cap to 0 for none. Costs are estimated from Anthropic's prices<span x-show="!ask.model_priced"> (this model isn't in Coldbook's price list, so it is priced like Opus)</span>.</p>
                       <div class="flex items-center gap-3">
                         <div class="flex-1 min-w-0"><div class="text-[13.5px] font-semibold">Allow from my phone</div><div class="text-[12px] text-fg-3 leading-relaxed mt-0.5">Show Ask Coldbook on your phone too, through the Phone access plugin. Off: it works only on this computer.</div></div>
                         <button type="button" role="switch" class="switch shrink-0" :aria-checked="ask.phone ? 'true' : 'false'" aria-label="Allow Ask Coldbook from my phone" :disabled="busy" @click="saveAsk({ phone: !ask.phone })"></button>
@@ -1838,6 +1874,33 @@
                 </div>
               </section>
             </div>
+            <div x-show="setTab === 'country'" class="space-y-8 settings-pane" x-cloak>
+              <div><div class="settings-h">Country</div><p class="settings-p">Sets the currency your totals add up in and which parts of Coldbook are shown.</p></div>
+              <section>
+                <div class="rg-list">
+                  <label class="rg-opt"><input type="radio" name="country" value="US" x-model="regPick"><span><b>United States</b><small>US dollars, everything Coldbook has</small></span></label>
+                  <label class="rg-opt"><input type="radio" name="country" value="CA" x-model="regPick"><span><b>Canada</b><small>Canadian dollars; no Coinbase, Taxes or Copilot Money yet</small></span></label>
+                </div>
+                <div class="rg-note" x-show="regPick !== '{{ R.code }}'" x-cloak>
+                  <template x-if="regPick === 'CA'"><ul>
+                    <li>Totals, Spending and Performance add up in Canadian dollars. Accounts kept in CAD count; accounts in US dollars stay listed but are left out of the totals.</li>
+                    <li>Coinbase, buying, Taxes and Copilot Money are hidden, and recurring buys stop. Nothing is deleted.</li>
+                    <li>Crypto and metal prices are converted from US dollars at the day's exchange rate.</li>
+                    <li>Amounts you typed in yourself, like what you paid for a coin or a property's value, stay as you entered them. They are not converted.</li>
+                  </ul></template>
+                  <template x-if="regPick === 'US'"><ul>
+                    <li>Totals, Spending and Performance add up in US dollars. Accounts in USD count; accounts kept in CAD stay listed but are left out of the totals.</li>
+                    <li>Coinbase, buying, Taxes and Copilot Money come back with the data and settings they had. Recurring buys that were on start running again.</li>
+                    <li>Amounts you typed in yourself stay as you entered them. They are not converted.</li>
+                  </ul></template>
+                  <p class="rg-err" x-show="regErr" x-cloak x-text="regErr"></p>
+                  <div class="flex gap-2">
+                    <button class="btn btn-primary" :disabled="regBusy" @click="saveCountry()" x-text="regBusy ? 'Switching…' : (regPick === 'CA' ? 'Switch to Canada' : 'Switch to the United States')"></button>
+                    <button class="btn btn-ghost" :disabled="regBusy" @click="regPick = '{{ R.code }}'; regErr = ''">Keep {{ R.name }}</button>
+                  </div>
+                </div>
+              </section>
+            </div>
             <div x-show="setTab === 'appearance'" class="space-y-8 settings-pane">
               <div><div class="settings-h">Appearance</div><p class="settings-p">How the app looks on {{ P.this_machine }}.</p></div>
               <section>
@@ -1881,6 +1944,7 @@
     </div>
   </div>
 
+  {% if R.has("coinbase") %}
   <!-- Trade slide-over: buy, recurring buys, receive, send, activity -->
   <div x-show="trOpen" x-cloak class="fixed inset-0 z-40" @keydown.escape.window="trOpen && closeTrade()">
     <div class="absolute inset-0 bg-black/55 backdrop-blur-[6px]" @click="closeTrade()"
@@ -2316,6 +2380,7 @@
       </div>
     </aside>
   </div>
+  {% endif %}
 
   <!-- Update now: progress, from download to restart (help.js installUpdate) -->
   <div class="stopped-screen" x-show="updRun" x-cloak x-transition.opacity role="dialog" aria-modal="true" aria-label="Updating Coldbook">
