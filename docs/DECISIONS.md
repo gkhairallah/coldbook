@@ -353,3 +353,23 @@ One setting, `region` (US or CA), asked on the welcome page of a new install and
 - Accounts in another currency are still listed and left out of totals, as before; in Canada that includes US dollar accounts.
 - Amounts the user typed (costs, estimates, property values) are not converted by a switch, and Settings says so.
 - New code that adds up money must use `fx.HomePrices` and `region.currency()`, and a new part that only works in one country needs a `region` feature.
+
+## ADR-022: Setup guide and guided tour
+
+**Date:** 2026-12-21 · **Status:** Accepted · **Owner:** Maintainer
+
+### Context
+The app has grown to six pages, many kinds of accounts and several plugins, and a new install opened on an empty dashboard that only suggested connecting a Ledger.
+
+### Alternatives Considered
+- A tour library (Shepherd, Driver.js): one more dependency to vendor, and none of them carries a tour across pages by itself.
+- One combined flow: mixes entering data with explaining pages, and can't be repeated later.
+- A video or a long help page: goes out of date with every release.
+
+### Decision
+Two separate things. The setup guide (`/setup`) opens once after the disclaimer on a new install, asks what to track and shows only those steps. It calls the same routes as Settings and Accounts, so validation, step-up and key storage are the same, and never turns buying on. Its place is one `setting` row, `setup:guide`. The tour is a small script (`tour.js`) that spotlights `data-tour` anchors across pages, keeps its place in `sessionStorage` and only reads. On an empty install it offers demo mode, so there is something to see.
+
+### Consequences
+- Renaming or removing an anchor breaks a test instead of the tour.
+- Steps for parts hidden in Canada are left out of both.
+- New features need a tour step to be found there; nothing adds one automatically.

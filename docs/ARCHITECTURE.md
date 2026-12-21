@@ -46,6 +46,7 @@ data/backups/            Reset backups and weekly automatic backups (app/service
 - `app.js` — dashboard, Settings, sync polling; `trade.js` — buys, recurring buys, sends, moves
 - `accounts.js`, `import-wizard.js`, `pickers.js`, `pills.js` — Accounts page, import wizard, category and tag pickers
 - `spending.js`, `performance.js`, `tax.js` — report pages; `lock.js`, `login.js`, `webauthn.js`, `security.js` — login lock and passkeys
+- `setup.js` (`/setup`, first-run setup guide; saves through the same routes as Settings and Accounts), `tour.js` — the guided tour, whose steps point at `data-tour` anchors in the templates
 - `_asset_version()` in `app/api/routes.py` — cache-busting version for every static file
 
 ### Backend API

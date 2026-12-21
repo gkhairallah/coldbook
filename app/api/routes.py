@@ -524,7 +524,7 @@ def _asset_version() -> str:
     static = ROOT / "app" / "static"
     files = [static / f for f in ("css/app.css", "js/app.js", "js/tax.js", "js/performance.js", "js/spending.js", "js/budgets.js", "js/accounts.js", "js/import-wizard.js", "js/pills.js", "js/pickers.js", "js/trade.js", "js/theme.js", "js/assets.js", "js/ownership.js", "js/help.js", "js/motion.js",
                                               "js/lock.js", "js/mobile-nav.js", "js/phone.js", "js/plaid.js", "js/webauthn.js", "js/login.js", "js/security.js",
-                                              "js/assistant.js")]
+                                              "js/assistant.js", "js/setup.js", "js/tour.js", "js/demo.js", "js/welcome.js")]
     return str(max(int(f.stat().st_mtime) for f in files if f.exists()))
 
 

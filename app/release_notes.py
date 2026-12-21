@@ -13,6 +13,20 @@ ROOT = Path(__file__).resolve().parent.parent
 
 RELEASES: list[dict] = [
     {
+        "version": "0.19.0",
+        "build": 63,
+        "date": "2026-12-21",
+        "title": "A guided tour and a setup guide",
+        "highlights": [
+            ("Guided tour", "A walk through every page: it points at each part and says what it's for. Start it from Help → Getting started, all at once or one page at a time."),
+            ("Setup guide", "A new install now opens a step-by-step guide. Tick what you want to track, such as hardware wallets, Coinbase, bank accounts, a home, metals or a business, and it takes you through only those. Skip any step, stop, and pick up later where you were."),
+            ("Try it with sample data", "Before you've added anything, the tour offers made-up sample data, so there's something to look at. Your own data stays separate."),
+        ],
+        "fixes": [
+            "Home's first card now helps with every kind of account, not only a Ledger.",
+        ],
+    },
+    {
         "version": "0.18.0",
         "build": 62,
         "date": "2026-12-21",

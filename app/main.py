@@ -16,6 +16,7 @@ from starlette.concurrency import run_in_threadpool
 from app import scheduler
 from app.api.routes import router
 from app.api.settings import router as settings_router
+from app.api.setup import router as setup_router
 from app.api.tax import router as tax_router
 from app.api.networth import router as networth_router
 from app.api.history import router as history_router
@@ -254,6 +255,7 @@ app.include_router(data_router)
 app.include_router(ownership_router)
 app.include_router(demo_router)
 app.include_router(region_router)
+app.include_router(setup_router)  # the setup guide (/setup) for a new install
 
 
 @app.exception_handler(RequestValidationError)

@@ -31,10 +31,12 @@ def is_open(path: str) -> bool:
 def welcome(request: Request, next: str | None = None, s: Session = Depends(get_session)):
     from app.api.routes import _asset_version
 
+    first = ask_region(s)
     return templates.TemplateResponse(request, "welcome.html", {
         "v": _asset_version(), "terms": legal.TERMS, "points": legal.ACCEPT_POINTS,
-        "version": legal.TERMS_VERSION, "accepted": terms.accepted(), "next": _safe_next(next),
-        "ask_region": ask_region(s)})
+        "version": legal.TERMS_VERSION, "accepted": terms.accepted(),
+        "next": "/setup" if first else _safe_next(next),  # a new install goes on to the setup guide
+        "ask_region": first})
 
 
 @router.get("/api/terms")

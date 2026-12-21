@@ -23,6 +23,7 @@
   const US_ONLY = document.documentElement.dataset.region === "CA" ? ["coinbase", "trade", "taxes"] : [];
 
   window.HelpMixin = () => ({
+    tourParts: window.ColdbookTour ? window.ColdbookTour.parts() : [],  // tour.js: the tour by part
     helpOpen: false, helpTab: "start", helpTabs: TABS.filter((t) => !US_ONLY.includes(t.id)), about: null,
     seenBuild: +(localStorage.getItem("seenBuild") || 0),
 
