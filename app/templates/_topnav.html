@@ -41,9 +41,9 @@
         <svg x-show="discreet" x-cloak viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M10.6 5.1A10.8 10.8 0 0 1 12 5c6.5 0 10 7 10 7a17.6 17.6 0 0 1-2.6 3.6M6.6 6.6A17.4 17.4 0 0 0 2 12s3.5 7 10 7a10.6 10.6 0 0 0 5.4-1.5"/><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2"/><path d="m3 3 18 18"/></svg>
       </button>
       {% if _dash %}
-      <button type="button" class="tb-ico help-btn" @click="openHelp()" aria-label="Help and What's New" :title="helpUnseen() ? 'Help · see what\'s new in this version' : 'Help and What\'s New'">
+      <button type="button" class="tb-ico help-btn" @click="openHelp()" aria-label="Help and What's New" :title="updBanner() ? 'Help · a new version is available' : helpUnseen() ? 'Help · see what\'s new in this version' : 'Help and What\'s New'">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M9.5 9a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .9-1 1.6v.6"/><path d="M12 17h.01"/></svg>
-        <span class="help-dot" x-show="helpUnseen()" x-cloak></span>
+        <span class="help-dot" x-show="updBanner() || helpUnseen()" x-cloak></span>
       </button>
       {% else %}
       <a class="tb-ico" href="/#help/{{ nav_help or 'start' }}" aria-label="Help for this page" title="How this page works">

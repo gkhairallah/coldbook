@@ -23,11 +23,45 @@
     helpOpen: false, helpTab: "start", helpTabs: TABS, about: null,
     seenBuild: +(localStorage.getItem("seenBuild") || 0),
 
+    updBusy: false, updErr: "", updHidden: localStorage.getItem("updateHidden") || "",
+
     async loadAbout() {
       if (this.about) return this.about;
       try { this.about = await (await fetch("/api/about")).json(); } catch (_) { this.about = null; }
+      if (!this._aboutAt) document.addEventListener("visibilitychange", () => this.refreshAbout());
+      this._aboutAt = Date.now();
       return this.about;
     },
+    // The app can stay open for days: look again (at what the server already knows) on coming back to it.
+    async refreshAbout() {
+      if (document.hidden || Date.now() - this._aboutAt < 6 * 3600e3) return;
+      this._aboutAt = Date.now();
+      try { const r = await fetch("/api/about"); if (r.ok) this.about = await r.json(); } catch (_) {}
+    },
+
+    // ---- a newer version (app/services/updates.py) ----
+    updAvailable() { return !!this.about?.update?.available; },
+    updBanner() { return this.updAvailable() && this.updHidden !== this.about.update.latest; },
+    hideUpdate() {
+      this.updHidden = this.about.update.latest;
+      localStorage.setItem("updateHidden", this.updHidden);
+    },
+    updText() {
+      const u = this.about?.update;
+      if (!u) return "";
+      if (u.available) return `Version ${u.latest} is available. You have ${u.current}.`;
+      if (!u.checked) return "Not checked yet.";
+      const when = new Date(u.checked).toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
+      return `You have the latest version, ${u.current}. Checked ${when}.`;
+    },
+    async _updCall(method, url, body) {
+      this.updBusy = true; this.updErr = "";
+      try { this.about.update = await this.send(method, url, body); }
+      catch (e) { this.updErr = e.message; }
+      this.updBusy = false;
+    },
+    checkUpdates() { return this._updCall("POST", "/api/updates/check"); },
+    toggleUpdates() { return this._updCall("PUT", "/api/updates", { on: !this.about.update.on }); },
     // A dot on the Help button until you've opened What's New for this build.
     helpUnseen() { return !!this.about && this.about.build > this.seenBuild; },
     markSeen() {

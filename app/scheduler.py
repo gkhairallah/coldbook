@@ -84,6 +84,21 @@ def run_auto_backup() -> None:
         log.exception("Automatic backup failed")
 
 
+def run_update_check() -> None:
+    """Ask GitHub for the latest version, at most about once a day and only while the check is on
+    (app/services/updates.py). A failure stays quiet: the next run tries again."""
+    from app.services import updates
+
+    try:
+        with Session(get_engine()) as s:
+            if updates.due(s):
+                updates.check(s)
+    except updates.UpdateError as exc:
+        log.info("Update check failed: %s", exc)
+    except Exception:
+        log.exception("Update check failed")
+
+
 def trigger_property_refresh_async() -> None:
     threading.Thread(target=run_property_refresh, name="property-refresh", daemon=True).start()
 
@@ -155,6 +170,9 @@ def start() -> None:
     # Weekly backup: checked a few minutes after start, then daily; it only copies when a week has passed.
     scheduler.add_job(run_auto_backup, "interval", hours=24, id="auto_backup", max_instances=1, coalesce=True,
                       replace_existing=True, next_run_time=datetime.now(timezone.utc) + timedelta(minutes=3))
+    # New version? Looked at a minute after start, then every 6 hours; it only asks when a day has passed.
+    scheduler.add_job(run_update_check, "interval", hours=6, id="update_check", max_instances=1, coalesce=True,
+                      replace_existing=True, next_run_time=datetime.now(timezone.utc) + timedelta(minutes=1))
     # History: shortly after start (also rebuilds the past once), then every few hours; each run updates the
     # day's rows in place, so the last one before midnight is what the day keeps.
     scheduler.add_job(run_history_snapshot, "interval", hours=3, id="history_snapshot", max_instances=1,

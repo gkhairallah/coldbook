@@ -529,7 +529,7 @@
 
     <footer class="app-foot">
       <span>Computed on {{ P.this_machine }} from your synced history · nothing leaves this computer unless you export it</span>
-      <a class="ver-link" href="/#help/whatsnew" x-show="about" x-cloak title="What's New in this version" x-text="about ? `Version ${about.version} · build ${about.build}` : ''"></a>
+      <a class="ver-link" href="/#help/whatsnew" x-show="about" x-cloak :title="about?.update?.available ? `Version ${about.update.latest} is available` : `What's New in this version`"><span x-text="about ? `Version ${about.version} · build ${about.build}` : ''"></span><span class="ver-new" x-show="about?.update?.available" x-cloak>Update</span></a>
     </footer>
   </div>
 

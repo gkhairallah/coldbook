@@ -177,6 +177,10 @@ limits how fast it can be queried. After that, **Settings → Sync and data** se
 
 ### Updating to a new version
 
+Once a day the app asks GitHub for the latest version number (nothing about you or your data is sent). When
+there's a newer one, the dashboard shows a notice, and **Help → What's New** has the download and these steps.
+You can turn the check off in **Settings → Sync and data → Updates**. Nothing is installed by itself.
+
 You don't copy any files by hand. The new download unzips into its own folder (its name changes with each
 release), and its installer copies the new version into the folder you already use.
 

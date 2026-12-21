@@ -13,6 +13,17 @@ ROOT = Path(__file__).resolve().parent.parent
 
 RELEASES: list[dict] = [
     {
+        "version": "0.16.0",
+        "build": 59,
+        "date": "2026-12-21",
+        "title": "Know when there's an update",
+        "highlights": [
+            ("New version notice", "When a newer Coldbook is out, Home says so, and Help → What's New shows the download and the steps to update. Close the notice and it stays away until the next version."),
+            ("Checked once a day, off if you like", "The app asks GitHub for the latest version number, sending nothing about you or your data, and never installs anything by itself. Settings → Sync and data → Updates has a switch and Check now."),
+        ],
+        "fixes": [],
+    },
+    {
         "version": "0.15.0",
         "build": 58,
         "date": "2026-12-21",
