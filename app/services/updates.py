@@ -2,8 +2,8 @@
 
 The request is a plain GET of the public releases page of the project: no account, no identifier, not even the
 version you run (the comparison happens here). It can be turned off in Settings → Sync and data (`update:check` =
-"0"). Nothing is downloaded or installed: the app only says that a release exists and links to it. Links are built
-here or checked against the project's own address, so an odd answer can't send you elsewhere. Demo mode never checks.
+"0"). Checking downloads and installs nothing; that takes Update now (app/services/updater.py). Links are built here or
+checked against the project's own address, so an odd answer can't send you elsewhere. Demo mode never checks.
 """
 from __future__ import annotations
 
@@ -63,7 +63,7 @@ def _cached(s: Session) -> dict:
 
 
 def fetch(transport: httpx.BaseTransport | None = None) -> dict:
-    """The latest release: {version, published, download}. `download` is the zip, when the release has one."""
+    """The latest release: {version, published, download, sha256}. The last two are the zip's, when there is one."""
     try:
         with httpx.Client(timeout=httpx.Timeout(15.0, connect=8.0), transport=transport, follow_redirects=True,
                           headers={"Accept": "application/vnd.github+json", "User-Agent": "Coldbook"}) as c:
@@ -75,7 +75,7 @@ def fetch(transport: httpx.BaseTransport | None = None) -> dict:
         d = r.json()
         num = parse(d.get("tag_name"))
         assets = d.get("assets") or []
-        zips = [a["browser_download_url"] for a in assets
+        zips = [(a["browser_download_url"], str(a.get("digest") or "")) for a in assets
                 if str(a.get("browser_download_url", "")).startswith(f"{SITE}/download/") and a["browser_download_url"].endswith(".zip")]
         published = str(d.get("published_at") or "")[:10]
     except httpx.HTTPError as exc:
@@ -84,7 +84,8 @@ def fetch(transport: httpx.BaseTransport | None = None) -> dict:
         raise UpdateError("GitHub's answer couldn't be read. Try again later.") from exc
     if num is None:
         raise UpdateError("GitHub's answer couldn't be read. Try again later.")
-    return {"version": ".".join(map(str, num)), "download": zips[0] if zips else None,
+    return {"version": ".".join(map(str, num)), "download": zips[0][0] if zips else None,
+            "sha256": zips[0][1][7:] if zips and re.fullmatch(r"sha256:[0-9a-f]{64}", zips[0][1]) else None,
             "published": published if re.fullmatch(r"\d{4}-\d\d-\d\d", published, re.ASCII) else None}
 
 

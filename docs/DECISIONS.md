@@ -311,3 +311,24 @@ Releases are published on GitHub, but nothing in the app said that one was out.
 - GitHub sees the computer's internet address once a day, disclosed in Help, the README and the website.
 - The notice appears only once the release is published (tag pushed), not when a change is merged.
 - A copy newer than the latest release shows no notice.
+
+## ADR-020: Update now
+
+**Date:** 2026-12-21 · **Status:** Accepted, replaces the notify-only part of ADR-019 · **Owner:** Maintainer
+
+### Context
+Updating meant downloading, unzipping and running the installer. ADR-019 left one-click updates out because the server would run downloaded code in an app that holds exchange keys.
+
+### Alternatives Considered
+- Run the installer from the app: it asks questions in a terminal, and it has no way back when a release doesn't start.
+- Update by itself in the background: a bad release would reach everyone unasked.
+
+### Decision
+Update now (`app/services/updater.py`) runs only on a click, with step-up, on the computer itself, and never in demo mode or a git checkout. The zip must come from this project's releases and match the SHA-256 that GitHub's API lists. It is unpacked from an allow-list of names, its libraries are fetched by `uv sync --frozen` (hashes in `uv.lock`), and it is loaded once with sample data, all while the old version runs. A separate standard-library process (`update_helper.py`) then waits for the server to stop, copies the database to `data/backups/`, swaps the files, sets `.venv` aside and rebuilds it when the lock file changed, starts the server and waits for it to answer as the new version. Any failure puts files, libraries and database back. `data/updates/pending.json` keeps the server from starting on half-swapped files (`app/__init__.py`) and holds the trade tick until the new version is confirmed, so undoing never loses the record of an order.
+
+### Consequences
+- The checksum proves the download is intact and is what GitHub serves. It does not protect against someone who can publish releases to the repository; that account is the trust anchor, as it is for the installer download.
+- The app icon, shortcut and login item are still the installer's: when their scripts change, the app asks to run it once.
+- Files the new version no longer has are left in place, as the installer does.
+- The replaced files stay in `data/updates/previous/` until the next update.
+- The server ends with exit code 0 when asked to stop, so launchd doesn't restart it.

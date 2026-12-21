@@ -60,6 +60,40 @@
       catch (e) { this.updErr = e.message; }
       this.updBusy = false;
     },
+    // ---- Update now: the server downloads, checks, swaps and restarts; this page follows along ----
+    updRun: null, updSeen: localStorage.getItem("updateSeen") || "",
+    async installUpdate() {
+      if (this.updRun && !this.updRun.error) return;
+      try { await this.send("POST", "/api/updates/install"); }
+      catch (e) { this.updRun = { step: "", error: e.message }; return; }
+      this.updRun = { step: "Downloading", error: null };
+      const t0 = Date.now();
+      let down = false;
+      while (this.updRun && !this.updRun.error) {
+        await new Promise((r) => setTimeout(r, 1000));
+        let j = null;
+        try { const r = await fetch("/api/updates/install", { cache: "no-store" }); if (r.ok) j = await r.json(); else if (r.status === 401) { location.replace("/"); return; } } catch (_) {}  // locked meanwhile: sign in, and Home shows how it went
+        if (!j) { down = true; this.updRun.step = "Restarting"; }
+        else if (j.state === "failed") this.updRun.error = j.error;
+        else if (j.state === "idle") { location.replace("/"); return; }  // a fresh server: the new version, or the old one again
+        else this.updRun.step = j.step;
+        if (Date.now() - t0 > 30 * 60e3 && !this.updRun.error)
+          this.updRun.error = down ? "Coldbook hasn't come back yet. Open it from its icon; details are in data/updates/update.log." : "This is taking too long. Details are in data/app.log.";
+      }
+    },
+    updNote() {
+      const u = this.about?.update?.last;
+      if (!u || u.at === this.updSeen) return null;
+      if (u.state === "ok") {
+        if (u.to !== this.about.version) return null;
+        return { ok: true, title: `Coldbook is now ${u.to}`,
+          text: u.installer ? "One more step: double-click Install Coldbook in the app's folder. This release also updates the app icon or the start at log in." : "Your database was backed up first." };
+      }
+      if (u.state === "undone") return { title: `The update to ${u.to} didn't work`, text: `${u.message} Coldbook went back to ${u.from}, with your data as it was.` };
+      if (u.state === "failed") return { title: `The update to ${u.to} didn't happen`, text: `${u.message} Nothing was changed.` };
+      return { title: "The update didn't finish", text: `${u.message} Download the latest version and run Install Coldbook to repair the app. Your database is backed up in data/backups.` };
+    },
+    closeUpdNote() { this.updSeen = this.about.update.last.at; localStorage.setItem("updateSeen", this.updSeen); },
     checkUpdates() { return this._updCall("POST", "/api/updates/check"); },
     toggleUpdates() { return this._updCall("PUT", "/api/updates", { on: !this.about.update.on }); },
     // A dot on the Help button until you've opened What's New for this build.

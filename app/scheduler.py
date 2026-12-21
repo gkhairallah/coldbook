@@ -107,8 +107,10 @@ def run_trade_tick() -> None:
     """Every minute: follow open buys and sends, and run DCA plans that are due. Uses only the
     Trade / Transfer keys; does nothing when neither is saved."""
     from app.services import accounts as acc
-    from app.services import trading, transfers
+    from app.services import trading, transfers, updater
 
+    if updater.on_probation():  # just updated, not confirmed yet: the next tick follows in a minute
+        return
     try:
         can_trade = bool(trading.trade_portfolios())
         if not (can_trade or acc.write_credentials("transfer")):

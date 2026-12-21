@@ -89,7 +89,7 @@ Derived tables are dropped and rebuilt by the next sync when `SCHEMA_VERSION` ri
 - **Coinbase public rates and Exchange candles, mempool.space prices** — current, hourly and daily prices, cached in `pricecache`
 - **RentCast (optional key), FHFA HPI CSV** — property estimates; **xaus.com** — gold and silver spot (PAXG fallback)
 - **Anthropic Messages API** — AI import helper plugin (only on button press) and Ask Coldbook plugin (each question; read-only tools, results scrubbed by `plugins/assistant/privacy.py`), user's own key
-- **GitHub releases API** — the latest version number, about once a day, no identifiers (`app/services/updates.py`); can be turned off
+- **GitHub releases API** — the latest version number, about once a day, no identifiers (`app/services/updates.py`); can be turned off. The release zip is downloaded only on Update now (`app/services/updater.py`, swapped in by the stand-alone `update_helper.py`)
 - **Tailscale CLI** — phone access plugin only: reads status and turns `tailscale serve` on or off
 
 **Integration Points:**
