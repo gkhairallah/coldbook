@@ -238,6 +238,7 @@ Items carry a short code (`metalitem.location`). The list of codes is the `setti
 | 015 | Metals location names in the OS keychain | Accepted |
 | 016 | Metals invoice documents inside the database | Accepted |
 | 017 | Chat assistant through read-only tools | Accepted |
+| 018 | Unlock with this Mac through LocalAuthentication | Accepted |
 
 ## ADR-016: Metals invoice documents inside the database
 
@@ -276,3 +277,18 @@ An optional plugin (`app/plugins/assistant`), off by default, with the user's ow
 - New tools must go through `privacy.clean` and the leak test in `tests/test_assistant.py`.
 - Conversations are user data (`assistantconversation`, `assistantmessage`), trimmed by the retention setting and removed by Reset Database.
 - Making changes later will be proposals the user applies through the existing endpoints, never direct writes; money-moving actions stay out of reach.
+
+## ADR-018: Unlock with this Mac through LocalAuthentication
+
+**Date:** 2026-12-21 · **Status:** Accepted · **Owner:** Maintainer
+
+### Context
+Passkeys live in iCloud Keychain, and macOS never accepts an Apple Watch for them: with the lid closed it asks for the Mac's password. Other Mac apps offer the Watch's double-click because they ask macOS directly through LocalAuthentication.
+
+### Decision
+An opt-in setting (`prefs.mac_unlock` in `data/auth.json`, off by default; turning it on needs step-up) adds "Unlock with this Mac" to the lock screen and to Confirm it's you. `POST /api/auth/mac` makes the server call `LAContext.evaluatePolicy` with `LAPolicyDeviceOwnerAuthentication` (Touch ID, Apple Watch or the Mac's password) through `pyobjc-framework-LocalAuthentication`, a Mac-only dependency (`app/services/mac_unlock.py`). Only from a browser on the Mac itself: refused over phone access and for any request carrying Tailscale serve's forwarding headers, because the prompt appears on the Mac. One prompt at a time, withdrawn after 90 seconds; the wrong-password wait still applies. A cancelled prompt is not counted as a wrong try (macOS keeps its own limits).
+
+### Consequences
+- The prompt names Python, the program the server runs in, not Coldbook.
+- A release that adds the library needs the installer re-run; until then the setting explains that.
+- Windows Hello has no equivalent here yet.

@@ -2901,3 +2901,7 @@ html.light .ask-sent { background: rgb(0 0 0 / 0.3); }
 .ask-auth-text { flex: 1; min-width: 0; line-height: 1.35; }
 .ask-auth-btn { flex: none; height: 30px; padding: 0 12px; border-radius: 9px; font-weight: 600; font-size: 12.5px; background: var(--color-fg); color: var(--color-ink-0); }
 .ask-auth-btn:disabled { opacity: .6; }
+
+/* Unlock with this Mac: second button under the passkey on the lock screen and in Confirm it's you */
+.lk-wide:not([hidden]) + .lk-wide, .login-wide:not([hidden]) + .login-mac { margin-top: 8px; }
+.login-fine.login-mac-fine { margin-top: 8px; }

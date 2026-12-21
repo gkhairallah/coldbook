@@ -1470,6 +1470,24 @@
                 </div>
               </section>
 
+              {% if P.os == "mac" %}
+              <section x-show="sec.mac && sec.mac.offered" x-cloak>
+                <div class="eyebrow mb-3">Unlock with this Mac</div>
+                <div class="rounded-2xl border border-line bg-white/[0.02]">
+                  <div class="p-4 flex items-center gap-3">
+                    <div class="flex-1">
+                      <div class="text-[13.5px] font-semibold">Let the Mac approve</div>
+                      <div class="text-[12px] text-fg-3">Adds an Unlock with this Mac button to the lock screen and to Confirm it's you. macOS then asks for Touch ID, a double-click on your Apple Watch when the lid is closed, or your Mac's password. Passkeys can't use the Apple Watch: macOS asks for the Mac's password instead.</div>
+                    </div>
+                    <button type="button" role="switch" class="switch" :aria-checked="sec.prefs.mac_unlock ? 'true' : 'false'" aria-label="Unlock with this Mac" :disabled="!sec.prefs.mac_unlock && !(sec.mac.available && sec.mac.here)" @click="savePrefs({ mac_unlock: !sec.prefs.mac_unlock })"></button>
+                  </div>
+                  <p class="px-4 pb-4 -mt-1 text-[12px] text-fg-3" x-show="!sec.mac.here" x-cloak>Works only in a browser on the Mac itself, never from your phone, because the prompt appears on the Mac.</p>
+                  <p class="px-4 pb-4 -mt-1 text-[12px] text-fg-3" x-show="sec.mac.here && !sec.mac.available" x-cloak>This Mac can't show the prompt yet. Run Install Coldbook again (it adds a small macOS library), then come back here.</p>
+                  <p class="px-4 pb-4 -mt-1 text-[12px] text-fg-3" x-show="sec.mac.available">For the Apple Watch, turn on Apple Watch in System Settings → Touch ID &amp; Password. The prompt names Python, the program Coldbook runs in.</p>
+                </div>
+              </section>
+              {% endif %}
+
               <section>
                 <div class="eyebrow mb-3">Password</div>
                 <div class="rounded-2xl border border-line bg-white/[0.02] p-4 space-y-3">

@@ -34,7 +34,7 @@ BYPASS = False
 COOKIE = "cd_session"
 LAUNCHER_HEADER = "x-launcher-token"
 IDLE_CHOICES = (1, 5, 15, 30, 60)
-DEFAULT_PREFS = {"autolock": True, "idle_minutes": 15, "lock_on_sleep": True}
+DEFAULT_PREFS = {"autolock": True, "idle_minutes": 15, "lock_on_sleep": True, "mac_unlock": False}
 STEP_UP_SECONDS = 5 * 60          # buys, sends, key changes: confirm again after 5 minutes
 MAX_SESSION_LOCKING = 12 * 3600   # with auto-lock on: sign in again at least every 12 hours
 MAX_SESSION_NO_LOCK = 30 * 86400  # with auto-lock off
@@ -161,7 +161,8 @@ def set_remote(enabled: bool | None = None, hosts: list[str] | None = None) -> d
         return {"enabled": bool(r["enabled"]), "hosts": list(r["hosts"])}
 
 
-def set_prefs(autolock: bool | None = None, idle_minutes: int | None = None, lock_on_sleep: bool | None = None) -> dict:
+def set_prefs(autolock: bool | None = None, idle_minutes: int | None = None, lock_on_sleep: bool | None = None,
+              mac_unlock: bool | None = None) -> dict:
     with _lock:
         d = _load()
         p = d["prefs"]
@@ -173,6 +174,8 @@ def set_prefs(autolock: bool | None = None, idle_minutes: int | None = None, loc
             p["idle_minutes"] = idle_minutes
         if lock_on_sleep is not None:
             p["lock_on_sleep"] = bool(lock_on_sleep)
+        if mac_unlock is not None:
+            p["mac_unlock"] = bool(mac_unlock)
         _save(d)
         return dict(p)
 
@@ -183,6 +186,8 @@ def weakens(new: dict) -> bool:
     if new.get("autolock") is False and cur["autolock"]:
         return True
     if new.get("idle_minutes") is not None and new["idle_minutes"] > cur["idle_minutes"]:
+        return True
+    if new.get("mac_unlock") and not cur["mac_unlock"]:  # a new way in
         return True
     return new.get("lock_on_sleep") is False and cur["lock_on_sleep"]
 
@@ -613,6 +618,17 @@ def passkey_login(credential: dict, rp_id: str, origin: str) -> str:
         token = _new_session(d)
         _save(d)
         return token
+
+
+def mac_confirmed(purpose: str) -> str | None:
+    """After macOS approved (Unlock with this Mac): a new session for "login", nothing for "reauth"."""
+    with _lock:
+        d = _load()
+        _succeeded(d)
+        token = _new_session(d) if purpose == "login" else None
+        _save(d)
+    log.info("Unlocked with this Mac (%s)", purpose)
+    return token
 
 
 # ---------------------------------------------------------------- launcher

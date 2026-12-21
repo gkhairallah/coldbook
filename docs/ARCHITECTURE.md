@@ -115,8 +115,8 @@ Derived tables are dropped and rebuilt by the next sync when `SCHEMA_VERSION` ri
 
 - **Host allow-list:** `localhost`, `127.0.0.1`, `::1`; plus, while the phone access plugin is on, this computer's own Tailscale name and names the user allows. Blocks DNS rebinding.
 - **CSRF guard:** non-GET requests need the app header (`X-Requested-With: coldbook` or htmx's `HX-Request`) and a same-origin `Origin` when one is sent.
-- **Login lock:** Argon2id password (12+ characters) and optional passkeys (WebAuthn), stored in `data/auth.json`; session cookie `cd_session` (HttpOnly, SameSite=Strict; stored hashed); auto-lock after idle (default 15 min) or on sleep; growing waits after 5 wrong tries; one-time recovery code; `scripts/reset_login.sh` clears the login from a terminal.
-- **Step-up:** buys, sends, moves, key changes, turning trading on and leaving demo mode need a password or passkey confirmed within 5 minutes.
+- **Login lock:** Argon2id password (12+ characters) and optional passkeys (WebAuthn), stored in `data/auth.json`; session cookie `cd_session` (HttpOnly, SameSite=Strict; stored hashed); auto-lock after idle (default 15 min) or on sleep; growing waits after 5 wrong tries; one-time recovery code; `scripts/reset_login.sh` clears the login from a terminal. On a Mac, opt-in "Unlock with this Mac" asks macOS directly (LocalAuthentication: Touch ID, Apple Watch or the Mac's password, `services/mac_unlock.py`), only from a browser on the Mac.
+- **Step-up:** buys, sends, moves, key changes, turning trading on and leaving demo mode need a password, passkey or (if on) the Mac's approval within 5 minutes.
 - **Launcher token:** the local launcher may call `GET /api/server` and `POST /api/server/stop` with a token from `data/`.
 - Single user: there are no roles. "Ownership" is a reporting view, not an access control.
 

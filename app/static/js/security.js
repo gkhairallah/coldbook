@@ -1,4 +1,4 @@
-// Settings → Security: auto-lock, password, passkeys, recovery code. Merged into the dashboard component.
+// Settings → Security: auto-lock, password, passkeys, Unlock with this Mac, recovery code. Merged into the dashboard component.
 (function () {
   const H = { "X-Requested-With": "coldbook", "Content-Type": "application/json" };
   const call = async (method, url, body) => {
@@ -29,8 +29,11 @@
       this.sec.prefs = { ...this.sec.prefs, ...patch }; // feels instant; rolled back on error
       try {
         this.sec = await call("PUT", "/api/auth/settings", patch);
-        if (window.CDLock) window.CDLock.setPrefs(this.sec.prefs);
-        this.notify(patch.autolock === false ? "Auto-lock is off" : "Saved");
+        if (window.CDLock) {
+          window.CDLock.setPrefs(this.sec.prefs);
+          if (window.CDLock.setMacUnlock) window.CDLock.setMacUnlock(this.sec.prefs.mac_unlock && this.sec.mac && this.sec.mac.available && this.sec.mac.here);
+        }
+        this.notify(patch.autolock === false ? "Auto-lock is off" : patch.mac_unlock === true ? "Unlock with this Mac is on" : "Saved");
       } catch (e) { this.sec.prefs = before; this.notify(e.message); }
     },
     idleLabel(m) { return m === 60 ? "1 hour" : m + " min"; },

@@ -13,6 +13,18 @@ ROOT = Path(__file__).resolve().parent.parent
 
 RELEASES: list[dict] = [
     {
+        "version": "0.15.0",
+        "build": 58,
+        "date": "2026-12-21",
+        "title": "Unlock with your Apple Watch",
+        "highlights": [
+            ("Unlock with this Mac", "A new choice in Settings → Security. Once it's on, the lock screen and Confirm it's you get an Unlock with this Mac button, and macOS approves it the way other Mac apps do: Touch ID, a double-click on your Apple Watch's side button when the lid is closed, or your Mac's password. Passkeys can't use the Apple Watch (macOS asks for the Mac's password for them), so this is the way to unlock with the Watch."),
+            ("Only on the Mac itself", "The button works only in a browser on the Mac, never from your phone, because the prompt appears on the Mac. It's off until you turn it on."),
+            ("Run the installer once", "This update adds a small macOS library, so run Install Coldbook again after updating. Until then the new setting says so."),
+        ],
+        "fixes": [],
+    },
+    {
         "version": "0.14.5",
         "build": 57,
         "date": "2026-12-20",
