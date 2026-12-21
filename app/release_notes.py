@@ -13,6 +13,17 @@ ROOT = Path(__file__).resolve().parent.parent
 
 RELEASES: list[dict] = [
     {
+        "version": "0.15.1",
+        "build": 59,
+        "date": "2026-12-21",
+        "title": "Clearer sends in Activity",
+        "highlights": [
+            ("See where a send stands", "A send Coinbase is still clearing now says so in Trade → Activity. If it is still clearing after 10 minutes, Activity reminds you that Coinbase may be waiting for you to verify your identity by email or in its app, since Coinbase doesn't tell the app about that check."),
+            ("Open the send on the blockchain", "Once Coinbase broadcasts a send, its Activity entry links to it on the block explorer (mempool.space for Bitcoin) and shows the start and end of the transaction id."),
+        ],
+        "fixes": [],
+    },
+    {
         "version": "0.15.0",
         "build": 58,
         "date": "2026-12-21",
