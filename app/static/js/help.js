@@ -72,7 +72,7 @@
       while (this.updRun && !this.updRun.error) {
         await new Promise((r) => setTimeout(r, 1000));
         let j = null;
-        try { const r = await fetch("/api/updates/install", { cache: "no-store" }); if (r.ok) j = await r.json(); } catch (_) {}
+        try { const r = await fetch("/api/updates/install", { cache: "no-store" }); if (r.ok) j = await r.json(); else if (r.status === 401) { location.replace("/"); return; } } catch (_) {}  // locked meanwhile: sign in, and Home shows how it went
         if (!j) { down = true; this.updRun.step = "Restarting"; }
         else if (j.state === "failed") this.updRun.error = j.error;
         else if (j.state === "idle") { location.replace("/"); return; }  // a fresh server: the new version, or the old one again
