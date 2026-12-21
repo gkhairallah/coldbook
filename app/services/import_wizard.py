@@ -55,7 +55,7 @@ from sqlmodel import Session, select
 from app.config import get_settings
 from app.models import ImportRecipe, LedgerAccount, utcnow
 from app.services import ledger as book
-from app.services import ofx
+from app.services import ofx, region
 from app.services import workbook as wb
 from app.services.workbook import WorkbookError, _blank, _key, _norm, _text
 
@@ -620,7 +620,7 @@ class _Run:
             return self.made[k]["category"]
         cat = hint or guess_type(name) or default
         r = {"_row": row, "name": name[:80], "type": wb.ACCOUNT_TYPES[cat], "category": cat, "institution": None,
-             "currency": "USD", "opening_balance": None, "opening_date": None, "owner": None, "notes": None, **more}
+             "currency": region.currency(), "opening_balance": None, "opening_date": None, "owner": None, "notes": None, **more}
         self.made[k] = r
         self.tables["accounts"].rows.append(r)
         self.tables["accounts"].present = True
@@ -743,10 +743,10 @@ class _Run:
                 if cat is None:
                     fail("type", f'"{kind_text[:40]}" isn\'t a type of account Coldbook knows. The account was added as Other; '
                          "change its type afterwards if that's wrong.", "warning")
-            cur = (text("currency") or "USD").upper()
+            cur = (text("currency") or region.currency()).upper()
             if not re.fullmatch(r"[A-Z]{3}", cur):
-                fail("currency", f'"{cur[:20]}" isn\'t a currency code. USD was used.', "warning")
-                cur = "USD"
+                fail("currency", f'"{cur[:20]}" isn\'t a currency code. {region.currency()} was used.', "warning")
+                cur = region.currency()
             bal = number("balance")
             k = _key(name)
             if k in self.made:

@@ -1,13 +1,15 @@
 """First-run disclaimer page (/welcome) and its endpoints. The gate itself is in main.py."""
 from __future__ import annotations
 
-from fastapi import APIRouter, HTTPException, Request
+from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
 from pydantic import BaseModel
+from sqlmodel import Session
 
 from app import legal
 from app.api.auth import _safe_next, templates
-from app.services import terms
+from app.db import get_session
+from app.services import region, terms
 
 router = APIRouter()
 
@@ -16,17 +18,23 @@ OPEN_PATHS = {"/welcome", "/api/terms", "/api/terms/accept", "/api/about", "/api
               "/favicon.ico"}
 
 
+def ask_region(s: Session) -> bool:
+    """Ask where you live on a new install only. One that accepted earlier terms has been running as US."""
+    return terms.status()["accepted_version"] is None and region.chosen(s) is None
+
+
 def is_open(path: str) -> bool:
     return path in OPEN_PATHS or path.startswith(("/static/", "/api/auth/", "/login"))
 
 
 @router.get("/welcome", response_class=HTMLResponse)
-def welcome(request: Request, next: str | None = None):
+def welcome(request: Request, next: str | None = None, s: Session = Depends(get_session)):
     from app.api.routes import _asset_version
 
     return templates.TemplateResponse(request, "welcome.html", {
         "v": _asset_version(), "terms": legal.TERMS, "points": legal.ACCEPT_POINTS,
-        "version": legal.TERMS_VERSION, "accepted": terms.accepted(), "next": _safe_next(next)})
+        "version": legal.TERMS_VERSION, "accepted": terms.accepted(), "next": _safe_next(next),
+        "ask_region": ask_region(s)})
 
 
 @router.get("/api/terms")
@@ -38,14 +46,20 @@ def get_terms():
 class Accept(BaseModel):
     version: str
     agree: bool
+    region: str | None = None  # US or CA; asked the first time only
 
 
 @router.post("/api/terms/accept")
-def accept(body: Accept):
+def accept(body: Accept, s: Session = Depends(get_session)):
     if not body.agree:
         raise HTTPException(400, "Tick every box to continue.")
     if body.version != legal.TERMS_VERSION:
         raise HTTPException(409, "The terms changed while this page was open. Reload and read them again.")
+    if body.region is not None:
+        if body.region not in region.REGIONS:
+            raise HTTPException(422, "Choose the United States or Canada.")
+        if ask_region(s):
+            region.save(s, body.region)
     return terms.accept()
 
 

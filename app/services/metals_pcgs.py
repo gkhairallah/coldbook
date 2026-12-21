@@ -19,6 +19,7 @@ import httpx
 from sqlmodel import Session, select
 
 from app.models import MetalItem
+from app.services import fx
 
 log = logging.getLogger(__name__)
 
@@ -150,12 +151,23 @@ def _value(d: dict) -> float | None:
     return v if v > 0 else None
 
 
-def _apply(m: MetalItem, d: dict, kind: str, key: str) -> float | None:
+def _rate(s: Session) -> float:
+    """The guide is in US dollars; what one is worth in your currency."""
+    from app.api import routes
+
+    rate = fx.now(routes._prices, s)
+    if rate is None:
+        raise PcgsError("There's no US dollar exchange rate right now. Try again later")
+    return rate
+
+
+def _apply(m: MetalItem, d: dict, kind: str, key: str, rate: float = 1.0) -> float | None:
     v = _value(d)
     if kind == "cert" and d.get("PCGSNo") and not m.pcgs_no:
         m.pcgs_no = str(d["PCGSNo"]).strip()[:12]
     if v is None:
         return None
+    v = round(v * rate, 2)
     m.market_usd = round(v * m.quantity, 2)  # the estimate covers every piece in the row
     m.market_as_of = date.today()
     if kind == "cert":
@@ -173,8 +185,9 @@ def lookup_one(s: Session, item_id: int) -> dict:
     h = how(m)
     if not h:
         raise ValueError("Needs a PCGS certificate number, or a PCGS coin number and a grade like MS63")
+    rate = _rate(s)
     d = _call(s, *h)
-    v = _apply(m, d, *h)
+    v = _apply(m, d, *h, rate)
     s.add(m)
     s.commit()
     if v is None:
@@ -196,6 +209,7 @@ def update_all(s: Session) -> dict:
     for m in todo:
         groups.setdefault(how(m), []).append(m)
     updated, no_price, failed, skipped = 0, 0, [], 0
+    rate = _rate(s)
     for (kind, key), ms in groups.items():
         if calls_today(s) >= DAILY_LIMIT - KEEP_SPARE:
             skipped += len(ms)
@@ -209,7 +223,7 @@ def update_all(s: Session) -> dict:
                 break
             continue
         for m in ms:
-            if _apply(m, d, kind, key) is None:
+            if _apply(m, d, kind, key, rate) is None:
                 no_price += 1
             else:
                 updated += 1

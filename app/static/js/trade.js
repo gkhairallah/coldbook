@@ -25,6 +25,7 @@
 
     // ---- loading ----------------------------------------------------------
     async openTrade(tab) {
+      if (document.documentElement.dataset.region === "CA") return; // no Coinbase in the Canadian version
       this.trOpen = true; this.trErr = "";
       if (tab) this.trTab = tab;
       document.documentElement.style.overflow = "hidden";
@@ -42,6 +43,7 @@
       document.documentElement.style.overflow = "";
     },
     async loadTrading() {
+      if (document.documentElement.dataset.region === "CA") return;
       try {
         this.tr = await this.getJSON("/api/trading");
         if (!this.trPorts().some((p) => p.id === this.buy.portfolio)) this.buy.portfolio = this.trPorts()[0]?.id || "primary";

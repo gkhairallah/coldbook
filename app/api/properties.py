@@ -10,6 +10,7 @@ from sqlmodel import Session
 from app.db import get_session
 from app.models import CopilotAccount, Property, PropertyEstimate, utcnow
 from app.services import properties as props
+from app.services import region
 from app.platform_info import P
 
 router = APIRouter()
@@ -85,8 +86,9 @@ def _check_link(s: Session, acct_id: str | None, pid: int | None = None) -> None
 def list_properties(s: Session = Depends(get_session)):
     from sqlmodel import select
 
+    copilot = region.has("copilot")
     candidates = [{"id": a.id, "name": a.name, "institution": a.institution, "balance": a.balance}
-                  for a in s.exec(select(CopilotAccount).where(CopilotAccount.category.in_(("property", "other")))).all()]
+                  for a in s.exec(select(CopilotAccount).where(CopilotAccount.category.in_(("property", "other")))).all()] if copilot else []
     return {"properties": props.properties_view(s), "rentcast": props.rentcast_status() | props.usage(s),
             "copilot_candidates": candidates}
 

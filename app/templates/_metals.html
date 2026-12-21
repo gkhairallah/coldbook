@@ -79,7 +79,7 @@
           <div class="form-3">
             <label class="block"><span class="text-[12px] font-semibold text-fg-2">Bought on</span>
               <input type="date" class="input !pl-3 mt-1.5" x-model="metForm.purchase_date"></label>
-            <label class="block"><span class="text-[12px] font-semibold text-fg-2">Paid in total (USD)</span>
+            <label class="block"><span class="text-[12px] font-semibold text-fg-2">Paid in total ({{ R.cur }})</span>
               <input class="input !pl-3 mt-1.5 num" inputmode="decimal" x-model="metForm.cost_usd" placeholder="blank = unknown"></label>
             <label class="block"><span class="text-[12px] font-semibold text-fg-2">Premium over melt (%)</span>
               <input class="input !pl-3 mt-1.5 num" inputmode="decimal" x-model="metForm.premium_pct" placeholder="0" :disabled="metForm.market_usd !== ''" :title="metForm.market_usd !== '' ? 'Using your market estimate' : ''"></label>
@@ -121,7 +121,7 @@
             <div x-show="metForm.showMarket" class="space-y-2 mt-2">
               <p class="text-[12px] text-fg-3 leading-relaxed">What all pieces in this row would sell for, metal included. It replaces melt plus premium, and doesn't move with spot. Leave blank to value at melt.</p>
               <div class="form-3">
-                <label class="block"><span class="text-[12px] font-semibold text-fg-2">Estimate (USD, all pieces)</span>
+                <label class="block"><span class="text-[12px] font-semibold text-fg-2">Estimate ({{ R.cur }}, all pieces)</span>
                   <input class="input !pl-3 mt-1.5 num" inputmode="decimal" x-model="metForm.market_usd" placeholder="blank = melt"></label>
                 <label class="block"><span class="text-[12px] font-semibold text-fg-2">As of</span>
                   <input type="date" class="input !pl-3 mt-1.5" x-model="metForm.market_as_of"></label>
@@ -149,7 +149,7 @@
                   <input class="input !pl-3 mt-1.5" x-model="metForm.ref_invoice" placeholder="e.g. Acme Coins 1001" maxlength="80"></label>
                 <label class="block"><span class="text-[12px] font-semibold text-fg-2">Line</span>
                   <input class="input !pl-3 mt-1.5 num" inputmode="numeric" x-model="metForm.ref_line"></label>
-                <label class="block"><span class="text-[12px] font-semibold text-fg-2">Price per piece (USD)</span>
+                <label class="block"><span class="text-[12px] font-semibold text-fg-2">Price per piece ({{ R.cur }})</span>
                   <input class="input !pl-3 mt-1.5 num" inputmode="decimal" x-model="metForm.ref_price_usd"></label>
               </div>
               <div class="form-2">
@@ -281,6 +281,6 @@
     </div>
   </section>
 
-  <p class="text-[11.5px] text-fg-3 leading-relaxed">Taxes: in the US, gains on metals held over a year are taxed as collectibles, at up to 28%, not the usual long-term rates. Each item shows how long you've held it. Prices are reference spot prices from xaus.com (gold falls back to PAX Gold on Coinbase); dealers pay somewhat less than spot when you sell. Location names, the PCGS token and platinum or palladium prices are in <a class="underline" href="/#settings/metals">Settings → Precious metals</a>.</p>
+  <p class="text-[11.5px] text-fg-3 leading-relaxed">{% if R.has("tax") %}Taxes: in the US, gains on metals held over a year are taxed as collectibles, at up to 28%, not the usual long-term rates. {% endif %}Each item shows how long you've held it. Prices are reference spot prices from xaus.com (gold falls back to PAX Gold on Coinbase); dealers pay somewhat less than spot when you sell. Location names, the PCGS token and platinum or palladium prices are in <a class="underline" href="/#settings/metals">Settings → Precious metals</a>.</p>
 </div>
 </template>

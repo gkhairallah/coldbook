@@ -47,6 +47,7 @@ from sqlmodel import Session, select
 from app.models import (LOCKED_SOURCES, BalancePoint, Category, Holding, HoldingDay, ImportBatch, LedgerAccount, LedgerTx,
                         LedgerTxTag, PayeeMemory, Setting, Tag, TxOverlay, utcnow)
 from app.services import ledger as book
+from app.services import region
 
 EXAMPLE = "Example:"  # a row with a cell that starts with this is a sample row: never read
 LINKS_KEY = "book:workbook_links"  # Setting: JSON list of linked workbooks (one for now)
@@ -105,7 +106,7 @@ SHEETS: tuple[Sheet, ...] = (
         Col("type", "Type", True, ("accounttype", "kind"), width=14,
             help="Cash, Investment, Retirement, Credit card, Loan or Other."),
         Col("institution", "Institution", False, ("bank", "provider"), width=22, help="The bank or broker."),
-        Col("currency", "Currency", False, ("ccy",), width=10, help="Three letters, like USD. USD when empty."),
+        Col("currency", "Currency", False, ("ccy",), width=10, help="Three letters, like USD or CAD. Your own currency when empty."),
         Col("opening_balance", "Opening balance", False, ("startingbalance", "startbalance", "balance"), "money",
             help="What the account held on the opening date. For a credit card or loan: what you owed, as a "
                  "positive number."),
@@ -489,7 +490,7 @@ def _check_row(sheet: str, r: dict, problem, seen_ids: set, seen_names: set, cou
         if r["category"] is None:
             problem("type", f'"{r["type"][:40]}" isn\'t a type of account. Use Cash, Investment, Retirement, Credit card, Loan or Other.')
             return True
-        cur = (r["currency"] or "USD").upper()
+        cur = (r["currency"] or region.currency()).upper()
         if not re.fullmatch(r"[A-Z]{3}", cur):
             problem("currency", f'"{cur[:20]}" isn\'t a currency code. Use three letters, like USD or EUR.')
             return True
@@ -1524,31 +1525,35 @@ _MONEY_FMT = "#,##0.00;[Red]-#,##0.00"
 _QTY_FMT = "#,##0.########"
 _LAST_ROW = 5000  # how far down the drop-down lists reach
 
-_EXAMPLES = {
-    "accounts": [
-        ["Example: Everyday checking", "Cash", "First Example Bank", "USD", 2500, date(2026, 1, 1), "Jane Doe", "Delete these grey rows or leave them: rows that start with Example: are never read"],
-        ["Example: Rewards card", "Credit card", "First Example Bank", "USD", 430.25, date(2026, 1, 1), "Jane Doe", "For a card or loan, the balance is what you owe"],
-        ["Example: Brokerage", "Investment", "Example Invest", "USD", 0, date(2026, 1, 1), "Acme LLC", None],
-    ],
-    "transactions": [
-        [date(2026, 1, 5), "Example: Everyday checking", -82.4, "Example: Corner Grocery", "Food > Groceries", "household", None, None, None],
-        [date(2026, 1, 15), "Example: Everyday checking", 3200, "Example: Acme LLC payroll", "Salary", None, "January pay", None, None],
-        [date(2026, 1, 20), "Example: Everyday checking", -430.25, "Example: Card payment", None, None, None, "Example: Rewards card", None],
-    ],
-    "balances": [
-        [date(2026, 1, 31), "Example: Everyday checking", 5187.35],
-        [date(2026, 1, 31), "Example: Rewards card", 0],
-    ],
-    "holdings": [
-        ["Example: Brokerage", "VTI", 12.5, "Example: Total market fund", 2900, 251.3, date(2026, 1, 31)],
-        ["Example: Brokerage", "BND", 40, "Example: Bond fund", 2950, 73.1, date(2026, 1, 31)],
-    ],
-    "categories": [
-        ["Example: Food", "Expense", None],
-        ["Example: Groceries", "Expense", "Example: Food"],
-        ["Example: Salary", "Income", None],
-    ],
-}
+
+def _examples() -> dict[str, list]:
+    cur = region.currency()
+    return {
+        "accounts": [
+            ["Example: Everyday checking", "Cash", "First Example Bank", cur, 2500, date(2026, 1, 1), "Jane Doe", "Delete these grey rows or leave them: rows that start with Example: are never read"],
+            ["Example: Rewards card", "Credit card", "First Example Bank", cur, 430.25, date(2026, 1, 1), "Jane Doe", "For a card or loan, the balance is what you owe"],
+            ["Example: Brokerage", "Investment", "Example Invest", cur, 0, date(2026, 1, 1), "Acme LLC", None],
+        ],
+        "transactions": [
+            [date(2026, 1, 5), "Example: Everyday checking", -82.4, "Example: Corner Grocery", "Food > Groceries", "household", None, None, None],
+            [date(2026, 1, 15), "Example: Everyday checking", 3200, "Example: Acme LLC payroll", "Salary", None, "January pay", None, None],
+            [date(2026, 1, 20), "Example: Everyday checking", -430.25, "Example: Card payment", None, None, None, "Example: Rewards card", None],
+        ],
+        "balances": [
+            [date(2026, 1, 31), "Example: Everyday checking", 5187.35],
+            [date(2026, 1, 31), "Example: Rewards card", 0],
+        ],
+        "holdings": [
+            ["Example: Brokerage", "VTI", 12.5, "Example: Total market fund", 2900, 251.3, date(2026, 1, 31)],
+            ["Example: Brokerage", "BND", 40, "Example: Bond fund", 2950, 73.1, date(2026, 1, 31)],
+        ],
+        "categories": [
+            ["Example: Food", "Expense", None],
+            ["Example: Groceries", "Expense", "Example: Food"],
+            ["Example: Salary", "Income", None],
+        ],
+    }
+
 
 _README = [
     ("h", "Coldbook workbook"),
@@ -1635,7 +1640,7 @@ def _build(rows: dict[str, list[list]] | None) -> bytes:
             ws.column_dimensions[letter].width = col.width
             if col.kind in formats:
                 ws.column_dimensions[letter].number_format = formats[col.kind]
-        body = _EXAMPLES[sh.key] if rows is None else rows.get(sh.key, [])
+        body = _examples()[sh.key] if rows is None else rows.get(sh.key, [])
         for i, values in enumerate(body, 2):
             for j, (col, v) in enumerate(zip(sh.cols, values), 1):
                 c = ws.cell(row=i, column=j, value=v)

@@ -9,6 +9,7 @@ from sqlmodel import Session, select
 
 from app.config import ROOT, get_settings
 from app.platform_info import P as PLATFORM_WORDS
+from app.services.region import R as REGION_WORDS
 from app.db import get_engine, get_session
 from app.assets import ASSETS, ORDER
 from app.assets import CASH as CASH_CODES
@@ -16,6 +17,7 @@ from app.models import CoinbaseAccount, CoinbaseTx, Setting, Source, SyncState, 
 
 CASH = CASH_CODES  # counted as cash: US dollars and the dollar stablecoins (USDC, USDT)
 from app.scheduler import trigger_ledger_sync_async
+from app.services import fx, region
 from app.services.prices import PriceService
 from app.services.sync import balances, failure_alerts, ledger_accounts, sync_errors, sync_in_progress
 from app.services.utxo import signed_delta
@@ -25,6 +27,7 @@ templates = Jinja2Templates(directory=ROOT / "app" / "templates")
 templates.env.globals["P"] = PLATFORM_WORDS
 templates.env.globals["LEGAL"] = __import__("app.legal", fromlist=["legal"])
 templates.env.globals["DEMO"] = __import__("app.demo", fromlist=["demo"])
+templates.env.globals["R"] = REGION_WORDS  # US or Canada: currency words, and what is shown
 
 
 def _assistant_on(request) -> bool:
@@ -79,6 +82,8 @@ def _has_ledger() -> bool:
 
 
 def _has_coinbase() -> bool:
+    if not region.has("coinbase"):
+        return False
     from app.services.accounts import coinbase_status
 
     return bool(coinbase_status().get("configured"))
@@ -90,8 +95,16 @@ def _has_copilot() -> bool:
     return is_enabled()
 
 
+def _has_plaid() -> bool:
+    from app import plugins
+    from app.plugins.plaid import service as plaid
+
+    with Session(get_engine()) as s:
+        return plugins.is_on(s, "plaid") and bool(plaid.items(s))
+
+
 def _has_any() -> bool:
-    return _has_ledger() or _has_coinbase() or _has_copilot()
+    return _has_ledger() or _has_coinbase() or _has_copilot() or _has_plaid()
 
 
 def _state(s: Session, source: Source = Source.LEDGER) -> SyncState:
@@ -118,7 +131,8 @@ def portfolio(s: Session = Depends(get_session), view: str = "all"):
 
     sh = Shares(s, view)
 
-    prices = _prices.current()
+    home = fx.HomePrices(_prices, s)  # in your own currency: US or Canadian dollars
+    prices = home.current()
     st = _state(s)
     bal = balances(s)
     errors = sync_errors(s)
@@ -175,7 +189,7 @@ def portfolio(s: Session = Depends(get_session), view: str = "all"):
         for r in sorted(cb_rows, key=lambda r: r.currency):
             f = cb_fac.get(r.portfolio, 1.0)
             amt = float(Decimal(r.balance))
-            px = _prices.usd_of(r.currency)
+            px = home.of(r.currency)
             usd = round(amt * px, 2) if px is not None else None
             missing |= usd is None
             val = usd if usd is not None else (amt if r.currency in CASH else 0.0)
@@ -247,8 +261,10 @@ def portfolio(s: Session = Depends(get_session), view: str = "all"):
         allocation.append({"code": "CASH", "name": "Cash & other", "color": "#8b8f98", "usd": round(extra, 2),
                            "share": round(extra / total, 4)})
     return {
-        "configured": {"ledger": bool(configured), "coinbase": cb_on, "copilot": _has_copilot()},
+        "configured": {"ledger": bool(configured), "coinbase": cb_on, "copilot": _has_copilot(),
+                       "plaid": _has_plaid()},
         "prices": prices,
+        "currency": region.currency(),
         "prices_complete": all(x["usd"] is not None for x in assets if x["base"])
                            and (coinbase is None or coinbase["prices_complete"]),
         "total_usd": total,
@@ -272,15 +288,28 @@ def _acct_order(s: Session) -> dict:
         return {}
 
 
+def _hidden_source(t: Transaction) -> bool:
+    return t.source == Source.COINBASE and not region.has("coinbase")
+
+
+def _at(usd: float | None, rate: float | None, digits: int | None = 2) -> float | None:
+    if usd is None or rate is None:
+        return None
+    return usd if rate == 1.0 else usd * rate if digits is None else round(usd * rate, digits)
+
+
 @router.get("/api/transactions")
 def transactions(s: Session = Depends(get_session)):
     rows = s.exec(select(Transaction).order_by(Transaction.timestamp_utc.desc(), Transaction.id.desc())).all()
     out = []
+    rates = fx.Rates(s) if region.currency() != "USD" else None
     for t in rows:
         a = ASSETS.get(t.asset)
-        if a is None:
+        if a is None or _hidden_source(t):
             continue
         d = signed_delta(t)
+        # Prices are stored in US dollars; shown in your currency at that day's rate, or not at all without one.
+        rate = rates.home(t.timestamp_utc.date()) if rates else 1.0
         out.append({
             "id": t.id,
             "asset": t.asset,
@@ -292,10 +321,10 @@ def transactions(s: Session = Depends(get_session)):
             "fee": t.fee_base / a.base,
             "delta": d / a.base,
             "decimals": a.decimals,
-            "fiat_value_usd": t.fiat_value_usd,
-            "delta_usd": _usd(d, t.asset, t.usd_price),
-            "fee_usd": t.fee_usd,
-            "usd_price": t.usd_price,
+            "fiat_value_usd": _at(t.fiat_value_usd, rate),
+            "delta_usd": _usd(d, t.asset, _at(t.usd_price, rate, None)),
+            "fee_usd": _at(t.fee_usd, rate),
+            "usd_price": _at(t.usd_price, rate),
             "confirmed": t.confirmed,
             "block_height": t.block_height,
             "notes": t.notes,
@@ -311,7 +340,7 @@ def history(s: Session = Depends(get_session)):
     bal: dict[str, int] = {}
     out: dict[str, list] = {}
     for t in rows:
-        if t.asset not in ASSETS:
+        if t.asset not in ASSETS or _hidden_source(t):
             continue
         bal[t.asset] = bal.get(t.asset, 0) + signed_delta(t)
         out.setdefault(t.asset, []).append({"t": _iso(t.timestamp_utc), "v": bal[t.asset] / ASSETS[t.asset].base})

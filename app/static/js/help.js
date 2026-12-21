@@ -19,8 +19,11 @@
     { id: "trouble", label: "Troubleshooting", sub: "Common messages and fixes", icon: ico('<circle cx="12" cy="12" r="9"/><path d="M9.5 9a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .9-1 1.6v.6"/><path d="M12 17h.01"/>') },
   ];
 
+  // Topics about parts the Canadian version doesn't have.
+  const US_ONLY = document.documentElement.dataset.region === "CA" ? ["coinbase", "trade", "taxes"] : [];
+
   window.HelpMixin = () => ({
-    helpOpen: false, helpTab: "start", helpTabs: TABS, about: null,
+    helpOpen: false, helpTab: "start", helpTabs: TABS.filter((t) => !US_ONLY.includes(t.id)), about: null,
     seenBuild: +(localStorage.getItem("seenBuild") || 0),
 
     updBusy: false, updErr: "", updHidden: localStorage.getItem("updateHidden") || "",

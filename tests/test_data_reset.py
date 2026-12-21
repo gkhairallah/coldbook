@@ -68,6 +68,17 @@ def test_reset_backs_up_wipes_and_keeps_keys(client, fake_keychain):
     assert "LEDGER_ACCOUNTS" in fake_keychain.items and r.json()["keys_removed"] == 0
 
 
+def test_reset_keeps_the_country(client):
+    from app.services import region
+
+    c, _, eng = client
+    with Session(eng) as s:
+        region.save(s, "CA")
+    assert c.post("/api/data/reset", json={"confirm": "RESET"}, headers=H).status_code == 200
+    with Session(eng) as s:
+        assert region.chosen(s) == "CA" and region.code() == "CA"
+
+
 def test_reset_can_remove_keychain_items(client, fake_keychain):
     c, _, _ = client
     for k in ("LEDGER_ACCOUNTS", "COINBASE_API_KEY_NAME", "COINBASE_TRADE_PRIVATE_KEY", "RENTCAST_API_KEY", "ANTHROPIC_API_KEY"):

@@ -36,13 +36,14 @@ def trigger_ledger_sync_async() -> None:
 def run_history_snapshot() -> None:
     """Record today's net worth items (app/services/history.py); the first time, rebuild the past too.
     Runs after every successful sync and a few times a day, so a day is never missed while the app runs."""
-    from app.services import history
+    from app.services import fx, history
     from app.services.sync import sync_in_progress
 
     try:
         if sync_in_progress():
             return  # balances are being rewritten; the sync takes the snapshot when it finishes
         with Session(get_engine()) as s:
+            fx.refresh(s)  # Canada: the daily exchange rates history needs (nothing in the US)
             if history.backfill_needed(s):
                 history.backfill(s)
             else:
@@ -107,8 +108,10 @@ def run_trade_tick() -> None:
     """Every minute: follow open buys and sends, and run DCA plans that are due. Uses only the
     Trade / Transfer keys; does nothing when neither is saved."""
     from app.services import accounts as acc
-    from app.services import trading, transfers, updater
+    from app.services import region, trading, transfers, updater
 
+    if not region.has("coinbase"):  # switched off in your country: recurring buys wait until you switch back
+        return
     if updater.on_probation():  # just updated, not confirmed yet: the next tick follows in a minute
         return
     try:

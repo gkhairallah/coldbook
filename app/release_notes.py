@@ -13,6 +13,21 @@ ROOT = Path(__file__).resolve().parent.parent
 
 RELEASES: list[dict] = [
     {
+        "version": "0.18.0",
+        "build": 62,
+        "date": "2026-12-21",
+        "title": "Coldbook for Canada",
+        "highlights": [
+            ("United States or Canada", "A new install asks where you live. Settings → Country changes it later. Copies already in use stay on the United States, and nothing changes for them."),
+            ("Everything in Canadian dollars", "In Canada, net worth, Spending, Budgets and Performance add up in Canadian dollars, and accounts kept in CAD count. Crypto and metal prices are converted at the exchange rate, with the Bank of Canada's daily rate for past days."),
+            ("Canadian banks through Plaid", "The Plaid plugin offers Canadian banks when your country is Canada. Bank files, Excel, metals, properties and read-only crypto wallets work there too."),
+            ("Left out for now", "Coinbase, buying, Taxes and Copilot Money are hidden in Canada. Home has a link to ask for Coinbase support. Switching countries deletes nothing: what was hidden comes back when you switch back."),
+        ],
+        "fixes": [
+            "Sync now works when your only connection is a bank linked through Plaid.",
+        ],
+    },
+    {
         "version": "0.17.0",
         "build": 61,
         "date": "2026-12-21",

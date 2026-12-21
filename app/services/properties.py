@@ -23,6 +23,7 @@ import httpx
 from sqlmodel import Session, select
 
 from app.models import CopilotAccount, Property, PropertyEstimate, utcnow
+from app.services import region
 
 log = logging.getLogger(__name__)
 
@@ -144,7 +145,7 @@ def details_pending(p: Property) -> bool:
 def refresh_rentcast(s: Session, p: Property, transport: httpx.BaseTransport | None = None,
                      limit: int = HARD_LIMIT, reason: str = "manual") -> bool:
     key = rentcast_key()
-    if not key or not p.address:
+    if not key or not p.address or not region.has("us_home_values"):
         return False
     if calls_this_month(s) >= limit:
         p.rentcast_error = f"Monthly RentCast limit reached ({limit} calls); it resets next month"
@@ -180,7 +181,7 @@ def refresh_rentcast(s: Session, p: Property, transport: httpx.BaseTransport | N
 def refresh_due(s: Session, transport: httpx.BaseTransport | None = None) -> int:
     """Daily job (not the full sync): refresh RentCast for properties not checked in REFRESH_DAYS,
     within MONTHLY_BUDGET calls a month."""
-    if not rentcast_key():
+    if not rentcast_key() or not region.has("us_home_values"):
         return 0
     n = 0
     cutoff = utcnow() - timedelta(days=REFRESH_DAYS)
@@ -200,6 +201,8 @@ def refresh_due(s: Session, transport: httpx.BaseTransport | None = None) -> int
 def refresh_hpi(s: Session, p: Property, path=None, transport: httpx.BaseTransport | None = None) -> bool:
     from app.services import hpi
 
+    if not region.has("us_home_values"):
+        return False
     if not (p.purchase_price and p.purchase_date):
         p.hpi_value, p.hpi_detail = None, None
         s.add(p)
@@ -248,6 +251,8 @@ def set_counted(s: Session, p: Property, key: str, counted: bool) -> None:
 
 def adopt_copilot_properties(s: Session) -> int:
     """Create a property for each Copilot real-estate account that isn't linked to one yet."""
+    if not region.has("copilot"):
+        return 0
     linked = {p.copilot_account_id for p in s.exec(select(Property)).all() if p.copilot_account_id}
     n = 0
     for a in s.exec(select(CopilotAccount).where(CopilotAccount.category == "property")).all():
@@ -265,15 +270,16 @@ def linked_copilot_ids(s: Session) -> set[str]:
 
 def _estimates(s: Session, p: Property) -> list[dict]:
     out = []
-    if p.copilot_account_id:
+    us = region.has("us_home_values")  # Zillow, RentCast and the FHFA index only know US homes, in US dollars
+    if p.copilot_account_id and us:
         a = s.get(CopilotAccount, p.copilot_account_id)
         if a is not None and a.balance:
             out.append({"id": None, "source": "Zillow", "via": "Copilot", "kind": "zillow", "value": round(a.balance, 2),
                         "low": None, "high": None, "as_of": _iso(a.balance_as_of or a.updated_at)})
-    if p.rentcast_value:
+    if p.rentcast_value and us:
         out.append({"id": None, "source": "RentCast", "via": None, "kind": "rentcast", "value": round(p.rentcast_value, 2),
                     "low": p.rentcast_low, "high": p.rentcast_high, "as_of": _iso(p.rentcast_at)})
-    if p.hpi_value:
+    if p.hpi_value and us:
         d = json.loads(p.hpi_detail or "{}")
         out.append({"id": None, "source": "Last sale + market", "via": "FHFA index", "kind": "hpi",
                     "value": round(p.hpi_value, 2), "low": None, "high": None, "as_of": None,

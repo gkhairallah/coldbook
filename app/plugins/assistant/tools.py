@@ -176,13 +176,13 @@ def list_accounts(s: Session, inp: dict, ctx: dict):
 
 def get_crypto_holdings(s: Session, inp: dict, ctx: dict):
     from app.api.routes import portfolio
-    from app.services import tax_report
+    from app.services import region, tax_report
 
     view = _view(inp, ctx)
     only = (inp.get("asset") or "").strip().upper() or None
     p = portfolio(s, view=view)
     prices = _prices()
-    lots = tax_report.current_lots(s, prices)
+    lots = tax_report.current_lots(s, prices) if region.has("tax") else {}
     basis = {b["asset"]: b for b in lots.get("by_asset", [])}
     assets = []
     for a in p.get("assets", []):
@@ -203,7 +203,8 @@ def get_crypto_holdings(s: Session, inp: dict, ctx: dict):
         })
     return {"view": view, "total_usd": p.get("total_usd"), "prices_complete": p.get("prices_complete"),
             "assets": assets,
-            "note": "cost_basis_all_owners comes from the tax lots of every owner (the Taxes page), not scaled by "
+            "note": "Cost basis isn't tracked in the Canadian version." if region.is_ca() else
+                    "cost_basis_all_owners comes from the tax lots of every owner (the Taxes page), not scaled by "
                     "the view. Lots missing basis are left out of cost and gains, never guessed."}, \
         f"Crypto holdings ({view}{', ' + only if only else ''})"
 
@@ -608,17 +609,26 @@ TOOLS: dict[str, dict] = {
 }
 
 
+_NEEDS_TAX = {"get_tax_summary", "get_lots"}  # US tax rules: not offered where the Taxes page is off
+
+
+def _offered(name: str) -> bool:
+    from app.services import region
+
+    return name not in _NEEDS_TAX or region.has("tax")
+
+
 def schemas() -> list[dict]:
     """Tool definitions for Anthropic's Messages API."""
     return [{"name": n, "description": t["description"],
              "input_schema": {"type": "object", "properties": t["properties"], "additionalProperties": False}}
-            for n, t in TOOLS.items()]
+            for n, t in TOOLS.items() if _offered(n)]
 
 
 def run(s: Session, name: str, inp: dict, ctx: dict) -> dict:
     """Run one tool. Returns {result (cleaned, JSON text), summary, error, ms}. Never raises."""
     t0 = time.perf_counter()
-    tool = TOOLS.get(name)
+    tool = TOOLS.get(name) if _offered(name) else None
     if tool is None:
         return {"result": json.dumps({"error": f"No tool called {name}"}), "summary": name, "error": True, "ms": 0}
     if not isinstance(inp, dict):

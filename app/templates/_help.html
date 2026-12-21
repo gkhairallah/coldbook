@@ -94,15 +94,23 @@
             <h3>First steps</h3>
             <ol>
               <li><b>Add your Ledger accounts</b> in <button class="help-link" @click="helpToSettings('ledger')">Settings → Ledger</button>. See <button class="help-link" @click="goHelp('ledger')">Ledger accounts</button> for where to find each key.</li>
-              <li><b>Optional: connect Coinbase</b> with a View-only key in <button class="help-link" @click="helpToSettings('coinbase')">Settings → Coinbase</button>.</li>
+              {% if R.has("coinbase") %}<li><b>Optional: connect Coinbase</b> with a View-only key in <button class="help-link" @click="helpToSettings('coinbase')">Settings → Coinbase</button>.</li>{% endif %}
               <li><b>Click Sync now</b> at the top right. The first sync can take a few minutes; after that, the app refreshes by itself while it's running.</li>
               <li><b>Optional:</b> set up <button class="help-link" @click="goHelp('ownership')">Ownership</button> if some accounts belong to a business or to someone else.</li>
             </ol>
+            <h3>United States or Canada</h3>
+            <p>Coldbook asks where you live the first time it opens. Change it any time in <button class="help-link" @click="helpToSettings('country')">Settings → Country</button>. {% if R.ca %}The Canadian version adds everything up in Canadian dollars and has accounts, transactions, bank files, Canadian banks through Plaid, Spending, Budgets, Performance, properties, precious metals and read-only crypto wallets.{% else %}The Canadian version adds everything up in Canadian dollars and leaves out what doesn't work there yet: Coinbase, buying, Taxes and Copilot Money.{% endif %}</p>
+            {% if R.ca %}<ul>
+              <li>Accounts kept in CAD count in your totals. An account in US dollars is listed with its own balance and left out of them.</li>
+              <li>Crypto and metal prices come in US dollars and are converted at the current exchange rate. Past days use the Bank of Canada's rate for that day.</li>
+              <li>Coinbase, Taxes and Copilot Money aren't available for Canada yet. <a class="help-link" href="{{ R.request_url }}" target="_blank" rel="noopener noreferrer">Request Coinbase support</a> opens a public page on GitHub (you need an account there), so leave out personal details. Coldbook sends nothing by itself.</li>
+              <li>Switching countries deletes nothing. What was hidden comes back when you switch back. Amounts you typed in are kept as you entered them, not converted.</li>
+            </ul>{% endif %}
             <h3>Keyboard</h3>
             <ul>
               <li><kbd>D</kbd> turns discreet view on and off (hides every amount, handy when sharing your screen).</li>
               <li><kbd>L</kbd> locks the app right away.</li>
-              <li><kbd>Esc</kbd> closes Settings, Help and the Trade panel.</li>
+              <li><kbd>Esc</kbd> closes Settings{% if R.has("coinbase") %}, Help and the Trade panel{% else %} and Help{% endif %}.</li>
             </ul>
             <h3>Empty accounts</h3>
             <p>Turn on <b>Hide empty accounts</b> in <button class="help-link" @click="helpToSettings('appearance')">Settings → Appearance</button> to hide accounts at 0, and coin cards where every account is 0. They come back by themselves as soon as they hold something.</p>
@@ -114,9 +122,9 @@
             <p class="settings-p">Your total value, one card per coin, the holdings chart and your transactions.</p>
             <h3>Coin cards</h3>
             <ul>
-              <li>A coin card lists <b>every place you hold that coin</b>: each Ledger account and each Coinbase portfolio. The big number is all of that coin.</li>
-              <li>Each row shows the account's full name and amount, then its type (Native SegWit, Legacy, Exchange for Coinbase…), its owner, and its value in USD.</li>
-              <li>Coins on Coinbase also appear on the Coinbase card, which shows the exchange as a whole (cash plus coins, per portfolio). Totals count them once.</li>
+              <li>A coin card lists <b>every place you hold that coin</b>: each Ledger account{% if R.has("coinbase") %} and each Coinbase portfolio{% endif %}. The big number is all of that coin.</li>
+              <li>Each row shows the account's full name and amount, then its type (Native SegWit, Legacy{% if R.has("coinbase") %}, Exchange for Coinbase{% endif %}…), its owner, and its value in {{ R.cur }}.</li>
+              {% if R.has("coinbase") %}<li>Coins on Coinbase also appear on the Coinbase card, which shows the exchange as a whole (cash plus coins, per portfolio). Totals count them once.</li>{% endif %}
               <li><b>Reorder accounts:</b> hover over a card, click <b>Edit</b>, then use the ↑ and ↓ arrows. The order is saved right away. <b>Reset</b> goes back to the default.</li>
               <li>Click a card to show that coin in the chart and filter the transactions to it. Click it again to show everything.</li>
             </ul>
@@ -126,9 +134,9 @@
               <li><b>Mine</b>: only your share. Business accounts count at your ownership %, accounts marked Not mine count as zero.</li>
               <li><b>Entity</b>: pick one or more owners (you, a business) and see only their accounts, each in full. For example, "how much BTC does the business hold?"</li>
             </ul>
-            <p>Transactions, Taxes and the holdings chart always use the real, full balances.</p>
-            <h3>Coinbase balance alerts</h3>
-            <p>In <button class="help-link" @click="helpToSettings('coinbase')">Settings → Coinbase</button> you can set how much cash and how much crypto you're comfortable leaving on Coinbase. Above that, a banner appears with a shortcut to send coins to your Ledger.</p>
+            <p>Transactions{% if R.has("tax") %}, Taxes{% endif %} and the holdings chart always use the real, full balances.</p>
+            {% if R.has("coinbase") %}<h3>Coinbase balance alerts</h3>{% endif %}
+            {% if R.has("coinbase") %}<p>In <button class="help-link" @click="helpToSettings('coinbase')">Settings → Coinbase</button> you can set how much cash and how much crypto you're comfortable leaving on Coinbase. Above that, a banner appears with a shortcut to send coins to your Ledger.</p>{% endif %}
           </div>
 
           <!-- Ledger -->
@@ -152,6 +160,7 @@
             <p>A passphrase wallet on the same Ledger is a completely separate wallet with its own accounts. Add its accounts here like any other (unlock the Ledger with that PIN to get their xpub in Ledger Live). To move coins between the two wallets, use Ledger Live: the app can't sign. See <button class="help-link" @click="goHelp('trouble')">Troubleshooting</button> if Ledger Live says to use a different device.</p>
           </div>
 
+          {% if R.has("coinbase") %}
           <!-- Coinbase -->
           <div x-show="helpTab === 'coinbase'" class="settings-pane">
             <div class="settings-h">Coinbase</div>
@@ -227,25 +236,27 @@
             <p>Your buys, sends and moves made from the app, with their status.</p>
           </div>
 
+          {% endif %}
           <!-- Ownership -->
           <div x-show="helpTab === 'ownership'" class="settings-pane">
             <div class="settings-h">Ownership</div>
-            <p class="settings-p">Tell the app whose each account is, so Mine and Entity views, sends and taxes follow it. Set it up in <button class="help-link" @click="helpToSettings('ownership')">Settings → Ownership</button>.</p>
+            <p class="settings-p">Tell the app whose each account is, so Mine and Entity views{% if R.has("coinbase") %}, sends and taxes{% endif %} follow it. Set it up in <button class="help-link" @click="helpToSettings('ownership')">Settings → Ownership</button>.</p>
             <h3>Owners</h3>
             <ul>
               <li><b>Mine (100%)</b>: the default for every account.</li>
               <li><b>A business</b>: add it with your ownership %, for example 50%. Its accounts count at that % in the Mine view.</li>
               <li><b>Not mine (0%)</b>: coins you keep for someone else. They're tracked but never counted as yours.</li>
             </ul>
-            <p>Coinbase portfolios have owners too: assign Primary and Personal like any other account.</p>
+            {% if R.has("coinbase") %}<p>Coinbase portfolios have owners too: assign Primary and Personal like any other account.</p>{% endif %}
             <h3>Where ownership is used</h3>
             <ul>
               <li><b>Header switch</b>: All, Mine, or Entity (see <button class="help-link" @click="goHelp('dashboard')">Dashboard</button>).</li>
               <li><b>Sends</b>: coins only go to a Ledger account with the same owner.</li>
-              <li><b>Taxes</b>: each owner gets separate books (see <button class="help-link" @click="goHelp('taxes')">Taxes</button>).</li>
+              {% if R.has("tax") %}<li><b>Taxes</b>: each owner gets separate books (see <button class="help-link" @click="goHelp('taxes')">Taxes</button>).</li>{% endif %}
             </ul>
           </div>
 
+          {% if R.has("tax") %}
           <!-- Taxes -->
           <div x-show="helpTab === 'taxes'" class="settings-pane">
             <div class="settings-h">Taxes</div>
@@ -284,13 +295,14 @@
             <p>The export is a ZIP with the Form 8949 CSV, a summary, income, year-end lots, transfers and a readable report.</p>
           </div>
 
+          {% endif %}
           <!-- Net worth -->
           <div x-show="helpTab === 'networth'" class="settings-pane">
             <div class="settings-h">Net worth</div>
             <p class="settings-p">Adds everything else you own and owe next to your crypto. Set it up in <button class="help-link" @click="helpToSettings('networth')">Settings → Net worth</button>.</p>
             <ul>
-              <li><b>Copilot Money</b> (optional plugin, off by default): bank, investment, credit card and loan balances, read from the Copilot Money Mac app's private data cache. Turn it on in <button class="help-link" @click="helpToSettings('plugins')">Settings → Plugins</button>. It's unofficial, can break when Copilot updates, and may not be allowed by Copilot's terms. Nothing is sent anywhere, and Coinbase and crypto wallets are skipped so nothing counts twice. With <b>Also bring in transactions</b> switched on (on its card in Settings → Plugins), the counted accounts also appear on the Accounts page, locked, with their transactions, categories and tags, and Spending includes them. Net worth doesn't change: each account is still counted once. Copilot's own balance history fills in the days before Coldbook started recording them.</li>
-              <li><b>Ask Coldbook</b> (optional plugin, off by default): an <b>Ask</b> button at the bottom right of every page (or press <kbd>/</kbd>) opens a chat about your own data. Claude, from Anthropic, answers with your own API key, or with your own Anthropic sign-in on this computer (the easiest start: pick <b>Anthropic sign-in</b>, press <b>Install ant</b>, then <b>Sign in</b>; if it expires, the Ask panel offers <b>Sign in again</b>). Either way it is paid from your Claude Console (API) credits, not a Claude Pro or Max subscription, using read-only lookups of the same figures the pages show: net worth, accounts, crypto holdings and lots, history, performance, spending, transactions, budgets and taxes. It follows the All / Mine view you're in, can't change anything, and its answers can be wrong, so check figures that matter on their page. Each question sends your question, the earlier messages of the conversation and the lookups' results to Anthropic; keys, wallet addresses, xpubs, transaction hashes, property addresses and metal locations are never sent, and <b>What was sent</b> under each answer shows exactly what left. Choose the model, a monthly cap and how long conversations are kept in <button class="help-link" @click="helpToSettings('plugins')">Settings → Plugins</button>. In demo mode the answers are scripted from the sample data, with no key and no network.</li>
+              {% if R.has("copilot") %}<li><b>Copilot Money</b> (optional plugin, off by default): bank, investment, credit card and loan balances, read from the Copilot Money Mac app's private data cache. Turn it on in <button class="help-link" @click="helpToSettings('plugins')">Settings → Plugins</button>. It's unofficial, can break when Copilot updates, and may not be allowed by Copilot's terms. Nothing is sent anywhere, and Coinbase and crypto wallets are skipped so nothing counts twice. With <b>Also bring in transactions</b> switched on (on its card in Settings → Plugins), the counted accounts also appear on the Accounts page, locked, with their transactions, categories and tags, and Spending includes them. Net worth doesn't change: each account is still counted once. Copilot's own balance history fills in the days before Coldbook started recording them.</li>{% endif %}
+              <li><b>Ask Coldbook</b> (optional plugin, off by default): an <b>Ask</b> button at the bottom right of every page (or press <kbd>/</kbd>) opens a chat about your own data. Claude, from Anthropic, answers with your own API key, or with your own Anthropic sign-in on this computer (the easiest start: pick <b>Anthropic sign-in</b>, press <b>Install ant</b>, then <b>Sign in</b>; if it expires, the Ask panel offers <b>Sign in again</b>). Either way it is paid from your Claude Console (API) credits, not a Claude Pro or Max subscription, using read-only lookups of the same figures the pages show: net worth, accounts, crypto holdings{% if R.has("tax") %} and lots{% endif %}, history, performance, spending, transactions{% if R.has("tax") %}, budgets and taxes{% else %} and budgets{% endif %}. It follows the All / Mine view you're in, can't change anything, and its answers can be wrong, so check figures that matter on their page. Each question sends your question, the earlier messages of the conversation and the lookups' results to Anthropic; keys, wallet addresses, xpubs, transaction hashes, property addresses and metal locations are never sent, and <b>What was sent</b> under each answer shows exactly what left. Choose the model, a monthly cap and how long conversations are kept in <button class="help-link" @click="helpToSettings('plugins')">Settings → Plugins</button>. In demo mode the answers are scripted from the sample data, with no key and no network.</li>
               <li><b>Properties</b>: your homes and their estimated value.</li>
               <li><b>Accounts you keep</b>: bank, card, loan and investment accounts with their balances, holdings and, if you like, every transaction (the <a class="help-link" href="/accounts">Accounts</a> page; see <button class="help-link" @click="goHelp('accounts')">Accounts &amp; transactions</button>). A balance nothing updates for you, like a pension, is one of these too: under More options pick <b>Remind me to update the balance</b>, and the account and the dashboard say when it's due. (Before 0.10.1 these were Manual accounts in Settings → Net worth; they moved to the Accounts page by themselves, with their history.)</li>
               <li><b>Precious metals</b>: a gold and silver inventory valued at spot, with a printable count sheet, on the <a class="help-link" href="/accounts#metals">Metals</a> tab of the Accounts page. Its setup (the PCGS token, the names behind location codes, platinum and palladium prices) is in <button class="help-link" @click="helpToSettings('metals')">Settings → Precious metals</button>. (Before 0.14.1 the inventory itself was in Settings too.) Bullion is entered once per kind with how many you have; a graded coin once per holder, with its grade and certificate number. A coin can carry your own market estimate, which replaces melt plus premium. Pieces without a cost stay out of the gain, and the summary says how many. Where things are kept is a short code; the names behind the codes are kept in your {{ P.keystore }}. Pickers and lists show only the code; the names appear in Settings → Precious metals → Locations, or on a printed count sheet, after you type your password or use your passkey, every time. Graded coins can take their market estimate from the PCGS price guide (with a token from a free PCGS account). Each invoice can hold its PDF or photo, kept inside Coldbook's database so backups carry it. Lists can be imported and exported as CSV.</li>
@@ -325,12 +337,12 @@
               <li><b>Choosing a category</b>: click the Category box and type a few letters to search; Up and Down move, Enter picks, Esc closes. If nothing matches, <b>+ Create</b> makes a new category with that name: choose where it goes, an emoji and a color (or just press Enter for the defaults), and it's picked for you.</li>
               <li><b>Tags</b>: type in the Tags box and press Enter or a comma to add one. An existing tag is offered as you type; a new one is made when you save. Click × on a tag to take it off.</li>
               <li><b>Categories</b> (the button above the list) has two tabs. On <b>Categories</b> you can search, add a category or a subcategory, edit its name, emoji and color, archive it (hidden from the pickers, kept on its transactions) or delete it. When you delete one, you choose where its transactions go. On <b>Tags</b> you can rename a tag, change its color or remove it from every transaction.</li>
-              <li>Each category and tag has a color, shown as a soft tint behind its name here and on the Spending page. A subcategory without its own color or emoji uses its parent's. Categories that come from Copilot Money or a linked workbook show a lock: they keep the look they have there and can only be changed there.</li>
+              <li>Each category and tag has a color, shown as a soft tint behind its name here and on the Spending page. A subcategory without its own color or emoji uses its parent's. Categories that come from {% if R.has("copilot") %}Copilot Money or {% endif %}a linked workbook show a lock: they keep the look they have there and can only be changed there.</li>
             </ul>
             <h3>Rows with a lock</h3>
             <p>An account or transaction that comes from somewhere else, such as a linked workbook or a plugin, shows a lock and the name of its source. It is read-only here: change it at the source. You can still add your own note and tags to a locked transaction, and they stay with it.</p>
-            <p><b>Copilot Money</b> (plugin): with <b>Also bring in transactions</b> on, each account counted from Copilot appears here, locked, with its transactions, Copilot's categories and its tags (matched to yours by name). Transfers between your accounts are paired, categories Copilot leaves out of its budgets count as transfers, deleted rows, pending rows that have posted, and the totals of split transactions are left out. Net worth still counts each account once, as its Copilot account. An account with the same name as one you keep here isn't merged: rename one of the two. Brokerage and retirement accounts also list their holdings from Copilot (shares, price, value, cost where Copilot has it), locked; the account's balance stays Copilot's, so what the holdings don't cover shows as cash. Switching it off removes these rows; your notes and tags on them are kept for when they come back.</p>
-            <p><b>Older Copilot history</b>: the Copilot Mac app keeps only recent months on disk. Coldbook keeps every Copilot transaction it has seen, and removes one only when it was deleted in Copilot or at the bank, or when a pending charge posts. To bring in everything from before, export your transactions from Copilot (iPhone: Settings → Account → Export your transactions; Mac: the Transactions tab) and choose the file under <button class="help-link" @click="helpToSettings('plugins')">Settings → Plugins</button> → Copilot Money → <b>Import older history</b>. Pick where each account in the file goes (its Copilot account here, another account, a new closed account, or Skip). Rows with the same date and amount already in that account are skipped, pending rows are left for the sync, and categories, tags and notes come along. The import shows under Import on this page, with Undo.</p>
+            {% if R.has("copilot") %}<p><b>Copilot Money</b> (plugin): with <b>Also bring in transactions</b> on, each account counted from Copilot appears here, locked, with its transactions, Copilot's categories and its tags (matched to yours by name). Transfers between your accounts are paired, categories Copilot leaves out of its budgets count as transfers, deleted rows, pending rows that have posted, and the totals of split transactions are left out. Net worth still counts each account once, as its Copilot account. An account with the same name as one you keep here isn't merged: rename one of the two. Brokerage and retirement accounts also list their holdings from Copilot (shares, price, value, cost where Copilot has it), locked; the account's balance stays Copilot's, so what the holdings don't cover shows as cash. Switching it off removes these rows; your notes and tags on them are kept for when they come back.</p>{% endif %}
+            {% if R.has("copilot") %}<p><b>Older Copilot history</b>: the Copilot Mac app keeps only recent months on disk. Coldbook keeps every Copilot transaction it has seen, and removes one only when it was deleted in Copilot or at the bank, or when a pending charge posts. To bring in everything from before, export your transactions from Copilot (iPhone: Settings → Account → Export your transactions; Mac: the Transactions tab) and choose the file under <button class="help-link" @click="helpToSettings('plugins')">Settings → Plugins</button> → Copilot Money → <b>Import older history</b>. Pick where each account in the file goes (its Copilot account here, another account, a new closed account, or Skip). Rows with the same date and amount already in that account are skipped, pending rows are left for the sync, and categories, tags and notes come along. The import shows under Import on this page, with Undo.</p>{% endif %}
             <h3>Excel</h3>
             <p>If you'd rather keep your accounts in a spreadsheet, the <a class="help-link" href="/accounts#excel">Excel</a> button on the Accounts page works with one workbook layout. <b>Download the template</b> to get an empty one with a Read me sheet, or <b>Export to Excel</b> to get what you already have in the same layout.</p>
             <p>There are two ways to bring a workbook in:</p>
@@ -340,7 +352,7 @@
             </ul>
             <p>An account comes from one place. If a linked workbook has an account with the same name as one you keep by hand, the two are not merged: the page tells you, and that account's rows in the workbook are skipped until you rename one of them.</p>
             <div class="help-table">
-              <div><b>Accounts</b> (required)<span><b>Name</b>, <b>Type</b> (Cash, Investment, Retirement, Credit card, Loan or Other). Optional: Institution, Currency (USD when empty), Opening balance, Opening date, Owner, Notes.</span></div>
+              <div><b>Accounts</b> (required)<span><b>Name</b>, <b>Type</b> (Cash, Investment, Retirement, Credit card, Loan or Other). Optional: Institution, Currency ({{ R.cur }} when empty), Opening balance, Opening date, Owner, Notes.</span></div>
               <div><b>Transactions</b><span><b>Date</b>, <b>Account</b>, <b>Amount</b> (negative is money out). Optional: Payee, Category (<code>Food &gt; Groceries</code> picks a subcategory), Tags (separated by commas), Memo, Transfer to account, ID.</span></div>
               <div><b>Balances</b><span><b>Date</b>, <b>Account</b>, <b>Balance</b>: what the account held at the end of that day.</span></div>
               <div><b>Holdings</b><span><b>Account</b>, <b>Symbol</b>, <b>Quantity</b>. Optional: Name, Cost basis, Price, Price date.</span></div>
@@ -369,7 +381,7 @@
             <p>For a sheet Coldbook can't work out, there is an optional plugin, off by default, under <button class="help-link" @click="helpToSettings('plugins')">Settings → Plugins</button>: the <b>AI import helper</b>. It needs your own Anthropic API key, which is kept in {{ P.keystore }} and never shown again. With it on, the Columns step gets an <b>Ask AI to map this</b> button. Pressing it is the only time Coldbook sends any of your data to another company. What is sent: the sheet names, the column headings and up to 20 sample rows from each of up to 5 sheets. By default amounts are replaced by 9s of the same shape and names, payees and other text by a placeholder; short codes in capitals such as USD or VTI and a few plain words such as Total are kept. <b>See exactly what will be sent</b> shows the request before you send it. Not sent: the file's name, the rest of the file, or anything else in Coldbook.</p>
             <p>The answer only fills in the mapping on screen, with every field the helper changed marked <b>AI</b>. It is checked the same way as a mapping you make by hand, you still go through the Check step, and nothing is imported until you say so. Each request is billed to your key by Anthropic.</p>
             <h3>Linking banks through Plaid</h3>
-            <p>If you don't use Copilot Money, the <b>Plaid bank connections</b> plugin under <button class="help-link" @click="helpToSettings('plugins')">Settings → Plugins</button> brings in balances and transactions from your own bank, card and loan logins. It uses your own free Plaid developer account: make one at dashboard.plaid.com, copy the client_id and a secret from Developers → Keys, and save them in the plugin's card (they go to {{ P.keystore }} and are never shown again). Start in <b>Sandbox</b> with Plaid's test banks (user name <code>user_good</code>, password <code>pass_good</code>), then switch to <b>Production</b> with the Production secret for your real banks. You sign in to your bank on Plaid's own page, in a new tab, so Coldbook never sees your bank password.</p>
+            <p>{% if R.has("copilot") %}If you don't use Copilot Money, the{% else %}The{% endif %} <b>Plaid bank connections</b> plugin under <button class="help-link" @click="helpToSettings('plugins')">Settings → Plugins</button> brings in balances and transactions from your own bank, card and loan logins. It uses your own free Plaid developer account: make one at dashboard.plaid.com, copy the client_id and a secret from Developers → Keys, and save them in the plugin's card (they go to {{ P.keystore }} and are never shown again). Start in <b>Sandbox</b> with Plaid's test banks (user name <code>user_good</code>, password <code>pass_good</code>), then switch to <b>Production</b> with the Production secret for your real banks. You sign in to your bank on Plaid's own page, in a new tab, so Coldbook never sees your bank password.</p>
             <ul>
               <li><b>Trial plan limits</b>: 10 bank logins for the life of your Plaid account. Removing a login doesn't give its slot back, and linking the same bank again uses a new one. When a bank asks you to sign in again, press <b>Reconnect</b>: it repairs the same login. Moving to a paid plan can't be undone, and Plaid shows its prices on the Production request form.</li>
               <li>Each linked account appears on the Accounts page, marked Plaid, and counts in net worth. Your categories, payees, notes, tags and splits are kept; each sync only updates the date, amount and pending state from the bank, and a pending charge that posts keeps what you set on it.</li>
@@ -407,7 +419,7 @@
               <li><b>Credit cards</b>: a purchase counts as spending on the day you made it. Paying the card off is a transfer, so nothing is counted twice.</li>
               <li><b>Pending</b> transactions are included, and a note says how much is still pending. Transactions dated in the future are left out.</li>
               <li>Amounts are in US dollars. Accounts in another currency are left out and named in a note. Closed accounts, and accounts you don't count in net worth, are included.</li>
-              <li><b>Split transactions</b> count as their lines: each part in its own category. A split is made on the Transactions tab (open a transaction, then <b>Split</b>); the last line always takes the rest, so the parts make exactly the whole amount. If a transaction from Copilot or a workbook changes amount later, its split is set aside until you fix the lines.</li>
+              <li><b>Split transactions</b> count as their lines: each part in its own category. A split is made on the Transactions tab (open a transaction, then <b>Split</b>); the last line always takes the rest, so the parts make exactly the whole amount. If a transaction from {% if R.has("copilot") %}Copilot or {% endif %}a workbook changes amount later, its split is set aside until you fix the lines.</li>
               <li><b>No category</b> has its own row. When it's more than a tenth of your spending, the page suggests filing those transactions.</li>
             </ul>
             <h3>Reading the page</h3>
@@ -427,7 +439,7 @@
               <li><b>Rollover</b>: with it on, what was left each month (or overspent) is added to the next month's budget. Pick the month it starts from with <b>Start carrying over from</b>; months before it don't count. Without a choice it starts from the category's first budget month.</li>
               <li>The small bars show the six months before, with the budget as a line, and <b>avg</b> is their average. When you add a budget, that average is offered as a starting amount.</li>
               <li><b>Not budgeted</b> lists the month's spending in categories without a budget.</li>
-              <li>With the Copilot Money plugin and its transactions on, <b>Copy from Copilot</b> copies Copilot's budgets once, as a starting point. After that they're ordinary budgets you change here. Copying again replaces the copies and leaves the budgets you set yourself.</li>
+              {% if R.has("copilot") %}<li>With the Copilot Money plugin and its transactions on, <b>Copy from Copilot</b> copies Copilot's budgets once, as a starting point. After that they're ordinary budgets you change here. Copying again replaces the copies and leaves the budgets you set yourself.</li>{% endif %}
             </ul>
             <h3>Views and privacy</h3>
             <p>The All, Mine and Entity switch works like on the dashboard: in Mine, each transaction counts at your share of its account. Discreet view (<kbd>D</kbd>) hides the amounts and keeps the percentages.</p>
@@ -439,7 +451,7 @@
             <div class="settings-h">Performance</div>
             <p class="settings-p">How your net worth and each part of it moved against an earlier date. Open it with the <a class="help-link" href="/performance">Performance</a> button at the top of the dashboard.</p>
             <h3>Where the numbers come from</h3>
-            <p>Once a day (and after every sync) Coldbook records the value of everything net worth counts: each wallet and Coinbase balance, every account, property and metal. Performance compares the latest of those records with the one on or before the start of the period: a week, a month, three months or a year ago, the end of last year (YTD), or the first record (All). Nothing is sent anywhere, and no market data is looked up for this page.</p>
+            <p>Once a day (and after every sync) Coldbook records the value of everything net worth counts: each wallet{% if R.has("coinbase") %} and Coinbase{% endif %} balance, every account, property and metal. Performance compares the latest of those records with the one on or before the start of the period: a week, a month, three months or a year ago, the end of last year (YTD), or the first record (All). Nothing is sent anywhere, and no market data is looked up for this page.</p>
             <h3>Like for like</h3>
             <ul>
               <li>An account is compared only when it has a value on both dates. So the change is real movement, never the app starting to track something.</li>
@@ -447,14 +459,14 @@
               <li><b>Closed</b>: had a value then and is gone now. It counts as a change to zero.</li>
               <li>A crypto wallet that received its first coins during the period is compared from zero, since its history comes from its own transactions. So moving everything from an old wallet to a new one nets out instead of showing as a loss. Wallets emptied or opened during the period are tagged.</li>
               <li>Biggest gains and Biggest drops list crypto per coin, not per wallet: the coins you held at the start, across all wallets, times the price change. Moving, buying and selling coins changes how many you hold, not what they earned, so it isn't counted there. Other accounts show their change if they were there at both ends.</li>
-              <li><b>Funds and stocks</b> (with the Copilot Money plugin's transactions on) lists each holding of your Copilot investment accounts that Copilot keeps a daily history for: what its price did to the shares held at the start of the period. Buying or selling shares isn't counted. It's a closer look at the accounts above, not extra money: their own change already includes it.</li>
+              {% if R.has("copilot") %}<li><b>Funds and stocks</b> (with the Copilot Money plugin's transactions on) lists each holding of your Copilot investment accounts that Copilot keeps a daily history for: what its price did to the shares held at the start of the period. Buying or selling shares isn't counted. It's a closer look at the accounts above, not extra money: their own change already includes it.</li>{% endif %}
               <li>A percentage needs a starting value of at least 1% of the larger end. Below that it shows a dash.</li>
               <li><b>Leave out</b>: open a category and press Leave out on an account to drop it from every comparison on this page. Net worth still counts it. Accounts left out are listed at the bottom, each with Put back.</li>
             </ul>
             <h3>Rebuilt history</h3>
-            <p>The first time, Coldbook rebuilds the days before it started recording from what it already knows: your crypto transactions and daily prices, the balances you entered on the Accounts page, and dated property estimates. Those days are drawn as a dashed line. Copilot accounts use Copilot's own balance history, the last known balance carried forward. Accounts with no history to rebuild from (metals, Copilot accounts Copilot has no balance history for) start on the first recorded day, and show as New for periods that begin earlier.</p>
+            <p>The first time, Coldbook rebuilds the days before it started recording from what it already knows: your crypto transactions and daily prices, the balances you entered on the Accounts page, and dated property estimates. Those days are drawn as a dashed line.{% if R.has("copilot") %} Copilot accounts use Copilot's own balance history, the last known balance carried forward.{% endif %} Accounts with no history to rebuild from (metals, Copilot accounts Copilot has no balance history for) start on the first recorded day, and show as New for periods that begin earlier.</p>
             <h3>Price and amount held</h3>
-            <p>For crypto, the change is split in two. <b>Price</b> is what the coins you already held gained or lost. <b>Amount held</b> is what buying, selling, or moving coins between your accounts added or took away, at today's price. A move from Coinbase to your Ledger shows as less in one account and more in the other, and nets out in the Crypto total.</p>
+            <p>For crypto, the change is split in two. <b>Price</b> is what the coins you already held gained or lost. <b>Amount held</b> is what buying, selling, or moving coins between your accounts added or took away, at today's price. A move from {% if R.has("coinbase") %}Coinbase{% else %}one wallet{% endif %} to {% if R.has("coinbase") %}your Ledger{% else %}another{% endif %} shows as less in one account and more in the other, and nets out in the Crypto total.</p>
             <h3>Views and privacy</h3>
             <p>The All, Mine and Entity switch works like on the dashboard and uses your ownership shares as they are today. Discreet view (<kbd>D</kbd>) hides the amounts and keeps the percentages.</p>
             <p>These are changes in value, not investment returns: money you add or take out moves the numbers too. Not financial advice.</p>
@@ -526,16 +538,22 @@
             <div class="settings-h">Troubleshooting</div>
             <p class="settings-p">Messages you might see, and what to do.</p>
             <div class="help-faq">
+              {% if R.has("coinbase") %}
               <h3>Coinbase: "does not have enough funds … to cover network fees"</h3>
               <p>The network fee comes on top of the amount. Use <b>All</b> in the Send tab, or the "Review the most you can send" button that appears: both leave room for the fee.</p>
+              {% endif %}
               <h3>Ledger Live: "Use the Ledger device you originally set up this account with"</h3>
               <p>The Ledger is unlocked with a different PIN (wallet) than the account you're sending from. Lock the Ledger, unlock it with that account's PIN, and try again. A receive address you copied earlier stays valid.</p>
+              {% if R.has("coinbase") %}
               <h3>Settings refuses my Coinbase key</h3>
               <p>It's most likely an Ed25519 key. Create a new one with the signature algorithm set to <b>ECDSA</b> (Advanced settings). Settings also refuses a key made for the wrong portfolio or with the wrong permissions for its slot.</p>
+              {% endif %}
               <h3>A balance looks out of date</h3>
               <p>Click <b>Sync now</b> and wait for it to finish. If one source fails, the sync status at the top says which, and <code>data/app.log</code> has the details.</p>
+              {% if R.has("coinbase") %}
               <h3>A send is blocked: "Sends must stay with one owner"</h3>
               <p>Pick the owner of the coins under <b>Whose coins</b>, and a Ledger account with the same owner. If an account's owner is wrong, fix it in <button class="help-link" @click="helpToSettings('ownership')">Settings → Ownership</button>.</p>
+              {% endif %}
               <h3>"Passkeys need the app at http://localhost"</h3>
               <p>Passkeys don't work on a numeric address like 127.0.0.1. Open the app from {{ P.launcher }}, which uses <code>http://localhost:8787</code>. If {{ P.launcher }} is from an older version, rebuild it once with <code>{{ P.launcher_cmd }}</code>.</p>
               <h3>Open Coldbook from your phone</h3>

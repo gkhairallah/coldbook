@@ -20,7 +20,7 @@ from sqlmodel import Session, select
 from app.api.auth import _on_this_mac, require_recent_auth
 from app.db import get_session
 from app.models import DcaPlan, SendRequest, TradeOrder, utcnow
-from app.services import updater, updates
+from app.services import region, updater, updates
 from app.services.sync import sync_in_progress
 from app.services.trading import _aware, _iso
 
@@ -43,7 +43,8 @@ def _warnings(s: Session) -> list[dict]:
     if sync_in_progress():
         out.append({"kind": "sync", "text": "A sync is running and will be stopped."})
     soon = utcnow() + timedelta(hours=24)
-    for p in s.exec(select(DcaPlan).where(DcaPlan.paused == False)).all():  # noqa: E712
+    plans = s.exec(select(DcaPlan).where(DcaPlan.paused == False)).all() if region.has("coinbase") else []  # noqa: E712
+    for p in plans:
         nr = _aware(p.next_run)
         if nr and nr <= soon:
             out.append({"kind": "dca", "at": _iso(nr), "text": f"A recurring buy of ${p.amount_usd:,.2f} {p.asset} is due. "

@@ -5,13 +5,14 @@
 (() => {
   const H = { "X-Requested-With": "coldbook" };
   const MASK = "•••••";
+  const HOME = document.documentElement.dataset.cur || "USD"; // the currency totals add up in
   const dFmt = new Intl.DateTimeFormat("en-US", { year: "numeric", month: "short", day: "numeric", timeZone: "UTC" });
   const dShort = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
   const fmts = {};
   const money = (cur, digits = 2) => {
     const k = cur + digits;
     if (!fmts[k]) {
-      try { fmts[k] = new Intl.NumberFormat("en-US", { style: "currency", currency: cur || "USD", minimumFractionDigits: digits, maximumFractionDigits: digits }); }
+      try { fmts[k] = new Intl.NumberFormat(HOME === "CAD" ? "en-CA" : "en-US", { style: "currency", currency: cur || HOME, minimumFractionDigits: digits, maximumFractionDigits: digits }); }
       catch (_) { fmts[k] = new Intl.NumberFormat("en-US", { minimumFractionDigits: digits, maximumFractionDigits: digits }); }
     }
     return fmts[k];
@@ -188,9 +189,10 @@
           return names.length > 2 ? names.length + " entities" : names.join(" + ");
         },
         heroLabel() {
-          if (this.view === "mine") return "Your share of these accounts";
-          if (this.view === "entity") return this.entLabel() + " · these accounts";
-          return "These accounts, assets minus debts";
+          const cur = HOME !== "USD" ? " · " + HOME : ""; // say which dollars, unless they're US dollars
+          if (this.view === "mine") return "Your share of these accounts" + cur;
+          if (this.view === "entity") return this.entLabel() + " · these accounts" + cur;
+          return "These accounts, assets minus debts" + cur;
         },
 
         // ---- formatting -----------------------------------------------------------
@@ -199,12 +201,12 @@
           document.documentElement.classList.toggle("discreet", this.discreet);
           localStorage.setItem("discreet", this.discreet ? "1" : "0");
         },
-        cash(x, cur = "USD", digits = 2) {
+        cash(x, cur = HOME, digits = 2) {
           if (x == null) return "—";
           if (this.discreet) return (x < 0 ? "−" : "") + MASK;
           return money(cur, digits).format(x).replace("-", "−");
         },
-        signed(x, cur = "USD") {
+        signed(x, cur = HOME) {
           if (x == null) return "—";
           if (this.discreet) return (x < 0 ? "−" : "+") + MASK;
           return (x > 0 ? "+" : "") + money(cur).format(x).replace("-", "−");
@@ -255,7 +257,7 @@
           if (f.to_account_id && !ids.includes(String(f.to_account_id))) f.to_account_id = "";
         },
         acctName(id) { const x = this.a && this.a.accounts.find((y) => y.id === +id); return x ? x.name : ""; },
-        acctCur(id) { const x = this.a && this.a.accounts.find((y) => y.id === +id); return x ? x.currency : "USD"; },
+        acctCur(id) { const x = this.a && this.a.accounts.find((y) => y.id === +id); return x ? x.currency : HOME; },
         typeOf(id) { return (this.a ? this.a.types : []).find((t) => t.id === id) || { label: "", liability: false }; },
         totalNotes() {
           const t = this.a ? this.a.totals : null, out = [];
@@ -267,7 +269,7 @@
 
         newAccount() {
           this.acctErr = ""; this.acctMore = false;
-          this.acctForm = { id: null, name: "", category: "cash", balance: "", institution: "", currency: "USD", opening_date: this.today, notes: "", counted: true, remind_days: 0 };
+          this.acctForm = { id: null, name: "", category: "cash", balance: "", institution: "", currency: HOME, opening_date: this.today, notes: "", counted: true, remind_days: 0 };
         },
         editAccount(acct) {
           this.acctErr = ""; this.acctMore = true;
@@ -280,7 +282,7 @@
           const bal = num(f.balance);
           if (!f.name.trim()) { this.acctErr = "Give the account a name."; return; }
           if (bal == null && (f.id == null || String(f.balance).trim())) { this.acctErr = "Enter the balance as a number, like 1250.00."; return; }
-          const body = { name: f.name, category: f.category, institution: f.institution, currency: f.currency || "USD", notes: f.notes, counted: f.counted,
+          const body = { name: f.name, category: f.category, institution: f.institution, currency: f.currency || HOME, notes: f.notes, counted: f.counted,
                          opening_date: f.opening_date || null, remind_days: +f.remind_days || 0 };
           if (bal != null) body.opening_balance = bal;
           this.busy = true; this.acctErr = "";
@@ -956,7 +958,7 @@
         getJSON(url) { return api(url); },
         send(method, url, body) { return api(url, method, body === undefined ? undefined : body); },
         notify(msg) { this.say(msg); },
-        usd(v, d = 2) { return this.cash(v, "USD", d); },
+        usd(v, d = 2) { return this.cash(v, HOME, d); },
         usdCents(x) { return this.discreet || x == null ? "" : this.cash(x).slice(-3); },
         loadNetworth() {},  // no net worth card on this page
         loadAssets() { return this.loadMetals(); },  // after a location change: only the metals live here

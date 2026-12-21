@@ -7,6 +7,7 @@ from sqlmodel import Session
 
 from app import plugins
 from app.db import get_session
+from app.services import region
 from app.services.networth import CATEGORIES
 
 router = APIRouter()
@@ -43,7 +44,7 @@ def networth(s: Session = Depends(get_session), view: str = "all"):
     manual = ma.manual_accounts(s)
     from app.services import ledger as book
 
-    # The Accounts page; non-USD ones are listed, never summed. Accounts mirrored from Copilot Money are counted
+    # The Accounts page; ones in another currency are listed, never summed. Accounts mirrored from Copilot Money are counted
     # above as Copilot accounts, so they aren't listed here a second time.
     kept = [a for a in book.accounts(s, include_closed=False) if not a["counted_via_copilot"]]
     metals = ma.metals_view(s, _prices)
@@ -96,7 +97,7 @@ def networth(s: Session = Depends(get_session), view: str = "all"):
         if metals["by_metal"] and not metals["ownership"]["shown"]:
             metals["by_metal"] = []
     for a in counted:
-        if a["currency"] == "USD":
+        if a["currency"] == region.currency():
             cats[a["category"]] = cats.get(a["category"], 0.0) + a["value"]
     breakdown = []
     for cid, (label, color, liability) in CATEGORIES.items():

@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-region="{{ R.code }}" data-cur="{{ R.cur }}">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -31,6 +31,13 @@
       <a class="btn btn-primary login-wide" style="margin-top:16px" href="{{ next }}">Back to the app</a>
       {% else %}
       <form class="terms-form" data-version="{{ version }}" data-next="{{ next }}">
+        {% if ask_region %}
+        <fieldset class="rg-ask">
+          <legend>Where do you live?</legend>
+          <label class="rg-opt"><input type="radio" name="region" value="US" required><span><b>United States</b><small>US dollars, everything Coldbook has</small></span></label>
+          <label class="rg-opt"><input type="radio" name="region" value="CA" required><span><b>Canada</b><small>Canadian dollars; no Coinbase, Taxes or Copilot Money yet</small></span></label>
+        </fieldset>
+        {% endif %}
         {% for pt in points %}
         <label class="terms-ack"><input type="checkbox" required> <span>{{ pt }}</span></label>
         {% endfor %}

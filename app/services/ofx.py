@@ -20,6 +20,8 @@ import re
 from dataclasses import dataclass, field
 from datetime import date
 
+from app.services import region
+
 EXTENSIONS = (".ofx", ".qfx", ".qbo")
 TX_HEAD = ["Date", "Account", "Amount", "Payee", "Memo", "Type", "ID"]
 BAL_HEAD = ["Date", "Account", "Balance"]
@@ -118,7 +120,7 @@ def parse(data: bytes) -> list[Statement]:
                 kind = _KINDS.get(_val(acct, "ACCTTYPE").upper(), "account")
             else:
                 kind = "credit card" if wrap == "CCSTMTRS" else "brokerage"
-            s = Statement(bank=org[:40], kind=kind, last4=number[-4:], currency=_val(st, "CURDEF") or "USD")
+            s = Statement(bank=org[:40], kind=kind, last4=number[-4:], currency=_val(st, "CURDEF") or region.currency())
             for t in _blocks(st, "STMTTRN"):
                 day = _date(_val(t, "DTPOSTED")) or _date(_val(t, "DTUSER"))
                 amt = _amount(_val(t, "TRNAMT"))

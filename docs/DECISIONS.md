@@ -332,3 +332,24 @@ Update now (`app/services/updater.py`) runs only on a click, with step-up, on th
 - Files the new version no longer has are left in place, as the installer does.
 - The replaced files stay in `data/updates/previous/` until the next update.
 - The server ends with exit code 0 when asked to stop, so launchd doesn't restart it.
+
+## ADR-021: One app, two countries
+
+**Date:** 2026-12-21 · **Status:** Accepted · **Owner:** Maintainer
+
+### Context
+Coldbook assumed US dollars, US taxes and US services. In Canada, Copilot Money isn't sold, the Taxes page would be wrong, and the Coinbase code reads US dollar values and buys with US dollars, while accounts, Plaid, metals and read-only wallets can work.
+
+### Alternatives Considered
+- A separate Canadian build: two copies to maintain and release.
+- Full support first (Canadian taxes, buying with CAD): much larger, and the useful part would wait for it.
+- Show everything and label what doesn't work: leaves broken pages and wrong tax figures in view.
+
+### Decision
+One setting, `region` (US or CA), asked on the welcome page of a new install and changeable in Settings → Country; existing installs stay on US. It decides the home currency and which parts are shown (`app/services/region.py`). Hidden parts are refused on the server as well as left out of the pages, the trade tick doesn't run, and syncs neither read nor purge their data. Prices arrive in US dollars and are converted once, where a value is made (`app/services/fx.py`); without a rate the value is missing, never shown in the wrong currency. Snapshots record their currency, so history from before a switch is converted at each day's rate when it is read.
+
+### Consequences
+- The `*_usd` names stay and now mean the home currency. Renaming them would touch the whole app for no visible gain.
+- Accounts in another currency are still listed and left out of totals, as before; in Canada that includes US dollar accounts.
+- Amounts the user typed (costs, estimates, property values) are not converted by a switch, and Settings says so.
+- New code that adds up money must use `fx.HomePrices` and `region.currency()`, and a new part that only works in one country needs a `region` feature.

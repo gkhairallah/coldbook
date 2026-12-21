@@ -143,6 +143,10 @@ def init_db() -> None:
             for name, typ in adds.items():
                 if name not in cols:
                     conn.execute(text(f'ALTER TABLE metalitem ADD COLUMN "{name}" {typ}'))
+    if "snapshot" in tables and "currency" not in {c["name"] for c in inspect(engine).get_columns("snapshot")}:
+        # Net worth history (your own data), 0.18.0: which currency a day's values are in. Older rows are dollars.
+        with engine.begin() as conn:
+            conn.execute(text("ALTER TABLE snapshot ADD COLUMN currency VARCHAR NOT NULL DEFAULT 'USD'"))
     SQLModel.metadata.create_all(engine)
     with engine.begin() as conn:  # create_all makes indexes only with a new table
         conn.execute(text("CREATE UNIQUE INDEX IF NOT EXISTS uq_metalitem_cert ON metalitem (grader, serial) "
@@ -160,6 +164,10 @@ def init_db() -> None:
             conn.execute(text('UPDATE "transaction" SET usd_price = NULL, fiat_value_usd = NULL, fee_usd = NULL '
                               "WHERE asset = 'BTC' AND source = 'LEDGER' AND timestamp_utc < '2022-06-01'"))
             conn.execute(text("INSERT INTO setting (key, value) VALUES ('fix:btc_weekly_prices', '1')"))
+    from app.services import region
+
+    with Session(engine) as s:
+        region.load(s)  # United States or Canada: the home currency and what is shown
     # 0.10.1: accounts you updated by hand in Settings → Net worth (CalPERS and the like) move to the Accounts page.
     try:
         from app.services import ledger

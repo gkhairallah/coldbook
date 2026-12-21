@@ -526,8 +526,10 @@ class Snapshot(SQLModel, table=True):
     category: str = "other"  # an id from app/services/networth.py CATEGORIES
     asset: str | None = None  # coin or currency code (crypto), metal (metals)
     quantity: float | None = None  # coins, or fine troy ounces
-    price: float | None = None  # USD per unit
-    value_usd: float = 0.0
+    price: float | None = None  # per unit, in `currency`
+    value_usd: float = 0.0  # in `currency`, whatever the name says
+    # The home currency when the row was written (app/services/region.py): USD, or CAD in Canada.
+    currency: str = Field(default="USD", sa_column_kwargs={"server_default": "USD"})
     backfilled: bool = False  # rebuilt from history after the fact, not recorded on the day
     created_at: datetime = Field(default_factory=utcnow)
 

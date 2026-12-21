@@ -313,7 +313,7 @@ window.AssetsMixin = function () {
     heldText(h) {
       if (!h) return "";
       const y = Math.floor(h.days / 365), m = Math.floor((h.days % 365) / 30.4);
-      return `Held ${y ? y + "y " : ""}${m}m · ${h.long_term ? "long-term" : "short-term"}`;
+      return `Held ${y ? y + "y " : ""}${m}m` + (document.documentElement.dataset.region === "CA" ? "" : h.long_term ? " · long-term" : " · short-term"); // a US tax term
     },
   };
 };
