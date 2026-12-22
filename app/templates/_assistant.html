@@ -1,7 +1,7 @@
 {# Ask Coldbook (plugin "assistant"): the floating button and the chat panel. Built by static/js/assistant.js.
    Rendered only while the plugin is on (and, from a phone, only when phones are allowed). #}
 {% if ASSISTANT_ON(request) %}
-<button type="button" class="ask-fab" aria-controls="ask-panel" aria-expanded="false" title="Ask Coldbook (/ or {{ '⌘' if P.os == 'mac' else 'Ctrl+' }}K)">
+<button type="button" class="ask-fab" data-tour="ask" aria-controls="ask-panel" aria-expanded="false" title="Ask Coldbook (/ or {{ '⌘' if P.os == 'mac' else 'Ctrl+' }}K)">
   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M20 11.5a7.5 7.5 0 0 1-11.2 6.5L4 19.5l1.5-4.3A7.5 7.5 0 1 1 20 11.5z"/><path d="M9 10.5h.01M12.5 10.5h.01M16 10.5h.01"/></svg>
   <span>Ask</span>
 </button>

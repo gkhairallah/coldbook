@@ -63,9 +63,9 @@
       ...(window.PlaidMixin ? window.PlaidMixin() : {}), // plaid.js: Settings → Plugins → Plaid bank connections
       ...(window.DemoMixin ? window.DemoMixin() : {}), // demo.js: Settings → Demo data (sample data switch)
       loaded: false,
-      p: { configured: { ledger: true }, assets: [], total_usd: null, prices: {}, prices_complete: true },
+      p: { configured: { ledger: true, crypto: document.documentElement.dataset.crypto === "1" }, assets: [], total_usd: null, prices: {}, prices_complete: true },
       anim: { total: 0, nw: 0 },
-      guide: null,
+      guide: null, guideReady: false,
       nw: null, nwOpen: null, nwDismissed: localStorage.getItem("nwDismissed") === "1",
       cp: { plugin: false, connected: false, accounts: [] }, cpDetails: "", plugins: [], pluginAck: {}, pluginOpen: {}, fold: (() => { try { return JSON.parse(localStorage.getItem("coldbook:fold") || "{}") || {}; } catch (_) { return {}; } })(),
       aiImp: { plugin_on: false, key_saved: false, model: "", default_model: "" }, aiErr: "",
@@ -213,7 +213,7 @@
         } catch (_) {}
       },
       // ---- setup guide card (app/api/setup.py)
-      async loadGuide() { try { this.guide = await this.getJSON("/api/setup"); } catch (_) {} },
+      async loadGuide() { try { this.guide = await this.getJSON("/api/setup"); } catch (_) {} this.guideReady = true; },
       guideName(p) { return { wallets: "Crypto wallets", coinbase: "Coinbase", accounts: "Bank and investments", home: "Property", metals: "Precious metals", business: "Business share" }[p] || p; },
       async hideGuide() {
         this.guide = null;
@@ -879,6 +879,12 @@
         const n = (this.p.assets || []).length, a = this.accountCount, t = this.txs.length;
         if (!n) return "";
         return [`${n} ${n === 1 ? "coin" : "coins"}`, `${a} ${a === 1 ? "account" : "accounts"}`, `${intFmt.format(t)} ${t === 1 ? "transaction" : "transactions"}`].join(" · ");
+      },
+      get hasCrypto() { return !!this.p.configured.crypto; },
+      // Nothing to show at all. The setup guide's card covers it until that is hidden.
+      get homeEmpty() {
+        return this.loaded && this.guideReady && !(this.guide && this.guide.show) && !this.hasCrypto && !!this.nw && !this.nw.copilot.connected
+          && !(this.nw.manual || []).length && !(this.nw.ledger || []).length && !((this.nw.metals || {}).by_metal || []).length;
       },
       get allocation() { return this.p.allocation || []; },
       get nwAssets() {

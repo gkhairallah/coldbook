@@ -3026,6 +3026,8 @@ html.light .su-more:hover { background: rgb(0 0 0 / 0.04); }
 .su-sum { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 7px; }
 .su-sum li { padding: 6px 12px; border-radius: 99px; background: var(--color-ink-3); font-size: 13px; font-weight: 600; }
 .su-cta { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 26px; }
+.su-pick-t .su-has { color: var(--color-in); font-weight: 600; margin-top: 4px; }
+.su-already { margin-bottom: 18px; }
 .su-home { position: relative; }
 .su-home h2 { padding-right: 40px; }
 .su-home-x { position: absolute; top: 16px; right: 16px; }

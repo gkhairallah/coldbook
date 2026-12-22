@@ -39,7 +39,7 @@
         try {
           const d = await send("GET", "/api/setup");
           this.take(d);
-          this.picks = d.picks;
+          this.picks = d.state === "done" ? [] : d.picks;  // back again to add one more thing: start with nothing ticked
           this.choices = CHOICES.filter((c) => d.parts.includes(c.id));
           this.step = this.steps().includes(d.step) && d.state === "started" ? d.step : "pick";
         } catch (_) { this.choices = CHOICES.filter((c) => c.id !== "coinbase"); }
@@ -62,6 +62,11 @@
         return id === "done" ? this.step === "done" : !!this.have[id];
       },
       stepFilled() { return this.step === "pick" ? this.picks.length > 0 : this.step === "safety" || !!this.have[this.step]; },
+      // "3 already added" for the parts where typing the same thing again would add it twice.
+      already() {
+        const n = (this.have[this.step] || 0) - (this.added[this.step] || []).length;
+        return this.added[this.step] && n > 0 ? `You already have ${n === 1 ? "one" : n} here. Add only what's new: this guide never changes or removes anything.` : "";
+      },
       toggle(id) { this.picks = this.picks.includes(id) ? this.picks.filter((p) => p !== id) : [...this.picks, id]; },
       async go(id) {
         this.err = "";

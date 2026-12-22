@@ -81,6 +81,17 @@ def test_the_requests_the_guide_makes(client):
     assert (h["home"], h["metals"], h["wallets"]) == (1, 1, 1)
 
 
+def test_home_shows_crypto_parts_only_with_crypto(client):
+    assert 'data-crypto=""' in client.get("/").text
+    client.post("/api/book/accounts", json={"name": "Everyday checking", "type": "checking", "balance": 100}, headers=H)
+    assert client.get("/api/portfolio").json()["configured"]["crypto"] is False
+    r = client.post("/api/settings/ledger", json={"key": "0x52908400098527886E0F7030069857D2E4169EE7", "label": None,
+                                                  "script_type": "auto", "asset": "ETH"}, headers=H)
+    assert r.status_code == 200, r.text
+    assert client.get("/api/portfolio").json()["configured"]["crypto"] is True
+    assert 'data-crypto="1"' in client.get("/").text
+
+
 def test_canada_leaves_coinbase_out(client):
     assert 'x-show="step === \'coinbase\'"' in client.get("/setup").text
     client.put("/api/setup", json={"picks": ["coinbase", "accounts"]}, headers=H)
@@ -102,7 +113,7 @@ def test_new_install_goes_to_the_guide(client, monkeypatch):
 def test_tour_points_at_things_that_exist():
     js = (ROOT / "app" / "static" / "js" / "tour.js").read_text(encoding="utf-8")
     html = {p.name: p.read_text(encoding="utf-8") for p in TEMPLATES.glob("*.html")}
-    shared = html["_topnav.html"] + html["_mnav.html"]
+    shared = html["_topnav.html"] + html["_mnav.html"] + html["_assistant.html"]
     page = {"/": html["index.html"] + shared, "/accounts": html["accounts.html"] + html["_metals.html"] + shared,
             "/spending": html["spending.html"] + shared, "/performance": html["performance.html"] + shared,
             "/tax": html["tax.html"] + shared}
@@ -110,7 +121,7 @@ def test_tour_points_at_things_that_exist():
     assert len(steps) == js.count('{ part: "') > 20
     for _, where, at in steps:
         assert "tour.js" in page[where]
-        assert not at or f'data-tour="{at}"' in page[where], (where, at)
+        assert not at or f'data-tour="{at}"' in page[where] or f"'{at}' : null" in page[where], (where, at)
     app_js = (ROOT / "app" / "static" / "js" / "app.js").read_text(encoding="utf-8")
     for section in re.findall(r'open: "(\w+)"', js):
         assert f'{{ id: "{section}"' in app_js, section
