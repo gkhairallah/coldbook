@@ -13,6 +13,16 @@ ROOT = Path(__file__).resolve().parent.parent
 
 RELEASES: list[dict] = [
     {
+        "version": "0.19.2",
+        "build": 65,
+        "date": "2026-12-22",
+        "title": "More room for your transactions",
+        "highlights": [
+            ("Add transaction is a button", "On Accounts → Transactions, the form now stays out of the way until you press Add transaction, then slides down. Add saves and folds it away. Add and enter another keeps it open with the same account and day, for typing in several."),
+        ],
+        "fixes": [],
+    },
+    {
         "version": "0.19.1",
         "build": 64,
         "date": "2026-12-21",
