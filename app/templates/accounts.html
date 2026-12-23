@@ -165,6 +165,11 @@
           Excel
           <span class="ac-xl-dot" x-show="xlLinked" x-cloak title="A workbook is linked"></span>
         </button>
+        <button type="button" x-show="tab === 'transactions' && !loading && !noAccounts" x-cloak x-ref="addTx" class="btn btn-primary ac-add-btn" :class="addOpen && 'is-open'"
+                @click="addOpen ? closeForm() : startAdd()" :aria-expanded="addOpen ? 'true' : 'false'" aria-controls="ac-tx-form">
+          <svg class="size-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+          Add transaction
+        </button>
       </div>
     </header>
 
@@ -308,9 +313,10 @@
       </template>
 
       <div x-show="!noAccounts">
-        <!-- Add (inline) or edit (the same form, shown as a dialog) -->
-        <div class="ac-form-wrap" :class="formOpen && 'is-modal'" @click.self="formOpen && closeForm()">
-          <form class="card ac-form enter" style="--i:2" @submit.prevent="saveTx()" :role="formOpen ? 'dialog' : null" :aria-modal="formOpen ? 'true' : null"
+        <!-- Add (slides down when "Add transaction" is pressed) or edit (the same form, shown as a dialog) -->
+        <div class="ac-form-wrap" id="ac-tx-form" :class="formOpen ? 'is-modal' : addOpen && 'is-open'" @click.self="formOpen && closeForm()">
+          <div class="ac-form-fold">
+          <form class="card ac-form" @submit.prevent="saveTx()" :role="formOpen ? 'dialog' : null" :aria-modal="formOpen ? 'true' : null"
                 :aria-label="form.id ? 'Edit transaction' : 'Add a transaction'">
             <div class="ac-form-head">
               <div class="ac-form-title" x-text="form.id ? 'Edit transaction' : 'Add a transaction'">Add a transaction</div>
@@ -319,7 +325,7 @@
                 <button type="button" :aria-pressed="form.mode === 'in' ? 'true' : 'false'" @click="setMode('in')">Money in</button>
                 <button type="button" :aria-pressed="form.mode === 'transfer' ? 'true' : 'false'" @click="setMode('transfer')">Transfer</button>
               </div>
-              <button type="button" class="btn btn-ghost !px-2.5 ac-form-x" x-show="formOpen" @click="closeForm()" aria-label="Close">
+              <button type="button" class="btn btn-ghost !px-2.5 ac-form-x" @click="closeForm()" aria-label="Close">
                 <svg class="size-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg>
               </button>
             </div>
@@ -339,7 +345,7 @@
               <div class="ac-field ac-f-payee ac-payee" x-show="form.mode !== 'transfer'" @click.outside="payeeOpen = false">
                 <label class="ac-label" for="ac-payee" x-text="form.mode === 'in' ? 'From' : 'Paid to'">Paid to</label>
                 <input id="ac-payee" x-ref="payee" class="input ac-input" x-model="form.payee" maxlength="120" autocomplete="off" placeholder="Shop, person or company"
-                       @input.debounce.180ms="payeeTyped()" @focus="payeeList.length && (payeeOpen = true)" @keydown.escape.stop="payeeOpen = false"
+                       @input.debounce.180ms="payeeTyped()" @focus="payeeList.length && (payeeOpen = true)" @keydown.escape="payeeOpen && ($event.stopPropagation(), payeeOpen = false)"
                        role="combobox" aria-autocomplete="list" :aria-expanded="payeeOpen ? 'true' : 'false'" aria-controls="ac-payee-list">
                 <div class="ac-payee-menu" id="ac-payee-list" role="listbox" x-show="payeeOpen" x-cloak
                      x-transition:enter="pop-enter" x-transition:enter-start="pop-from" x-transition:enter-end="pop-to">
@@ -372,9 +378,11 @@
               <button type="button" class="btn btn-ghost !text-danger" x-show="form.id" @click="deleteTx()" :disabled="busy">Delete</button>
               <button type="button" class="btn btn-ghost" x-show="form.id && form.mode !== 'transfer' && txRow(form.id) && txRow(form.id).can_split" @click="openSplit(txRow(form.id))" :disabled="busy" title="Spread this transaction over several categories">Split</button>
               <button type="button" class="btn btn-ghost" x-show="formOpen" @click="closeForm()">Cancel</button>
+              <button type="button" class="btn btn-ghost" x-show="!form.id" @click="saveTx(true)" :disabled="busy">Add and enter another</button>
               <button type="submit" class="btn btn-primary" :disabled="busy" x-text="form.id ? 'Save' : form.mode === 'transfer' ? 'Add transfer' : 'Add'">Add</button>
             </div>
           </form>
+          </div>
         </div>
 
         <!-- Filters -->
@@ -500,7 +508,7 @@
           </div>
           <div class="ac-none" x-show="txLoaded && !tx.length">
             <template x-if="filtered"><span>Nothing matches these filters. <button type="button" class="help-link" @click="clearFilter()">Show everything</button></span></template>
-            <template x-if="!filtered"><span>No transactions yet. They're optional: add them with the form above if you want to see where the money goes, or just keep the balances up to date on the Accounts tab.</span></template>
+            <template x-if="!filtered"><span>No transactions yet. They're optional: add them with <b>Add transaction</b> above if you want to see where the money goes, or just keep the balances up to date on the Accounts tab.</span></template>
           </div>
           <div class="ac-more more-load" x-show="txMore" x-more="txLoading || loadTx(true)" role="status" aria-live="polite">
             <span class="more-spin" aria-hidden="true"></span><span x-text="'Loading more · ' + (txCount - tx.length).toLocaleString('en-US') + ' left'">Loading more</span>

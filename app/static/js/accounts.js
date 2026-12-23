@@ -69,7 +69,8 @@
         tx: [], txCount: 0, txTotals: null, txMore: false, txLoading: false, txLoaded: false, txSeq: 0,
         sel: [],              // selected transaction ids
         bulkCat: "", bulkTag: "", bulkMsg: "",
-        form: null, formErr: "", formOpen: false,   // add / edit a transaction
+        form: null, formErr: "",
+        addOpen: false, formOpen: false,   // the form: slid down to add a transaction / a dialog to edit one
         payeeList: [], payeeOpen: false, suggest: null, payeeSeq: 0,
         locked: null, lockedErr: "",   // read-only detail of a locked transaction
         catOpen: false, catForm: null, catErr: "", catDel: null, tagEdit: null,
@@ -142,7 +143,7 @@
           else if (this.catDel) this.catDel = null;
           else if (this.catOpen) this.catOpen = false;
           else if (this.locked) this.locked = null;
-          else if (this.formOpen) this.closeForm();
+          else if (this.formOpen || (this.addOpen && this.tab === "transactions")) this.closeForm();
           else if (this.acctDel) this.acctDel = null;
           else if (this.acctForm) this.acctForm = null;
           else if (this.metImport) this.cancelMetImport();
@@ -649,9 +650,10 @@
                    to_account_id: "", payee: "", amount: "", to_amount: "", category_id: "", tags: [], memo: "", pending: false, keepType: false, paired: false };
         },
         startAdd() {
-          this.form = this.blankTx(); this.formErr = ""; this.suggest = null; this.payeeList = []; this.formOpen = false;
-          this.$nextTick(() => { const el = this.$refs.payee; if (el && el.offsetParent) el.focus(); });
+          this.form = this.blankTx(); this.formErr = ""; this.suggest = null; this.payeeList = []; this.formOpen = false; this.addOpen = true;
+          this.focusPayee();
         },
+        focusPayee() { this.$nextTick(() => { const el = this.$refs.payee; if (el && el.offsetParent) el.focus({ preventScroll: true }); }); },
         openRow(t) {
           if (t.locked) { this.lockedErr = ""; this.locked = { ...t, noteText: t.note || "", tagList: (t.own_tags || t.tags).slice() }; return; }
           this.formErr = ""; this.suggest = null; this.payeeList = [];
@@ -664,9 +666,13 @@
                         category_id: t.category_id ? String(t.category_id) : "", tags: t.tags.slice(), memo: t.memo || "", pending: t.pending,
                         keepType: t.type === "trade", paired: !!t.transfer_pair_id, incoming: transfer && t.amount > 0 && !!t.transfer_account_id,
                         single: transfer && !t.transfer_account_id, sign: t.amount > 0 ? 1 : -1 };
-          this.formOpen = true;
+          this.addOpen = false; this.formOpen = true;
         },
-        closeForm() { this.formOpen = false; this.form = this.blankTx(); this.formErr = ""; this.payeeOpen = false; },
+        closeForm() {
+          if (this.addOpen && this.$refs.addTx) this.$refs.addTx.focus({ preventScroll: true });  // not left inside a hidden form
+          this.addOpen = false; this.formOpen = false; this.form = this.blankTx(); this.formErr = ""; this.payeeOpen = false;
+          this.suggest = null; this.payeeList = [];
+        },
         setMode(m) {
           if (this.form.paired && m !== "transfer") { this.formErr = "This is one side of a transfer. Delete it to record something else."; return; }
           this.form.mode = m; this.formErr = "";
@@ -692,7 +698,7 @@
           else this.payeeTyped();
         },
         useSuggestion() { this.form.category_id = String(this.suggest.category_id); this.suggest = null; },
-        async saveTx() {
+        async saveTx(another = false) {  // another: keep the add form open for the next one
           const f = this.form, amt = num(f.amount);
           this.syncFormAccount();
           if (!f.account_id) {
@@ -725,12 +731,11 @@
             if (id) await api("/api/book/transactions/" + id, "PUT", body);
             else await api("/api/book/transactions", "POST", body);
             const was = f.id;
-            this.formOpen = false;
-            this.form = this.blankTx(was ? null : f);
-            this.suggest = null; this.payeeList = []; this.payeeOpen = false;
+            if (was || !another) this.closeForm();
+            else { this.form = this.blankTx(f); this.suggest = null; this.payeeList = []; this.payeeOpen = false; }
             this.say(was ? "Transaction saved" : "Transaction added");
             await Promise.all([this.loadTx(), this.loadAccounts(), this.loadCats()]);
-            if (!was) this.$nextTick(() => { const el = this.$refs.payee; if (el && el.offsetParent) el.focus(); });
+            if (!was && another) this.focusPayee();
           } catch (e) { this.formErr = e.message; }
           this.busy = false;
         },

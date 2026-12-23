@@ -3089,3 +3089,18 @@ html.light .tour-card { box-shadow: 0 26px 60px -24px rgb(0 0 0 / 0.4); }
 .tour-help-b { display: flex; flex-wrap: wrap; align-items: center; gap: 7px; margin-top: 12px; }
 @media (prefers-reduced-motion: reduce) { .tour, .tour-bar i { transition: none; } }
 @media print { .tour { display: none; } }
+/* Accounts → Transactions: the add form stays folded away until "Add transaction" is pressed, then slides down */
+.ac-add-btn svg { transition: transform 320ms var(--ease-out-expo); }
+.ac-add-btn.is-open svg { transform: rotate(45deg); }
+.ac-form-wrap:not(.is-modal) { position: relative; z-index: 2; display: grid; grid-template-rows: 0fr; margin-bottom: 0; visibility: hidden;
+  transition: grid-template-rows 360ms var(--ease-out-expo), margin-bottom 360ms var(--ease-out-expo), visibility 0s 360ms; }
+.ac-form-wrap.is-open:not(.is-modal) { grid-template-rows: 1fr; margin-bottom: 20px; visibility: visible; transition-delay: 0s; }
+.ac-form-fold { min-width: 0; min-height: 0; overflow: clip; }
+.ac-form-wrap.is-open > .ac-form-fold { overflow: visible; animation: ac-clip 360ms; }
+.ac-form-wrap.is-modal > .ac-form-fold { display: contents; }
+@keyframes ac-clip { from, to { overflow: clip; } } /* menus may hang out of the form once it is open */
+@media (max-width: 640px) { .ac-add-btn { margin-left: auto; } }
+@media (prefers-reduced-motion: reduce) {
+  .ac-add-btn svg, .ac-form-wrap:not(.is-modal) { transition: none; }
+  .ac-form-wrap.is-open > .ac-form-fold { animation: none; }
+}
