@@ -393,7 +393,7 @@ class UtxoSync:
 
 def upsert_tx(s: Session, prices, asset: str, tx_hash: str, ts: datetime, tx_type: TxType, amount: int, fee: int,
               notes: str | None, confirmed: bool, height: int | None, accounts: str | None = None) -> Transaction:
-    from app.assets import ASSETS
+    from app.assets import HELD, STABLECOINS
 
     row = s.exec(select(Transaction).where(Transaction.source == Source.LEDGER, Transaction.asset == asset,
                                            Transaction.tx_hash == tx_hash)).first()
@@ -406,9 +406,9 @@ def upsert_tx(s: Session, prices, asset: str, tx_hash: str, ts: datetime, tx_typ
         row.accounts = accounts
     row.updated_at = utcnow()
     if confirmed and row.usd_price is None:
-        row.usd_price = prices.historical_usd(s, asset, ts)
+        row.usd_price = 1.0 if asset in STABLECOINS else prices.historical_usd(s, asset, ts)  # cash: face value
     if row.usd_price:
-        base = ASSETS[asset].base
+        base = HELD[asset].base
         row.fiat_value_usd = round(amount / base * row.usd_price, 2)
         row.fee_usd = round(fee / base * row.usd_price, 2)
     return row

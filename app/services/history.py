@@ -151,18 +151,20 @@ def _from_deltas(track: _Track, deltas: list[tuple[date, Decimal]], current: Dec
 
 def _crypto_tracks(session: Session, tz: tzinfo | None) -> tuple[list[_Track], list[str]]:
     from app.api import routes
-    from app.assets import ASSETS
+    from app.assets import ASSETS, HELD, STABLECOINS
     from app.services.accounts import PORTFOLIOS
-    from app.services.sync import ledger_accounts
+    from app.services.sync import ledger_accounts, token_accounts
     from app.services.utxo import signed_delta
 
     tracks, skipped = [], []
     # Ledger: per account, from the per-account changes the sync stores with every transaction.
-    accounts = {x["account"]: x for x in ledger_accounts(session) if x["asset"] in ASSETS}
+    # Keyed by account and coin, because an Ethereum account can also hold dollar stablecoins.
+    accounts = {(x["account"], x["asset"]): x for x in ledger_accounts(session) + token_accounts(session)
+                if x["asset"] in HELD}
     per_asset: dict[str, list[str]] = {}
-    for acct, x in accounts.items():
-        per_asset.setdefault(x["asset"], []).append(acct)
-    deltas: dict[str, list[tuple[date, Decimal, bool]]] = {a: [] for a in accounts}
+    for acct, asset in accounts:
+        per_asset.setdefault(asset, []).append(acct)
+    deltas: dict[tuple[str, str], list[tuple[date, Decimal, bool]]] = {k: [] for k in accounts}
     for t in session.exec(select(Transaction).where(Transaction.source == Source.LEDGER)).all():
         day = _local_day(t.timestamp_utc, tz)
         try:
@@ -173,15 +175,18 @@ def _crypto_tracks(session: Session, tz: tzinfo | None) -> tuple[list[_Track], l
             only = per_asset.get(t.asset) or []
             per = {only[0]: signed_delta(t)} if len(only) == 1 else {a: None for a in only}
         for acct, d in per.items():
-            if acct in deltas:
-                deltas[acct].append((day, Decimal(d) if d is not None else Decimal("NaN"), t.confirmed))
+            if (acct, t.asset) in deltas:
+                deltas[(acct, t.asset)].append((day, Decimal(d) if d is not None else Decimal("NaN"), t.confirmed))
     labels = routes._account_labels()
-    for acct, x in accounts.items():
-        a = ASSETS[x["asset"]]
-        tr = _Track("crypto", "ledger:" + acct, labels.get(acct) or f"{a.name} ({x['account_type'] or 'Ledger'})",
-                    "crypto", a.code, priced=False)
-        every = [(day, d) for day, d, _ in deltas[acct]]
-        confirmed = [(day, d) for day, d, ok in deltas[acct] if ok]  # the balance may not count pending ones yet
+    for key, x in accounts.items():
+        acct, a = key[0], HELD[x["asset"]]
+        if a.code in STABLECOINS:  # the same ref and label as networth.items
+            ref, label = f"ledger:{acct}:{a.code}", f"{labels.get(acct) or 'Ethereum'} {a.code}"
+        else:
+            ref, label = "ledger:" + acct, labels.get(acct) or f"{a.name} ({x['account_type'] or 'Ledger'})"
+        tr = _Track("crypto", ref, label, "crypto", a.code, priced=False)
+        every = [(day, d) for day, d, _ in deltas[key]]
+        confirmed = [(day, d) for day, d, ok in deltas[key] if ok]  # the balance may not count pending ones yet
         if _from_deltas(tr, every, Decimal(x["base"]), Decimal(a.base)) \
                 or _from_deltas(tr, confirmed, Decimal(x["base"]), Decimal(a.base)):
             tracks.append(tr)

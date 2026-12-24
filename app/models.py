@@ -95,6 +95,19 @@ class WalletAddress(SQLModel, table=True):
     last_checked: datetime | None = None
 
 
+class TokenBalance(SQLModel, table=True):
+    """A dollar stablecoin (USDT, USDC; app/assets.py STABLECOINS) on a Ledger Ethereum account, in the token's base
+    units. A row exists once the account has held the token. Derived from the blockchain by the sync."""
+
+    __table_args__ = (UniqueConstraint("account", "asset", name="uq_token_account_asset"),)
+
+    id: int | None = Field(default=None, primary_key=True)
+    account: str = Field(index=True)  # the Ethereum account's fingerprint, as in WalletAddress.account
+    asset: str = Field(index=True)
+    balance: int = 0
+    last_checked: datetime | None = None
+
+
 class SyncState(SQLModel, table=True):
     """One row per source. Holds the status shown in the UI."""
 

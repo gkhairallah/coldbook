@@ -60,8 +60,14 @@ def _accounts(s: Session) -> list[dict]:
     p = portfolio(s, view="all")
     sh = own.Shares(s)
     out = []
-    for a in p["assets"]:
+    for a in sorted(p["assets"], key=lambda a: bool(a.get("cash"))):
         for x in a["accounts"]:
+            eth = next((r for r in out if r["key"] == x["key"]), None) if a.get("cash") else None
+            if eth is not None:  # a stablecoin belongs to its Ethereum account: one row, one owner
+                if x["full_amount"]:
+                    eth["detail"] += f" · {x['full_amount']:,.2f} {a['code']}"
+                    eth["usd"] = round((eth["usd"] or 0) + x["full_amount"] * (a["price_usd"] or 0), 2)
+                continue
             name = x["label"] or f"{a['name']} · {x['account_type'] or 'account'}"
             usd = round(x["full_amount"] * a["price_usd"], 2) if a["price_usd"] else None
             out.append({"group": "Wallets", "name": name, "detail": f"{x['full_amount']:,.8f}".rstrip("0").rstrip(".")

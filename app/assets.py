@@ -41,23 +41,37 @@ ORDER = list(ASSETS)  # display order
 
 @dataclass(frozen=True)
 class Stablecoin:
-    """A dollar stablecoin held at Coinbase only (no wallet of its own here). Counted as cash, like USD."""
+    """A dollar stablecoin, held at Coinbase or as a token on a Ledger Ethereum account. Counted as cash, like USD."""
 
     code: str
     name: str
     color: str
+    contract: str  # its one real ERC-20 contract on Ethereum (lowercase); a token from any other address is ignored
+    decimals: int = 6  # both contracts use 6, so amounts are kept exactly
+    explorer_tx: str = "https://etherscan.io/tx/{hash}"
+    explorer_address: str = "https://etherscan.io/address/{address}"
+
+    @property
+    def base(self) -> int:
+        return 10 ** self.decimals
+
+    @property
+    def unit(self) -> str:
+        return f"micro-{self.code}"
 
 
 STABLECOINS: dict[str, Stablecoin] = {
     s.code: s
     for s in [
-        Stablecoin("USDC", "USDC", "#5b8fd9"),
-        Stablecoin("USDT", "Tether", "#3aa58f"),
+        Stablecoin("USDC", "USDC", "#5b8fd9", "0xa0b86991c6218b36c1d19d4a2e9eb0ce3606eb48"),
+        Stablecoin("USDT", "Tether", "#3aa58f", "0xdac17f958d2ee523a2206206994597c13d831ec7"),
     ]
 }
 # Counted as cash everywhere (net worth, Coinbase cash, the cash limit, taxes): US dollars and the stablecoins.
 CASH = ("USD", *STABLECOINS)
+# Everything a row of the `transaction` table can be in: the coins, and the stablecoins on a Ledger Ethereum account.
+HELD: dict[str, Asset | Stablecoin] = {**ASSETS, **STABLECOINS}
 
 
 def to_units(asset: str, base_amount: int | None) -> float | None:
-    return None if base_amount is None else base_amount / ASSETS[asset].base
+    return None if base_amount is None else base_amount / HELD[asset].base

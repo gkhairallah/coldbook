@@ -524,7 +524,7 @@ TOOLS: dict[str, dict] = {
     },
     "get_crypto_holdings": {
         "fn": get_crypto_holdings,
-        "description": "Crypto (BTC, ETH, SOL, XRP, LTC) per coin: quantity, price, value, how much is on Ledger "
+        "description": "Crypto (BTC, ETH, SOL, XRP, LTC, and USDT or USDC on Ledger) per coin: quantity, price, value, how much is on Ledger "
                        "wallets vs Coinbase, per wallet with its owner, plus cost basis and unrealized gains from the "
                        "tax lots.",
         "properties": {"view": VIEW_PROP, "asset": {"type": "string", "description": "Only this coin, e.g. BTC."}},

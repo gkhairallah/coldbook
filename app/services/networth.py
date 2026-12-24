@@ -18,9 +18,15 @@ CATEGORIES = {  # id -> (label, color, is_liability)
 def own_key(ref: str) -> str:
     """The ownership key (app/services/ownership.py) of an item ref: one key per account, so every coin of a
     Coinbase portfolio and every metal share one setting."""
-    if ref.startswith("coinbase:"):
-        return ref.rsplit(":", 1)[0]
+    if ref.startswith("coinbase:") or (ref.startswith("ledger:") and ref.count(":") == 2):
+        return ref.rsplit(":", 1)[0]  # a stablecoin on a Ledger account ("ledger:<account>:USDT") goes with the account
     return "metals" if ref.startswith("metals:") else ref
+
+
+def cash_price(home, code: str) -> float | None:
+    """What one dollar stablecoin is worth in your currency: its rate, or a US dollar when it has none right now."""
+    px = home.of(code)
+    return px if px is not None else home.of("USD")
 
 
 def items(s, prices=None) -> list[dict]:
@@ -33,13 +39,13 @@ def items(s, prices=None) -> list[dict]:
     from sqlmodel import select
 
     from app.api import routes
-    from app.assets import ASSETS
+    from app.assets import ASSETS, STABLECOINS
     from app.models import ManualAccount, MetalItem, Property
     from app.services import fx, region
     from app.services import manual_assets as ma
     from app.services.accounts import PORTFOLIOS
     from app.services.coinbase import coinbase_holdings, to_base
-    from app.services.sync import ledger_accounts
+    from app.services.sync import ledger_accounts, token_accounts
 
     prices = prices or routes._prices
     home = fx.HomePrices(prices, s)
@@ -61,6 +67,13 @@ def items(s, prices=None) -> list[dict]:
         qty = x["base"] / a.base
         add("crypto", "ledger:" + x["account"], labels.get(x["account"]) or f"{a.name} ({x['account_type'] or 'Ledger'})",
             "crypto", qty * px if px else None, a.code, qty, px)
+
+    for x in token_accounts(s):  # dollar stablecoins on the Ethereum accounts, cash
+        if x["base"]:
+            code = x["asset"]
+            px, qty = cash_price(home, code), x["base"] / STABLECOINS[code].base
+            add("crypto", f"ledger:{x['account']}:{code}", f"{labels.get(x['account']) or 'Ethereum'} {code}", "crypto",
+                qty * px if px else None, code, qty, px)
 
     # Coinbase: one item per portfolio and currency. Cash (USD, USDC) counts at face value when it has no rate,
     # other coins only when Coinbase has a price for them: the same rules as the dashboard total.

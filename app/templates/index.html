@@ -302,10 +302,10 @@
                 @keydown.enter.self="selectCoin(a.code)" @keydown.space.self.prevent="selectCoin(a.code)" :aria-pressed="coinFilter === a.code">
           <div class="flex items-center justify-between mb-4">
             <div class="flex items-center gap-2.5 min-w-0">
-              <span class="coin-mark" x-text="a.code"></span>
+              <span class="coin-mark" :style="a.code.length > 3 && 'font-size:9px;letter-spacing:0'" x-text="a.code"></span>
               <div class="min-w-0">
                 <div class="text-[14px] font-semibold" x-text="a.name"></div>
-                <div class="text-[12px] text-fg-3 num" x-text="a.price_usd != null ? price(a.price_usd) + ' per ' + a.code : 'Price loading'"></div>
+                <div class="text-[12px] text-fg-3 num" x-text="a.price_usd != null ? price(a.price_usd) + ' per ' + a.code + (a.cash ? ' · counted as cash' : '') : 'Price loading'"></div>
               </div>
             </div>
             <div class="flex items-center gap-2">
@@ -1396,13 +1396,13 @@
               <div class="rounded-2xl border border-line bg-white/[0.02] p-4">
                 <template x-if="cfg && cfg.blockscout && cfg.blockscout.configured">
                   <div class="flex items-center gap-3">
-                    <div class="flex-1 min-w-0"><div class="text-[13.5px] font-semibold">Blockscout key saved</div><div class="text-[12px] text-fg-3" x-text="'Ending ' + cfg.blockscout.hint + ' · reads Ethereum transactions; balances come from public nodes'"></div></div>
+                    <div class="flex-1 min-w-0"><div class="text-[13.5px] font-semibold">Blockscout key saved</div><div class="text-[12px] text-fg-3" x-text="'Ending ' + cfg.blockscout.hint + ' · reads Ethereum, USDT and USDC transactions; balances come from public nodes'"></div></div>
                     <button class="btn btn-ghost !h-8" :class="confirmRemove === 'bs' && '!text-danger'" @click="confirmRemove === 'bs' ? removeBlockscout() : (confirmRemove = 'bs', setTimeout(() => confirmRemove === 'bs' && (confirmRemove = null), 4000))" x-text="confirmRemove === 'bs' ? 'Confirm' : 'Remove'"></button>
                   </div>
                 </template>
                 <template x-if="cfg && cfg.blockscout && !cfg.blockscout.configured">
                   <form class="space-y-2.5" @submit.prevent="saveBlockscout()" autocomplete="off">
-                    <p class="text-[12px] text-fg-3 leading-relaxed">Ethereum balances update without a key. To load new Ethereum transactions {% if R.has("tax") %}(for Taxes and Activity){% else %}(for Activity){% endif %}, create a free key at dev.blockscout.com and paste it here. The free plan is far more than the app needs. It's read-only and is saved to {{ P.your_keystore }}.</p>
+                    <p class="text-[12px] text-fg-3 leading-relaxed">Ethereum balances update without a key. To load new Ethereum, USDT and USDC transactions {% if R.has("tax") %}(for Taxes and Activity){% else %}(for Activity){% endif %}, create a free key at dev.blockscout.com and paste it here. The free plan is far more than the app needs. It's read-only and is saved to {{ P.your_keystore }}.</p>
                     <div class="flex gap-2">
                       <input x-ref="bsKey" type="password" class="input !pl-3 font-mono !text-[12px]" placeholder="proapi_…" autocomplete="off">
                       <button type="submit" class="btn btn-primary !h-[34px] shrink-0" :disabled="busy">Save</button>

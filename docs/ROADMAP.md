@@ -12,7 +12,7 @@ These are the candidates for the next minor versions, in no fixed order. Each la
 
 ## Later / ideas
 
-- More chains or tokens (ERC-20, SPL) for hardware-wallet accounts. Today ETH, SOL and XRP are tracked as the native coin only.
+- More chains or tokens (ERC-20, SPL) for hardware-wallet accounts. Today only USDT and USDC on Ethereum are read (ADR-023); other tokens are ignored.
 - A bank-connection plugin (for example Plaid or SimpleFIN) as an alternative to Copilot Money. Researched, not planned.
 - Linux packaging (the code runs on Linux for development; there is no installer).
 - Continuous integration on pull requests (today the tests run in the release workflow and locally).

@@ -373,3 +373,24 @@ Two separate things. The setup guide (`/setup`) opens once after the disclaimer 
 - Renaming or removing an anchor breaks a test instead of the tour.
 - Steps for parts hidden in Canada are left out of both.
 - New features need a tour step to be found there; nothing adds one automatically.
+
+## ADR-023: Dollar stablecoins on Ethereum accounts
+
+**Date:** 2026-12-24 · **Status:** Accepted · **Owner:** Maintainer
+
+### Context
+Ethereum accounts were read for ETH only, so USDT or USDC received on a hardware wallet was missing from net worth.
+
+### Alternatives Considered
+- Read every ERC-20 token an address holds: active addresses collect scam tokens with invented names and prices, and they would show up as money.
+- Let the user add token contracts by hand: pasting a wrong contract is the very mistake scammers hope for.
+- Make them full coins in `ASSETS`: they would get an add-account form, a send tab, price charts and tax lots they don't need.
+
+### Decision
+Read exactly two tokens, by their contract addresses in `app/assets.py` (`STABLECOINS`), on the Ethereum accounts already added. Balances are the contracts' `balanceOf` from public nodes (no key); transfers come from Blockscout with the user's key and are `transaction` rows of that token. Balances are in `tokenbalance`, keyed by the Ethereum account's fingerprint, so label and owner are the account's own. They are cash: valued at Coinbase's rate, past transfers at one dollar, no tax lots, the same as at Coinbase.
+
+### Consequences
+- Transfers of zero are dropped (address poisoning), and incoming amounts under a cent carry a warning.
+- The gas of a token transfer stays on the ETH side, as a network fee row.
+- When Blockscout fails for one account, no transfers are saved for that token until every account can be read, so half of a move between two of your accounts never looks like income.
+- Tokens on other networks (Tron, Solana, Base) are still not seen.
