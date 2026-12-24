@@ -115,7 +115,7 @@ Derived tables are dropped and rebuilt by the next sync when `SCHEMA_VERSION` ri
 - **Trade tick** (every 60 s): runs due recurring buys, follows open orders and pending sends, triggers a sync after fills and again 15 and 45 minutes after a send
 - **History snapshot** (45 s after start, then every 3 h): today's values; backfills the past once
 - **Property refresh** (daily): FHFA index and RentCast within a monthly call budget
-- **Linked workbooks and Copilot (plugin)** are read during sync
+- **Linked workbooks and Copilot (plugin)** are read during sync; when the Copilot Mac app is closed, the sync first opens it in the background so its local copy is current (`launch.py`, ADR-024)
 
 ## Authentication & Authorization
 

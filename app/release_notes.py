@@ -13,6 +13,19 @@ ROOT = Path(__file__).resolve().parent.parent
 
 RELEASES: list[dict] = [
     {
+        "version": "0.21.0",
+        "build": 68,
+        "date": "2026-12-24",
+        "title": "Copilot changes from your phone",
+        "highlights": [
+            ("Copilot opens before a sync", "Tags and transactions you change in Copilot on your phone reach Coldbook through the Copilot app on your Mac. When that app is closed, a sync now opens it in the background and waits a moment for new data. It works when you sync from your phone, and while Copilot is locked: its Touch ID request can pop up on the Mac, and you can ignore it. Switch it off on Copilot's card in Settings → Plugins."),
+            ("See how fresh Copilot's data is", "Home and Settings show when Copilot's data on your Mac was last refreshed."),
+        ],
+        "fixes": [
+            "A sync that runs while Copilot is reorganizing its data reads it again, so accounts can't go missing.",
+        ],
+    },
+    {
         "version": "0.20.0",
         "build": 67,
         "date": "2026-12-24",

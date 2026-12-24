@@ -597,6 +597,14 @@
           location.replace("/"); // every page is drawn for one country, so start again from Home
         } catch (e) { this.regErr = e.message; this.regBusy = false; }
       },
+      async setCpAutoOpen(on) {
+        this.busy = true;
+        try {
+          this.cp = await this.send("PUT", "/api/copilot/auto-open", { enabled: on });
+          this.notify(on ? "Copilot opens before each sync" : "Copilot is no longer opened for you");
+        } catch (e) { this.notify(e.message); }
+        finally { this.busy = false; }
+      },
       async setCpTransactions(on) {
         this.busy = true;
         try {
@@ -930,7 +938,8 @@
       get cpSummary() {
         const n = this.cp.accounts.length, on = this.cp.accounts.filter((a) => a.included).length;
         if (!n) return this.cp.error ? "Last read failed" : "Accounts appear after the next sync";
-        const asOf = this.cp.data_as_of ? ` · balances ${relTime(this.cp.data_as_of)}` : "";
+        const at = this.cp.refreshed_at;
+        const asOf = at ? ` · refreshed ${relTime(at)}` : this.cp.data_as_of ? ` · balances ${relTime(this.cp.data_as_of)}` : "";
         return `${on} of ${n} accounts counted${asOf}`;
       },
       get hasSources() { return this.txs.some((t) => t.source === "coinbase") && this.txs.some((t) => t.source === "ledger"); },

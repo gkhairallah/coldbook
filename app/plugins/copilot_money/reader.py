@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import os
 import struct
+import time
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
@@ -208,11 +209,30 @@ def read_log(path: Path, want=None) -> Iterator[tuple[bytes, int, int, bytes]]:
             continue
 
 
+READ_TRIES = 4
+
+
 def read_db(folder: Path, want=None) -> dict[bytes, bytes]:
-    """Latest live value for every key (highest sequence wins, deletions removed)."""
+    """Latest live value for every key (highest sequence wins, deletions removed). The Copilot app may be tidying its
+    files meanwhile (it does so when it starts): when files were replaced during the read, documents could be missing,
+    so it is read again, and never taken as it is."""
+    for attempt in range(READ_TRIES):
+        if attempt:
+            time.sleep(1)
+        before = _names(folder)
+        out = _read_files(folder, before, want)
+        if _names(folder) == before:
+            return out
+    raise CopilotLocalError("The Copilot app was busy updating its data. The next sync tries again")
+
+
+def _names(folder: Path) -> list[str]:
+    return sorted(p.name for p in folder.glob("*.ldb")) + sorted(p.name for p in folder.glob("*.log"))
+
+
+def _read_files(folder: Path, names: list[str], want=None) -> dict[bytes, bytes]:
     latest: dict[bytes, tuple[int, int, bytes]] = {}
-    files = sorted(folder.glob("*.ldb")) + sorted(folder.glob("*.log"))
-    for path in files:
+    for path in (folder / n for n in names):
         reader = read_table if path.suffix == ".ldb" else read_log
         try:
             for key, seq, typ, value in reader(path, want):
@@ -396,15 +416,46 @@ def find_db(root: Path | None = None) -> Path:
     return max(candidates, key=lambda p: max(f.stat().st_mtime for f in p.glob("*")))
 
 
-def read_collections(folder: Path, collections) -> dict[str, list[FsDoc]]:
+REFRESHED = b"\x85target_global\x00"  # the key of Firestore's bookkeeping record
+
+
+def _is_refreshed(key: bytes) -> bool:
+    return key.startswith(REFRESHED)
+
+
+def _refreshed(value: bytes | None) -> datetime | None:
+    """When this copy last heard from Copilot's server (TargetGlobal.last_remote_snapshot_version = 3)."""
+    try:
+        return next((_timestamp(v) for f, wt, v in pb_fields(value or b"") if f == 3 and wt == 2), None)
+    except _MALFORMED:
+        return None
+
+
+def log_refreshed_at(folder: Path) -> datetime | None:
+    """The same, looking only at the newest writes (the .log files): quick enough to ask repeatedly. None when they
+    don't say."""
+    best: tuple[int, bytes] | None = None
+    for path in folder.glob("*.log"):
+        for _, seq, typ, value in read_log(path, _is_refreshed):
+            if typ == 1 and (best is None or seq > best[0]):
+                best = (seq, value)
+    return _refreshed(best[1]) if best else None
+
+
+def read_collections(folder: Path, collections, info: dict | None = None) -> dict[str, list[FsDoc]]:
     """Latest version of every document whose path's last collection is one of `collections`, read in ONE pass
     over the database (a sync reads it once, whatever it needs). Keys that name none of them are skipped before
-    their values are decoded."""
+    their values are decoded. `info`, when given, gets `refreshed_at`: when the copy last heard from Copilot."""
     names = tuple(dict.fromkeys(collections))
     markers = tuple(n.encode() for n in names)
     docs: dict[str, dict[str, FsDoc]] = {n: {} for n in names}
     oldest = datetime.min.replace(tzinfo=timezone.utc)
-    for value in read_db(folder, want=lambda k: any(m in k for m in markers)).values():
+    db = read_db(folder, want=lambda k: _is_refreshed(k) or any(m in k for m in markers))
+    for key, value in db.items():
+        if _is_refreshed(key):
+            if info is not None:
+                info["refreshed_at"] = _refreshed(value)
+            continue
         d = maybe_document(value)
         if d is None:
             continue
@@ -457,6 +508,6 @@ TX_COLLECTIONS = ("transactions", "categories", "tags", "securities", "history")
 HISTORY_COLLECTIONS = ("balance_history",)
 
 
-def read_all(root: Path | None = None, extra=()) -> dict[str, list[FsDoc]]:
+def read_all(root: Path | None = None, extra=(), info: dict | None = None) -> dict[str, list[FsDoc]]:
     """One pass over Copilot's database: accounts and items, plus the `extra` collections asked for."""
-    return read_collections(find_db(root), ["accounts", "items", *extra])
+    return read_collections(find_db(root), ["accounts", "items", *extra], info)

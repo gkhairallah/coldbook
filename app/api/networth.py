@@ -18,7 +18,7 @@ def _copilot(s: Session) -> dict:
         from app.plugins.copilot_money.api import _view
 
         return _view(s)
-    return {"plugin": False, "connected": False, "available": False, "data_as_of": None, "error": None,
+    return {"plugin": False, "connected": False, "available": False, "data_as_of": None, "refreshed_at": None, "error": None,
             "accounts": []}
 
 
@@ -111,7 +111,7 @@ def networth(s: Session = Depends(get_session), view: str = "all"):
     assets = round(sum(b["usd"] for b in breakdown if not b["liability"] and b["usd"] > 0), 2)
     debts = round(-sum(b["usd"] for b in breakdown if b["liability"]), 2)
     return {
-        "copilot": {k: cv[k] for k in ("plugin", "connected", "available", "data_as_of", "error")}
+        "copilot": {k: cv[k] for k in ("plugin", "connected", "available", "data_as_of", "refreshed_at", "error")}
                    | {"excluded": [a for a in accounts if not a["included"] and not a["linked_property"]]},
         "crypto_usd": round(crypto, 2),
         "assets_usd": assets,

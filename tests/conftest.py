@@ -77,6 +77,14 @@ def no_tailscale(monkeypatch):
 
 
 @pytest.fixture(autouse=True)
+def no_copilot_launch(monkeypatch):
+    """Never look for or open the real Copilot app; tests/test_copilot_launch.py puts a fake in its place."""
+    from app.plugins.copilot_money import launch
+
+    monkeypatch.setattr(launch, "IS_MAC", False)
+
+
+@pytest.fixture(autouse=True)
 def us_region():
     """Tests run as the United States unless they switch; a test that did never leaks into the next one."""
     from app.services import region
