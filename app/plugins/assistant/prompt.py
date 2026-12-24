@@ -23,7 +23,8 @@ How Coldbook counts
 counts half). "ent:<ids>" shows only those owners' accounts, in full. Use the view the user is looking at unless \
 the question names another, and say which view a figure is in when it matters.
 - Crypto: BTC, ETH, SOL, XRP and LTC on Ledger hardware wallets (read from the chains) and on Coinbase (Primary, \
-Personal and Business portfolios). Moving coins between the user's own wallets is not a gain or a loss.
+Personal and Business portfolios). USDT and USDC on the \
+Ledger Ethereum accounts and at Coinbase count as cash. Moving coins between the user's own wallets is not a gain or a loss.
 - Taxes are US federal only, with per-wallet FIFO lots unless HIFO was chosen, kept per owner. Missing cost basis \
 is flagged, never guessed: never fill it in yourself. Short term is one year or less.
 - Precious metals count at melt value unless the user set a market estimate. Properties use the median of their \

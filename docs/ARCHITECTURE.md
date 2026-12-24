@@ -58,7 +58,7 @@ data/backups/            Reset backups and weekly automatic backups (app/service
 - Errors: validation errors never echo submitted values; unexpected errors are logged to `data/app.log` and answered with a generic message
 
 **Key Endpoints/Services:**
-- `app/services/sync.py` — one sync for every coin; UTXO coins via `utxo.py` + `esplora.py`, account-based coins via `chains/` (ETH, SOL, XRP; ETH balances from public JSON-RPC nodes, ETH history from the Blockscout Pro API with the user's free key); Coinbase via `coinbase.py`
+- `app/services/sync.py` — one sync for every coin; UTXO coins via `utxo.py` + `esplora.py`, account-based coins via `chains/` (ETH, SOL, XRP; ETH balances from public JSON-RPC nodes, ETH history from the Blockscout Pro API with the user's free key; USDT and USDC on the ETH accounts the same way, by contract); Coinbase via `coinbase.py`
 - `app/services/networth.py`, `history.py`, `performance.py` — net worth items, daily snapshots, period comparisons
 - `app/services/ledger.py`, `workbook.py`, `import_wizard.py`, `import_guess.py`, `spending.py` — the hand-kept book of accounts and transactions (the "Accounts" page; "ledger" here never means the hardware wallet)
 - `app/services/tax.py`, `tax_report.py`, `tax_import.py` — per-wallet lots, Form 8949, CPA export (US only)
@@ -71,6 +71,7 @@ data/backups/            Reset backups and weekly automatic backups (app/service
 **Purpose:** Everything the app knows, except secrets.
 **Key Entities:**
 - **transaction / walletaddress / taxlot / lotdisposal** — on-chain and Coinbase history in integer base units, derived by sync (rebuildable)
+- **tokenbalance** — USDT and USDC held on each Ethereum account, derived by sync; their transfers are `transaction` rows of that token
 - **coinbaseaccount / coinbasetx / tradeorder / dcaplan / sendrequest / portfoliomove** — Coinbase mirror and the app's own buy, send and move records
 - **ledgeraccount / ledgertx / category / tag / balancepoint / holding / importbatch / importrecipe** — the Accounts page (user data)
 - **holdingday** — one holding's shares and price on one day, from Copilot Money's per-holding history (the Copilot plugin rewrites it each sync); Performance's Funds and stocks list reads it, net worth never does

@@ -6,7 +6,10 @@ stops the others; the overall status becomes "partial" and the error is shown on
 
 Account-based merge rules (per transaction hash, summed over all of our addresses on that chain):
   fee > 0:  delta < 0 -> TRANSFER_OUT   delta == 0 -> SELF_TRANSFER (2+ of ours) or FEE   delta > 0 -> TRANSFER_IN
-  fee == 0: delta > 0 -> TRANSFER_IN    delta < 0 -> TRANSFER_OUT   delta == 0 -> ignored
+  fee == 0: delta > 0 -> TRANSFER_IN    delta < 0 -> TRANSFER_OUT   delta == 0 -> SELF_TRANSFER when coins moved
+            between two of ours (a token: its gas is on the ETH row), else ignored
+
+The dollar stablecoins on the Ethereum accounts (USDT, USDC) are read by TokenSync, right after ETH.
 """
 from __future__ import annotations
 
@@ -20,9 +23,9 @@ from typing import Callable
 
 from sqlmodel import Session, select
 
-from app.assets import ASSETS, ORDER
+from app.assets import ASSETS, HELD, ORDER, STABLECOINS
 from app.config import Settings, get_settings
-from app.models import Source, SyncState, Transaction, TxType, WalletAddress, utcnow
+from app.models import Source, SyncState, TokenBalance, Transaction, TxType, WalletAddress, utcnow
 from app.services import region, utxo
 from app.services.chains import eth, sol, xrp
 from app.services.chains.base import InvalidAddress, Movement
@@ -176,7 +179,8 @@ def merge(moves: list[Movement]) -> tuple[TxType, int, int, str | None] | None:
         return TxType.TRANSFER_IN, delta, 0, note
     if delta < 0:
         return TxType.TRANSFER_OUT, -delta, 0, note
-    return None
+    moved = sum(m.delta for m in moves if m.delta > 0)
+    return (TxType.SELF_TRANSFER, moved, 0, note or "Between your own accounts") if moved else None
 
 
 class AddressSync:
@@ -262,6 +266,85 @@ class HistoryGap(RuntimeError):
     """A balance was updated without the transactions behind it."""
 
 
+class TokenSync:
+    """One dollar stablecoin (USDT or USDC) on all of the Ethereum accounts: balances in TokenBalance, transfers as
+    Transaction rows of that token. An account that never held it gets no row, so nothing shows up for it."""
+
+    def __init__(self, session: Session, asset: str, specs: list[KeySpec], client, prices,
+                 progress: Callable[..., None], full_scan: bool = False) -> None:
+        self.s, self.asset, self.client, self.prices, self.progress = session, asset, client, prices, progress
+        self.full_scan = full_scan
+        self.accounts = [(account_id(sp), normalize_address(sp)) for sp in specs]
+
+    def _cursor(self, acct_id: str) -> str:
+        return f"cursor:{acct_id}:{self.asset}"
+
+    def _check_signature(self) -> None:
+        """An Ethereum account was added or removed (or a full scan was asked for): read every transfer again, since
+        one row covers all of your accounts. Balances stay up to date and are only dropped with their account."""
+        signature = ",".join(sorted(a for a, _ in self.accounts))
+        if kv_get(self.s, f"accounts:{self.asset}") == signature and not self.full_scan:
+            return
+        _purge_token(self.s, self.asset, keep={a for a, _ in self.accounts})
+        for acct_id, _ in self.accounts:
+            kv_set(self.s, self._cursor(acct_id), "[]")
+        kv_set(self.s, f"accounts:{self.asset}", signature)
+        self.s.commit()
+
+    def run(self) -> int:
+        self._check_signature()
+        contract = STABLECOINS[self.asset].contract
+        by_hash: dict[str, list[Movement]] = {}
+        per_acct: dict[str, dict[str, int]] = {}
+        cursors: dict[str, list[str]] = {}
+        gap = incomplete = None
+        for acct_id, address in self.accounts:
+            known = set(json.loads(kv_get(self.s, self._cursor(acct_id)) or "[]"))
+            res = self.client.fetch_token(address, contract, known, progress=lambda m: self.progress(m))
+            row = self.s.exec(select(TokenBalance).where(TokenBalance.account == acct_id,
+                                                         TokenBalance.asset == self.asset)).first()
+            if not res.history:
+                incomplete = res.history_error or "Only the balance could be read"
+                if (row.balance if row else 0) != res.balance or (res.balance and not known):
+                    gap = incomplete
+            if row is None and (res.balance or res.movements):
+                row = TokenBalance(account=acct_id, asset=self.asset)
+                self.s.add(row)
+            if row is not None:
+                row.balance, row.last_checked = res.balance, utcnow()
+            for m in res.movements:
+                by_hash.setdefault(m.hash, []).append(m)
+                per_acct.setdefault(m.hash, {})[acct_id] = m.delta
+            cursors[acct_id] = res.cursors or sorted(known)
+        saved = 0
+        if incomplete is None:
+            # Only with every account's transfers in hand: a transfer between two of them is one row, and half of
+            # it would read as money coming in or going out.
+            for h, moves in by_hash.items():
+                merged = merge(moves)
+                if merged is None:
+                    continue
+                tx_type, amount, fee, note = merged
+                upsert_tx(self.s, self.prices, self.asset, h, moves[0].timestamp, tx_type, amount, fee, note,
+                          True, moves[0].block, accounts=json.dumps(per_acct[h], sort_keys=True))
+                saved += 1
+            for acct_id, cur in cursors.items():
+                kv_set(self.s, self._cursor(acct_id), json.dumps(cur))
+        self.s.commit()
+        if gap:
+            raise HistoryGap(f"{STABLECOINS[self.asset].name} balance changed but its transactions couldn't be read: {gap}")
+        return saved
+
+
+def _purge_token(s: Session, asset: str, keep: set[str] = frozenset()) -> None:
+    """Remove a stablecoin's Ledger transactions, and its balances except those of the accounts in `keep`."""
+    for b in s.exec(select(TokenBalance).where(TokenBalance.asset == asset)).all():
+        if b.account not in keep:
+            s.delete(b)
+    for t in s.exec(select(Transaction).where(Transaction.source == Source.LEDGER, Transaction.asset == asset)).all():
+        s.delete(t)
+
+
 # ---------------------------------------------------------------------------
 # Orchestrator
 # ---------------------------------------------------------------------------
@@ -284,6 +367,12 @@ def default_client(s: Session, asset: str, settings: Settings):
 
 def _purge_asset(s: Session, asset: str) -> None:
     """Remove derived data of a coin that no longer has any account."""
+    if asset == "ETH":
+        for code in STABLECOINS:
+            if kv_get(s, f"accounts:{code}"):
+                _purge_token(s, code)
+                kv_set(s, f"accounts:{code}", "")
+        s.commit()
     rows = s.exec(select(WalletAddress).where(WalletAddress.asset == asset)).all()
     txs = s.exec(select(Transaction).where(Transaction.source == Source.LEDGER, Transaction.asset == asset)).all()
     if not rows and not txs and kv_get(s, f"accounts:{asset}") is None:
@@ -363,7 +452,7 @@ def failure_alerts(s: Session) -> list[dict]:
         if (code == "COINBASE" and not region.has("coinbase")) or (code == "COPILOT" and not region.has("copilot")):
             continue  # from before you changed your country
         if int(v.get("count", 0)) >= ALERT_AFTER:
-            name = names.get(code) or (ASSETS[code].name if code in ASSETS else code)
+            name = names.get(code) or (HELD[code].name if code in HELD else code)
             out.append({"code": code, "name": name, "count": int(v["count"]), "since": v.get("since"),
                         "error": v.get("error") or ""})
     return sorted(out, key=lambda a: -a["count"])
@@ -417,6 +506,7 @@ def run_sync(s: Session, settings: Settings | None = None, *, clients: dict | No
                     st.tx_found = _base + txs
                 s.commit()
 
+            client = None
             try:
                 client = clients.get(asset) or default_client(s, asset, settings)
                 if ASSETS[asset].kind == "xpub":
@@ -433,6 +523,19 @@ def run_sync(s: Session, settings: Settings | None = None, *, clients: dict | No
                 s.rollback()
                 st = s.get(SyncState, Source.LEDGER) or st
                 errors[asset] = (str(exc) or type(exc).__name__)[:200]
+            # The dollar stablecoins on the Ethereum accounts. Each is on its own, like a coin: one failing is
+            # reported under its name and stops nothing else.
+            for code in STABLECOINS if asset == "ETH" and hasattr(client, "fetch_token") else ():
+                try:
+                    n = TokenSync(s, code, asset_specs, client, prices, progress, full_scan=full_scan).run()
+                    st.tx_found += n
+                    if n:
+                        log.info("%s synced: %d transaction(s) updated", code, n)
+                except Exception as exc:
+                    log.exception("%s sync failed", code)
+                    s.rollback()
+                    st = s.get(SyncState, Source.LEDGER) or st
+                    errors[code] = (str(exc) or type(exc).__name__)[:200]
 
         # Coinbase (read-only), when a key is saved
         from app.services.accounts import coinbase_credentials
@@ -578,7 +681,7 @@ def run_sync(s: Session, settings: Settings | None = None, *, clients: dict | No
 
         def _name(code: str) -> str:
             return {"COINBASE": "Coinbase", "COPILOT": "Copilot", "WORKBOOK": "Excel workbook",
-                    "PLAID": "Plaid"}.get(code) or ASSETS[code].name
+                    "PLAID": "Plaid"}.get(code) or HELD[code].name
 
         if errors and not done:
             st.status = "error"
@@ -629,6 +732,16 @@ def ledger_accounts(s: Session) -> list[dict]:
         if a.chain == 0 and a.index == 0:
             d["first_address"] = a.address
     return sorted(out.values(), key=lambda d: (ORDER.index(d["asset"]) if d["asset"] in ORDER else 99, -d["base"]))
+
+
+def token_accounts(s: Session) -> list[dict]:
+    """The dollar stablecoins on the Ledger Ethereum accounts, one entry per account and token, in the shape of
+    ledger_accounts(). `account` is the Ethereum account's own id: the token shares its label and its owner."""
+    addresses = {a.account: a.address for a in s.exec(select(WalletAddress).where(WalletAddress.asset == "ETH")).all()}
+    rows = s.exec(select(TokenBalance)).all()
+    return sorted(({"account": b.account, "asset": b.asset, "script_type": "account", "account_type": "Address",
+                    "first_address": addresses.get(b.account), "base": b.balance}
+                   for b in rows if b.asset in STABLECOINS), key=lambda d: (d["asset"], -d["base"]))
 
 
 def balances(s: Session) -> dict[str, int]:

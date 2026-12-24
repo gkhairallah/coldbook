@@ -11,7 +11,7 @@ from app.config import ROOT, get_settings
 from app.platform_info import P as PLATFORM_WORDS
 from app.services.region import R as REGION_WORDS
 from app.db import get_engine, get_session
-from app.assets import ASSETS, ORDER
+from app.assets import ASSETS, HELD, ORDER, STABLECOINS
 from app.assets import CASH as CASH_CODES
 from app.models import CoinbaseAccount, CoinbaseTx, Setting, Source, SyncState, Transaction
 
@@ -19,7 +19,7 @@ CASH = CASH_CODES  # counted as cash: US dollars and the dollar stablecoins (USD
 from app.scheduler import trigger_ledger_sync_async
 from app.services import fx, region
 from app.services.prices import PriceService
-from app.services.sync import balances, failure_alerts, ledger_accounts, sync_errors, sync_in_progress
+from app.services.sync import balances, failure_alerts, ledger_accounts, sync_errors, sync_in_progress, token_accounts
 from app.services.utxo import signed_delta
 
 router = APIRouter()
@@ -122,7 +122,7 @@ def _state(s: Session, source: Source = Source.LEDGER) -> SyncState:
 
 
 def _usd(base: int, asset: str, price: float | None) -> float | None:
-    return round(base / ASSETS[asset].base * price, 2) if price else None
+    return round(base / HELD[asset].base * price, 2) if price else None
 
 
 @router.get("/api/portfolio")
@@ -179,6 +179,28 @@ def portfolio(s: Session = Depends(get_session), view: str = "all"):
                           "amount": round(x["base"] * sh.factor("ledger:" + x["account"])) / a.base,
                           "full_amount": x["base"] / a.base, **sh.info("ledger:" + x["account"])}
                          for x in mine],
+        })
+
+    # The dollar stablecoins on the Ledger Ethereum accounts: cards of their own, counted as cash. Ledger only, since
+    # what Coinbase holds of them is in Coinbase's cash below.
+    from app.services.networth import cash_price
+
+    tokens = token_accounts(s)
+    for code, a in STABLECOINS.items():
+        mine = [x for x in tokens if x["asset"] == code]
+        if not mine or (sh.filtering and not any(sh.shown("ledger:" + x["account"]) for x in mine)):
+            continue
+        px = cash_price(home, code)
+        rows = [{"account_type": x["account_type"], "first_address": x["first_address"], "label": labels.get(x["account"]),
+                 "base": round(x["base"] * sh.factor("ledger:" + x["account"])), "full_amount": x["base"] / a.base,
+                 **sh.info("ledger:" + x["account"])} for x in mine]
+        base = sum(r["base"] for r in rows)
+        assets.append({
+            "code": code, "name": a.name, "color": a.color, "decimals": a.decimals, "unit": a.unit, "cash": True,
+            "base": base, "amount": base / a.base, "price_usd": px,
+            "ledger_amount": base / a.base, "coinbase_amount": 0.0,
+            "usd": _usd(base, code, px), "error": errors.get(code), "explorer_address": a.explorer_address,
+            "accounts": [{**{k: v for k, v in r.items() if k != "base"}, "amount": r["base"] / a.base} for r in rows],
         })
 
     # Coinbase: USD cash, every coin held there (tracked or not), valued at Coinbase's public rates.
@@ -261,7 +283,8 @@ def portfolio(s: Session = Depends(get_session), view: str = "all"):
         x["share"] = round(x["usd"] / total, 4) if total and x["usd"] is not None else None
     assets.sort(key=lambda x: -(x["usd"] or 0))
     allocation = [{"code": x["code"], "name": x["name"], "color": x["color"], "usd": x["usd"], "share": x["share"]}
-                  for x in assets if x["share"]]
+                  for x in assets if x["share"] and not x.get("cash")]
+    extra += sum(x["usd"] or 0 for x in assets if x.get("cash"))
     if total and extra > 0:
         allocation.append({"code": "CASH", "name": "Cash & other", "color": "#8b8f98", "usd": round(extra, 2),
                            "share": round(extra / total, 4)})
@@ -309,7 +332,7 @@ def transactions(s: Session = Depends(get_session)):
     out = []
     rates = fx.Rates(s) if region.currency() != "USD" else None
     for t in rows:
-        a = ASSETS.get(t.asset)
+        a = HELD.get(t.asset)
         if a is None or _hidden_source(t):
             continue
         d = signed_delta(t)

@@ -13,6 +13,18 @@ ROOT = Path(__file__).resolve().parent.parent
 
 RELEASES: list[dict] = [
     {
+        "version": "0.20.0",
+        "build": 67,
+        "date": "2026-12-24",
+        "title": "USDT and USDC on your Ledger",
+        "highlights": [
+            ("Tether and USDC on your Ledger", "Coldbook now reads the USDT and USDC on your Ledger's Ethereum accounts. Each gets its own card on Home, counts as cash in your totals, and belongs to the same owner as the Ethereum account it sits on. There is nothing to set up: press Sync now."),
+            ("Their transfers too", "USDT and USDC coming in and going out appear under Transactions. This uses the same free Blockscout key as your Ethereum transactions (Settings → Sync and data). Without a key you still get the balance."),
+            ("Fake tokens stay out", "Only the real USDT and USDC count. Any other token sent to your address is ignored, and so are the empty transfers scammers use to plant look-alike addresses."),
+        ],
+        "fixes": [],
+    },
+    {
         "version": "0.19.3",
         "build": 66,
         "date": "2026-12-24",
