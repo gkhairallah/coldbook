@@ -13,6 +13,18 @@ ROOT = Path(__file__).resolve().parent.parent
 
 RELEASES: list[dict] = [
     {
+        "version": "0.19.3",
+        "build": 66,
+        "date": "2026-12-24",
+        "title": "Filters that open on the phone",
+        "highlights": [],
+        "fixes": [
+            "On a phone, the Accounts, Categories and Tags filters on Transactions opened out of sight at the end of the list, so tapping them seemed to do nothing. They now open as a sheet above the tab bar.",
+            "The same filters on Spending no longer open with their top cut off.",
+            "On a phone or tablet, the keyboard comes up only when you tap the search box in a filter.",
+        ],
+    },
+    {
         "version": "0.19.2",
         "build": 65,
         "date": "2026-12-22",

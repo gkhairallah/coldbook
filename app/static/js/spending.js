@@ -256,7 +256,8 @@
         // ---- filters (several accounts, categories and tags) ------------------
         openFilter(which) {
           this.fMenu = this.fMenu === which ? "" : which; this.fq = "";
-          if (this.fMenu) this.$nextTick(() => document.querySelector(`[data-fq="${which}"]`)?.focus());
+          // Not on a touch screen: the keyboard would come up over the list.
+          if (this.fMenu && !matchMedia("(max-width: 640px), (pointer: coarse)").matches) this.$nextTick(() => document.querySelector(`[data-fq="${which}"]`)?.focus());
         },
         listOf(which) { return which === "acc" ? this.accounts : which === "cat" ? this.cats : this.tags; },
         picked(which, v) { return this.listOf(which).includes(String(v)); },
