@@ -648,6 +648,19 @@ def test_the_page_and_how_it_is_reached(client):  # noqa: F811
         assert ".sp-tile" in (ROOT / "app" / "static" / "css" / css).read_text()
 
 
+def test_filter_menus_open_on_screen_on_phones():
+    """The menus are position: fixed on a phone. A blur or a kept transform on the box around them would pin them to
+    that box instead of the screen (0.19.3: they opened at the end of the transactions list, out of sight)."""
+    from app.config import ROOT
+
+    for page, box in (("accounts.html", 'class="card ac-list sp-fhost enter"'), ("spending.html", 'class="sp-bar2 sp-fhost enter"')):
+        html = (ROOT / "app" / "templates" / page).read_text()
+        assert box in html and html.index(box) < html.index("sp-fmenu"), page
+    for css in ("app.css", "input.css"):
+        text = (ROOT / "app" / "static" / "css" / css).read_text()
+        assert ".sp-fhost { backdrop-filter: none; -webkit-backdrop-filter: none; animation-fill-mode: backwards; }" in text, css
+
+
 def test_demo_mode_allows_the_reports(client, monkeypatch):  # noqa: F811
     with _session() as s:
         _seed_api(s)

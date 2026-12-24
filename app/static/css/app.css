@@ -2663,3 +2663,16 @@ html.light .tour-card { box-shadow: 0 26px 60px -24px rgb(0 0 0 / 0.4); }
   .ac-add-btn svg, .ac-form-wrap:not(.is-modal) { transition: none; }
   .ac-form-wrap.is-open > .ac-form-fold { animation: none; }
 }
+
+/* Filter menus on phones: a sheet above the tab bar, like the category picker. The box around the filters must not
+   have a blur or a kept transform here: either one makes position: fixed follow that box instead of the screen, which
+   put the menu at the end of a long list, out of sight. */
+@media (max-width: 640px) {
+  .sp-fhost { backdrop-filter: none; -webkit-backdrop-filter: none; animation-fill-mode: backwards; }
+  .sp-bar2.sp-fhost { z-index: auto; }  /* or the row above would show through the menu */
+  .sp-fhost .sp-fmenu { z-index: 40; bottom: calc(72px + env(safe-area-inset-bottom));
+    max-height: calc(100dvh - 88px - env(safe-area-inset-top) - env(safe-area-inset-bottom)); }
+  .sp-fhost .sp-flist { flex: 0 1 auto; min-height: 0; overscroll-behavior: contain; }
+  .sp-fhost .sp-fopt { min-height: 42px; }
+  .sp-fhost .sp-fsearch { flex: none; height: 40px; font-size: 16px; }  /* 16px: no zoom on focus on iPhone */
+}
