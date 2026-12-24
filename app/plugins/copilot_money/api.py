@@ -68,6 +68,13 @@ class Switch(BaseModel):
     enabled: bool
 
 
+@router.put("/api/copilot/auto-open")
+def set_auto_open(body: Switch, s: Session = Depends(get_session)):
+    """"Open Copilot before each sync" (app/plugins/copilot_money/launch.py)."""
+    copilot.set_auto_open(s, body.enabled)
+    return _view(s)
+
+
 @router.put("/api/copilot/transactions")
 def set_transactions(body: Switch, s: Session = Depends(get_session)):
     """"Also bring in transactions". On: the next sync (started now) mirrors the counted accounts with their

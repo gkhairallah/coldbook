@@ -22,7 +22,7 @@ from sqlmodel import Session, delete, select
 
 from app.models import CopilotAccount, Setting, utcnow
 from app.plugins.copilot_money import reader as copilot_local
-from app.platform_info import P
+from app.platform_info import IS_MAC, P
 
 log = logging.getLogger(__name__)
 
@@ -76,6 +76,16 @@ def is_enabled(s: Session | None = None) -> bool:
     return plugins.is_on(s, "copilot_money") and _kv_get(s, "copilot_enabled") == "1"
 
 
+def auto_open(s: Session) -> bool:
+    """Open the Copilot app in the background before a sync when it's closed (launch.py). On unless switched off."""
+    return _kv_get(s, "copilot_auto_open") != "0"
+
+
+def set_auto_open(s: Session, on: bool) -> None:
+    _kv_set(s, "copilot_auto_open", "1" if on else "0")
+    s.commit()
+
+
 def set_enabled(s: Session, on: bool) -> None:
     if on:
         from app.services import history
@@ -95,6 +105,9 @@ def status(s: Session) -> dict:
 
     return {"plugin": plugins.is_on(s, "copilot_money"), "connected": enabled, "available": available(), "source": "Copilot Mac app",
             "data_as_of": _kv_get(s, "copilot_as_of") if enabled else None,
+            # When Copilot's copy on this Mac last heard from Copilot's server: how fresh everything read from it is.
+            "refreshed_at": _kv_get(s, "copilot_refreshed_at") if enabled else None,
+            "can_auto_open": IS_MAC, "auto_open": auto_open(s),
             "transactions": enabled and cptx.is_on(s), "tx_report": cptx.report(s) if enabled else None}
 
 
@@ -188,6 +201,8 @@ class CopilotSync:
                  progress: Callable[[str | None], None] | None = None) -> None:
         self.s = s
         self.root = root or data_root()
+        # Only for the real Copilot data, not a folder given to this sync or in COPILOT_DATA_DIR.
+        self.can_open = root is None and not os.environ.get("COPILOT_DATA_DIR")
         self.progress = progress or (lambda msg: None)
         self.errors: dict[str, str] = {}
 
@@ -203,14 +218,21 @@ class CopilotSync:
         want_hist = history.copilot_backfill_needed(self.s)
         extra = (copilot_local.TX_COLLECTIONS if want_tx else ()) + \
             (copilot_local.HISTORY_COLLECTIONS if want_tx or want_hist else ())
+        if self.can_open and auto_open(self.s):
+            from app.plugins.copilot_money import launch
+
+            launch.refresh(self.root, self.progress)
         self.progress("reading the Copilot app's data")
+        info: dict = {}
         try:
-            got = copilot_local.read_all(self.root, extra)
+            got = copilot_local.read_all(self.root, extra, info)
             raw, shape = copilot_local.account_rows(got["accounts"], got["items"])
         except PermissionError as exc:
             raise CopilotError(_permission_help()) from exc
         except copilot_local.CopilotLocalError as exc:
             raise CopilotError(str(exc)) from exc
+        if info.get("refreshed_at"):
+            _kv_set(self.s, "copilot_refreshed_at", info["refreshed_at"].isoformat())
         n = self._accounts(raw, shape)
         if want_hist:
             self.progress("filling in the history")

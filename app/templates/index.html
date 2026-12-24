@@ -230,7 +230,8 @@
           </div>
           <div class="mt-4 text-[12px] text-fg-3 leading-relaxed" x-show="nw.copilot.excluded.length" x-text="excludedNote"></div>
           <div class="mt-1 text-[12px] text-fg-3" x-show="nw.copilot.connected && !nw.accounts.length && !nw.copilot.error">Copilot accounts appear after the next sync.</div>
-          <div class="mt-1 text-[12px] text-fg-3" x-show="nw.copilot.data_as_of">Copilot balances as of <time :data-rel="nw.copilot.data_as_of" x-text="relTime(nw.copilot.data_as_of)"></time>, from the Copilot app on {{ P.this_machine }}.</div>
+          <div class="mt-1 text-[12px] text-fg-3" x-show="nw.copilot.refreshed_at">Copilot's data last refreshed <time :data-rel="nw.copilot.refreshed_at" x-text="relTime(nw.copilot.refreshed_at)"></time>, by the Copilot app on {{ P.this_machine }}.</div>
+          <div class="mt-1 text-[12px] text-fg-3" x-show="nw.copilot.data_as_of && !nw.copilot.refreshed_at">Copilot balances as of <time :data-rel="nw.copilot.data_as_of" x-text="relTime(nw.copilot.data_as_of)"></time>, from the Copilot app on {{ P.this_machine }}.</div>
           <div class="mt-3 flex items-center gap-2 text-[11.5px] min-w-0" x-show="nw.copilot.error">
             <span class="pill bg-red-400/10 text-red-300 shrink-0">Copilot sync failed</span>
             <span class="text-fg-3 truncate" :title="nw.copilot.error" x-text="nw.copilot.error"></span>
@@ -1783,6 +1784,14 @@
                   </template>
                   <template x-if="pl.enabled && pl.id === 'copilot_money' && cp.connected">
                     <div class="cp-tx space-y-3">
+                      <div class="flex items-center gap-3" x-show="cp.can_auto_open">
+                        <div class="flex-1 min-w-0">
+                          <div class="text-[13.5px] font-semibold">Open Copilot before each sync</div>
+                          <div class="text-[12px] text-fg-3 leading-relaxed mt-0.5">Only the Copilot app on {{ P.this_machine }} can fetch what you changed on your phone. If it's closed, a sync opens it in the background, waits up to 20 seconds for new data and leaves it open. If Copilot has its lock on, its unlock request can pop up then. You can ignore it: new data comes in without unlocking.</div>
+                          <div class="text-[12px] text-fg-3 mt-0.5" x-show="cp.refreshed_at">Last refreshed <time :data-rel="cp.refreshed_at" x-text="relTime(cp.refreshed_at)"></time>.</div>
+                        </div>
+                        <button type="button" role="switch" class="switch shrink-0" :aria-checked="cp.auto_open ? 'true' : 'false'" aria-label="Open Copilot before each sync" :disabled="busy" @click="setCpAutoOpen(!cp.auto_open)"></button>
+                      </div>
                       <div class="flex items-center gap-3">
                         <div class="flex-1 min-w-0">
                           <div class="text-[13.5px] font-semibold">Also bring in transactions</div>

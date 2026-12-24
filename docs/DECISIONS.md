@@ -394,3 +394,22 @@ Read exactly two tokens, by their contract addresses in `app/assets.py` (`STABLE
 - The gas of a token transfer stays on the ETH side, as a network fee row.
 - When Blockscout fails for one account, no transfers are saved for that token until every account can be read, so half of a move between two of your accounts never looks like income.
 - Tokens on other networks (Tron, Solana, Base) are still not seen.
+
+## ADR-024: Open the Copilot app before a sync
+
+**Date:** 2026-12-24 · **Status:** Accepted · **Owner:** Maintainer
+
+### Context
+Coldbook reads the copy of the data that the Copilot Mac app keeps on disk. Only that app updates the copy. With it closed, edits made in Copilot on a phone didn't arrive, and nothing said how old the data was.
+
+### Alternatives Considered
+- Only show the age: honest, but useless when syncing from a phone, away from the Mac.
+- Ask Copilot's server directly: it only accepts approved apps (see the plugin's notes).
+- Quit and reopen Copilot each time: it could interrupt someone using it, and its lock would ask for Touch ID at every sync.
+
+### Decision
+When Copilot isn't running, the sync opens it hidden (`open -g -j`), waits at most 20 seconds for its copy to hear from the server, and leaves it open. A running Copilot is left alone: it keeps its copy current, also while locked. On by default, with a switch on Copilot's card. The age shown is the copy's last contact with Copilot's server, not the newest balance date.
+
+### Consequences
+- With Copilot's app lock on, its Touch ID request may appear when it is opened. It can be ignored: refreshing doesn't need it.
+- Opening makes Copilot reorganize its files, so a read during which files were replaced is repeated, and reported when it never settles.
