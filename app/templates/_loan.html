@@ -131,7 +131,7 @@
                   </template>
 
                   <!-- So far -->
-                  <template x-if="lx.so_far && (lx.so_far.payments || lx.so_far.principal)">
+                  <template x-if="lx.so_far && lx.so_far.payments">
                   <div>
                     <div class="ac-sec-h"><div class="eyebrow" x-text="lx.so_far.from_start ? 'Since the loan began' : 'Since ' + date(lx.so_far.since)"></div></div>
                     <div class="ln-tiles">
