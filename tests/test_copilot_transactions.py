@@ -620,8 +620,9 @@ def test_a_failing_transactions_step_leaves_the_rest_of_the_sync_alone(client, c
         assert s.get(SyncState, Source.LEDGER).status == "partial"
 
 
-def test_accounts_without_a_history_in_copilot_keep_past_balances(client, tmp_path, monkeypatch):  # noqa: F811
-    """A loan you update by hand in Copilot has no balance history there, only today's balance: what earlier syncs
+@pytest.mark.parametrize("remembers", ["nothing", "today"])
+def test_accounts_without_a_history_in_copilot_keep_past_balances(client, tmp_path, monkeypatch, remembers):  # noqa: F811
+    """A loan you update by hand in Copilot has no balance history there, or only its latest entry: what earlier syncs
     saw is kept, one point per change, and typed-in statement balances and terms survive every sync."""
     from app.services import loans
 
@@ -629,6 +630,8 @@ def test_accounts_without_a_history_in_copilot_keep_past_balances(client, tmp_pa
     monkeypatch.setitem(HISTORY, "a5", {})
 
     def put(balance):
+        if remembers == "today":
+            monkeypatch.setitem(HISTORY, "a5", {TODAY.isoformat(): balance})
         accts = {k: (item, dict(f)) for k, (item, f) in ACCTS.items()}
         accts["a5"][1]["current_balance"] = balance
         accts["a5"][1].pop("latest_balance_update", None)

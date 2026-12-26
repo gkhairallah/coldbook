@@ -13,6 +13,16 @@ ROOT = Path(__file__).resolve().parent.parent
 
 RELEASES: list[dict] = [
     {
+        "version": "0.23.2",
+        "build": 72,
+        "date": "2026-12-26",
+        "title": "Earlier balances, brought back",
+        "highlights": [],
+        "fixes": [
+            "Accounts you update by hand in Copilot Money get their earlier balances back even when Copilot itself remembers only the latest one.",
+        ],
+    },
+    {
         "version": "0.23.1",
         "build": 71,
         "date": "2026-12-26",
