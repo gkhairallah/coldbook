@@ -759,6 +759,7 @@ def _other_assets(s: Session, demo: Demo, kv) -> None:
     for yr, bal in ((2021, 364_830.18), (2023, 350_610.42), (2025, 334_955.76)):
         s.add(LoanBalance(ref="copilot:cp-mort", date=date(yr, 1, 15), balance=bal))
     # What the homes cost: tax bills from the public record, insurance and dues.
+    home.tax_starts = rental.tax_starts = 7
     home.insurance_year, home.hoa_month, home.tax_checked_at = 1_620.0, 45.0, when - timedelta(days=12)
     rental.insurance_year, rental.tax_checked_at = 1_140.0, when - timedelta(days=12)
     for pid, bills in ((home.id, (4_180, 4_260, 4_390, 4_470, 4_610, 4_720, 4_860)), (rental.id, (2_750, 2_810, 2_880, 2_940))):

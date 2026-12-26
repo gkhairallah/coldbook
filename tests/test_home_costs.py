@@ -48,6 +48,10 @@ def test_tax_payments_are_found_and_a_year_counts_each_instalment_once(client): 
     # Your own words replace the usual ones; a second home gets nothing until it has its own.
     client.patch(f"/api/properties/{pid}", json={"tax_match": "tax coll, nothing%"}, headers=H)
     assert _costs(client, pid)["tax_payments"]["count"] == 3
+    # Words no bank would write find nothing: the usual ones step in, and it says so.
+    client.patch(f"/api/properties/{pid}", json={"tax_match": "Example County Tax Collector Office"}, headers=H)
+    c = _costs(client, pid)["tax_payments"]
+    assert c["count"] == 5 and c["match_missed"] and len(c["list"]) == 5 and c["list"][0]["amount"] == 2100
     client.patch(f"/api/properties/{pid}", json={"tax_match": ""}, headers=H)
     other = _home(label="Cabin")
     assert _costs(client, pid)["tax_payments"] is None and _costs(client, other)["tax_year"] is None
@@ -61,7 +65,7 @@ def test_typed_bills_win_over_the_record_and_can_be_removed(client):  # noqa: F8
             s.add(PropertyTax(property_id=pid, year=y - k, amount=amt, source="record"))
         s.commit()
     c = _costs(client, pid)
-    assert (c["tax_year"], c["tax_from"], c["tax_of"]) == (4000, "record", y - 1) and c["years"][0]["change_pct"] == 25.0
+    assert (c["tax_year"], c["tax_from"], c["tax_of"]) == (4000, "record", str(y - 1)) and c["years"][0]["change_pct"] == 25.0
     c = client.post(f"/api/properties/{pid}/taxes", json={"year": y - 1, "amount": 4400}, headers=H).json()["costs"]
     assert (c["tax_year"], c["tax_from"]) == (4400, "yours") and len(c["years"]) == 2
     client.post(f"/api/properties/{pid}/taxes", json={"year": y - 1, "amount": 4500}, headers=H)  # a correction
@@ -140,6 +144,43 @@ def test_a_mortgage_shows_the_whole_cost_of_the_home(client):  # noqa: F811
     o = h["owned"]
     assert o["market"] == 125_000 and o["missing"] == [] and o["tax"] == pytest.approx(10 * (TODAY - bought).days, rel=0.01)
     assert o["net"] == pytest.approx(o["market"] - o["interest"] - o["tax"], abs=0.01)
-    client.delete(f"/api/properties/{pid}/taxes/{bought.year}", headers=H)
+    client.delete(f"/api/properties/{pid}/taxes/{bought.year + 1}", headers=H)
     o = client.get(f"/api/book/accounts/{a['id']}/loan").json()["analysis"]["home"]["owned"]
-    assert o["missing"] == [bought.year]
+    assert o["missing"] == [str(bought.year + 1)]
+
+
+def test_a_july_tax_year_puts_december_and_april_on_one_bill(client, monkeypatch):  # noqa: F811
+    monkeypatch.setattr("app.services.ledger.today", lambda: date(2026, 12, 26))
+    ca = _home(address="1 Test Way, Somewhere, CA 90000", purchase_date=date(2024, 6, 20))
+    chk = _acct(client, "Checking", "cash", 90_000, opening_date="2024-01-01")
+    for d, amt in (("2024-12-03", 2000), ("2025-04-03", 2000), ("2025-12-08", 2100), ("2026-04-13", 2100), ("2026-12-08", 2200)):
+        _tx(client, chk["id"], -amt, "Example County Tax Coll", date=d)
+    c = _costs(client, ca)
+    assert [(y["label"], y["paid"]) for y in c["years"]] == [("2026–27", 2200), ("2025–26", 4200), ("2024–25", 4000)]
+    assert c["starts"] == 7 and c["this_year"] == 2026 and c["tax_year"] == 4300
+    with Session(db.get_engine()) as s:  # ten days of 2023–24 at the purchase aren't a missing bill
+        p = s.get(Property, ca)
+        assert home_costs.since(p, home_costs.view(s, p), date(2026, 12, 26)) == {"tax": 10_400, "missing": []}
+        assert home_costs.starts(Property(label="x", address="5 Elm St, Reno, NV 89501")) == 1
+        assert home_costs.starts(Property(label="x", address="5 Elm St, Reno, CA 90001-1234, USA")) == 7
+    c = client.patch(f"/api/properties/{ca}", json={"tax_starts": 1}, headers=H).json()["costs"]
+    assert [y["paid"] for y in c["years"]] == [4300, 4100, 2000] and c["years"][0]["label"] == "2026"
+
+
+def test_a_restart_does_not_put_the_next_sync_off(client):  # noqa: F811
+    from datetime import datetime, timezone
+
+    from app import scheduler
+    from app.models import Source, SyncState
+
+    def wait():
+        return (scheduler._next_sync(60) - datetime.now(timezone.utc)).total_seconds() / 60
+
+    assert wait() == pytest.approx(60, abs=0.2)  # never synced
+    with Session(db.get_engine()) as s:
+        st = s.get(SyncState, Source.LEDGER) or SyncState(source=Source.LEDGER)
+        for ago, due in ((20, 40), (300, 1)):
+            st.last_started = datetime.now(timezone.utc) - timedelta(minutes=ago)
+            s.add(st)
+            s.commit()
+            assert wait() == pytest.approx(due, abs=0.2)

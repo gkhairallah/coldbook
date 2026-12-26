@@ -150,7 +150,7 @@
                       <form class="ac-inline ln-gap" @submit.prevent="saveBill()">
                         <b class="ln-h">Property tax bill</b>
                         <div class="ac-inline-grid is-hold">
-                          <label class="ac-field"><span class="ac-label">Year</span><input class="input ac-input num" inputmode="numeric" x-model="lnBill.year" maxlength="4" autocomplete="off"></label>
+                          <label class="ac-field"><span class="ac-label" x-text="lx.home.costs.starts === 1 ? 'Year' : 'Year it starts in'"></span><input class="input ac-input num" inputmode="numeric" x-model="lnBill.year" maxlength="4" autocomplete="off"></label>
                           <label class="ac-field"><span class="ac-label">Tax for the whole year</span><input class="input ac-input num" inputmode="decimal" x-model="lnBill.amount" placeholder="0.00" autocomplete="off"></label>
                           <label class="ac-field"><span class="ac-label">Assessed value</span><input class="input ac-input num" inputmode="decimal" x-model="lnBill.assessed" placeholder="Optional" autocomplete="off"></label>
                         </div>
@@ -161,10 +161,16 @@
                       <div class="ln-table is-tax" role="table" aria-label="Property tax by year">
                         <div class="ln-tr is-h" role="row"><span role="columnheader">Property tax</span><span role="columnheader">Bill</span><span role="columnheader">Change</span><span role="columnheader">You paid</span><span></span></div>
                         <template x-for="y in lx.home.costs.years" :key="y.year">
-                          <div class="ln-tr num" role="row"><span role="cell" x-text="y.year"></span><span role="cell" x-text="y.bill ? lnMoney(y.bill) : '—'"></span><span role="cell" x-text="y.change_pct == null ? '—' : (y.change_pct > 0 ? '+' : '') + y.change_pct + '%'"></span><span role="cell" x-text="y.paid ? lnMoney(y.paid) : '—'"></span>
-                            <span role="cell"><button type="button" class="ac-x" x-show="y.source === 'yours'" @click="removeBill(y)" :aria-label="'Remove the ' + y.year + ' bill you entered'" title="Remove"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg></button></span></div>
+                          <div class="ln-tr num" role="row"><span role="cell" x-text="y.label"></span><span role="cell" x-text="y.bill ? lnMoney(y.bill) : '—'"></span><span role="cell" x-text="y.change_pct == null ? '—' : (y.change_pct > 0 ? '+' : '') + y.change_pct + '%'"></span><span role="cell" x-text="y.paid ? lnMoney(y.paid) : '—'"></span>
+                            <span role="cell"><button type="button" class="ac-x" x-show="y.source === 'yours'" @click="removeBill(y)" :aria-label="'Remove the ' + y.label + ' bill you entered'" title="Remove"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg></button></span></div>
                         </template>
                       </div>
+                    </template>
+                    <p class="ac-hint ln-after" x-show="lnOverpaid()" x-text="lnOverpaid()"></p>
+                    <template x-if="lx.home.costs.tax_payments">
+                      <details class="ln-more"><summary x-text="lx.home.costs.tax_payments.count === 1 ? 'See the payment' : 'See the ' + lx.home.costs.tax_payments.count + ' payments'"></summary>
+                        <template x-for="(t, i) in lx.home.costs.tax_payments.list" :key="i"><div class="ln-row"><span x-text="date(t.date) + ' · ' + t.payee"></span><span class="num" x-text="lnMoney(t.amount, 2)"></span></div></template>
+                      </details>
                     </template>
                     <template x-if="lx.home.owned">
                       <div class="ln-gap">

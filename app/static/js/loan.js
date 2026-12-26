@@ -72,7 +72,7 @@
     async removeOldBalance(b) {
       try { this.setLoan(await api(this.lnPath("/balances/" + b.id), "DELETE")); } catch (e) { this.lnErr = e.message; }
     },
-    newBill() { this.lnErr = ""; this.lnBill = { year: this.today.slice(0, 4), amount: "", assessed: "" }; },
+    newBill() { this.lnErr = ""; this.lnBill = { year: String(this.lx.home.costs.this_year), amount: "", assessed: "" }; },
     async saveBill() {
       const b = this.lnBill, year = parseInt(b.year, 10), amount = num(b.amount);
       if (!year || !amount) { this.lnErr = "Enter the year and the tax for that year."; return; }
@@ -164,9 +164,13 @@
       if (!c.tax_year) return "No property tax found yet. Add a bill, or in Settings enter a word from the payee of your tax payments.";
       const out = [`Property tax is ${this.lnMoney(c.tax_year)} a year` + (c.now && c.now.tax_pct ? `, ${c.now.tax_pct}% of what the home is worth today.` : ".")];
       const v = c.years.find((y) => y.assessed), p = c.tax_payments;
-      if (v) out.push(`It was assessed at ${this.lnMoney(v.assessed)} in ${v.year}.`);
+      if (v) out.push(`It was assessed at ${this.lnMoney(v.assessed)} for ${v.label}.`);
       if (p) out.push(`Found ${p.count} ${p.count === 1 ? "payment" : "payments"} to ${p.payees.join(", ")}, the last on ${this.date(p.last.date)}.`);
       return out.join(" ");
+    },
+    lnOverpaid() {  // more than the bill: usually a second bill the record doesn't list
+      const c = this.lx && this.lx.home && this.lx.home.costs, y = c && c.years.filter((r) => r.bill && r.paid > r.bill * 1.05).map((r) => r.label);
+      return y && y.length ? `You paid more than the bill for ${y.join(", ")}. After a purchase or building work the county often sends a supplemental bill, which the public record may not list.` : "";
     },
     lnOwned() {
       const o = this.lx.home && this.lx.home.owned;

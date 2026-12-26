@@ -448,4 +448,5 @@ Bills are rows per year and source (`propertytax`: `record` from RentCast, `your
 
 ### Consequences
 - One more RentCast call per property every 90 days, within the same monthly budget.
+- Payments count toward the tax year they fall in, which starts in July in California and in January elsewhere unless the user picks another month.
 - With several properties, payments are matched only after the user enters each one's payee.

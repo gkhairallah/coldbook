@@ -1085,7 +1085,7 @@
                         <div class="flex items-center gap-2"><span class="text-[12px] font-semibold text-fg-2 flex-1">Property tax</span><span class="num text-[12.5px] text-fg" x-show="h.costs.tax_year" x-text="usd(h.costs.tax_year, 0) + ' a year'"></span></div>
                         <template x-for="y in h.costs.years" :key="y.year">
                           <div class="flex items-center gap-2 py-1 text-[12.5px]">
-                            <span class="text-fg-2" x-text="y.year"></span>
+                            <span class="text-fg-2" x-text="y.label"></span>
                             <span class="text-fg-3 text-[11.5px]" x-text="[y.source === 'record' ? 'public record' : y.source === 'yours' ? 'your bill' : '', y.change_pct == null ? '' : (y.change_pct > 0 ? '+' : '') + y.change_pct + '%', y.paid ? 'paid ' + usd(y.paid, 0) : ''].filter(Boolean).join(' · ')"></span>
                             <span class="num text-fg ml-auto" x-text="y.bill ? usd(y.bill, 0) : '—'"></span>
                             <button type="button" class="text-fg-3 hover:text-danger transition-colors px-1" x-show="y.source === 'yours'" @click="deleteTaxBill(h, y)" :aria-label="'Remove the ' + y.year + ' tax bill'">×</button>
@@ -1103,8 +1103,16 @@
                           <button type="button" class="btn btn-ghost !h-8" @click="checkTaxRecord(h)">Look up (1 call)</button>
                         </div>
                         {% endif %}
-                        <input class="input !pl-3 mt-2" :value="h.costs.tax_match || ''" maxlength="160" placeholder="Paid to: words in the payee, separated by commas" @change="editProperty(h, { tax_match: $event.target.value })" aria-label="Payees of your property tax payments">
+                        <input class="input !pl-3 mt-2" :value="h.costs.tax_match || ''" maxlength="160" placeholder="Paid to: words as your bank writes them, separated by commas" @change="editProperty(h, { tax_match: $event.target.value })" aria-label="Payees of your property tax payments">
                         <div class="text-[11.5px] text-fg-3 mt-1.5" x-text="foundText(h.costs.tax_payments, 'property tax')"></div>
+                        <template x-if="h.costs.tax_payments">
+                          <details class="ln-more"><summary>See them</summary><template x-for="(t, i) in h.costs.tax_payments.list" :key="i"><div class="flex gap-2 py-1 text-[12px] text-fg-2 justify-between"><span x-text="shortDay(t.date) + ' · ' + t.payee"></span><span class="num" x-text="usd(t.amount)"></span></div></template></details>
+                        </template>
+                        <select class="input !pl-3 mt-2" @change="editProperty(h, { tax_starts: +$event.target.value })" aria-label="The county's tax year">
+                          <option value="1" :selected="h.costs.starts === 1">Tax year: January to December</option>
+                          <option value="7" :selected="h.costs.starts === 7">Tax year: July to June</option>
+                          <option value="10" :selected="h.costs.starts === 10">Tax year: October to September</option>
+                        </select>
                       </div>
                       <div>
                         <span class="block text-[12px] font-semibold text-fg-2">Insurance and HOA dues</span>

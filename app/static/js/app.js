@@ -768,8 +768,10 @@
       },
       foundText(p, what) {
         if (!p) return `No ${what} payments found among your transactions.`;
-        return `Found ${p.count} ${p.count === 1 ? "payment" : "payments"} to ${p.payees.join(", ")}, the last on ${new Date(p.last.date + "T12:00").toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })}` + (p.year ? `: ${this.usd(p.year, 0)} over a year.` : ". None lately.");
+        return `Found ${p.count} ${p.count === 1 ? "payment" : "payments"} to ${p.payees.join(", ")}, the last on ${this.shortDay(p.last.date)}` + (p.year ? `: ${this.usd(p.year, 0)} over a year.` : ". None lately.")
+          + (p.match_missed ? " Your words above match no payee, so these come from the usual ones." : "");
       },
+      shortDay(iso) { return new Date(iso + "T12:00").toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" }); },
       async refreshRentcast(h) {
         try { await this.send("POST", `/api/properties/${h.id}/rentcast`); this.notify("RentCast checked"); await this.propChanged(); }
         catch (e) { this.notify(e.message); }
