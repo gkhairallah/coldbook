@@ -121,10 +121,11 @@ def test_every_money_moving_route_is_refused_in_canada():
     from app.main import app
 
     region._code = "CA"
-    paths = [p for p in app.openapi()["paths"] if re.search(r"trading|dca|transfers|moves|coinbase|/tax", p)]
+    paths = [p for p in app.openapi()["paths"] if re.search(r"trading|dca|transfers|moves|coinbase|/tax(?!es)", p)]  # /taxes: a home's tax bills, kept by hand
     assert len(paths) > 30
     for p in paths:
         assert region.blocked_reason(re.sub(r"\{[^}]+\}", "1", p)), p
+    assert region.blocked_reason("/api/properties/1/taxes/check") and not region.blocked_reason("/api/properties/1/taxes")
 
 
 # ---- hidden, not deleted -----------------------------------------------------------------------------------

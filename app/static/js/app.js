@@ -73,7 +73,7 @@
       discreet: localStorage.getItem("discreet") === "1",
       hideZero: localStorage.getItem("hideZero") === "1",  // Settings → Appearance: hide empty accounts/coins
       propData: { properties: [], rentcast: {}, copilot_candidates: [] }, propOpen: null, propAdding: false,
-      propNew: { label: "", address: "" }, propError: "", metros: [], estNew: { source: CA ? "Appraisal" : "Redfin", value: "" }, rcError: "", bsError: "",
+      propNew: { label: "", address: "" }, propError: "", metros: [], taxNew: { year: String(new Date().getFullYear()), amount: "" }, estNew: { source: CA ? "Appraisal" : "Redfin", value: "" }, rcError: "", bsError: "",
       txs: [],
       hist: {},
       coin: null,        // coin shown in the chart
@@ -741,6 +741,34 @@
       async deleteEstimate(h, e) {
         try { await this.send("DELETE", `/api/properties/${h.id}/estimates/${e.id}`); await this.propChanged(); }
         catch (err) { this.notify(err.message); }
+      },
+      async addTaxBill(h) {
+        const year = parseInt(this.taxNew.year, 10), amount = this.parseMoney(this.taxNew.amount);
+        if (!year || !amount) { this.notify("Enter the year and the tax for that year"); return; }
+        try {
+          await this.send("POST", `/api/properties/${h.id}/taxes`, { year, amount });
+          this.taxNew = { year: String(year - 1), amount: "" }; this.notify(`${year} tax bill saved`);
+          await this.propChanged();
+        } catch (e) { this.notify(e.message); }
+      },
+      async deleteTaxBill(h, y) {
+        try { await this.send("DELETE", `/api/properties/${h.id}/taxes/${y.year}`); await this.propChanged(); }
+        catch (e) { this.notify(e.message); }
+      },
+      async checkTaxRecord(h) {
+        try {
+          const r = await this.send("POST", `/api/properties/${h.id}/taxes/check`);
+          this.notify(r.costs.error || "Tax record checked");
+          await this.propChanged();
+        } catch (e) { this.notify(e.message); }
+      },
+      costOrNull(v) {  // 0 is an answer here ("there is none"), empty isn't
+        const s = String(v ?? "").replace(/[$,\s]/g, ""), n = parseFloat(s);
+        return s && Number.isFinite(n) && n >= 0 ? n : null;
+      },
+      foundText(p, what) {
+        if (!p) return `No ${what} payments found among your transactions.`;
+        return `Found ${p.count} ${p.count === 1 ? "payment" : "payments"} to ${p.payees.join(", ")}, the last on ${new Date(p.last.date + "T12:00").toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })}` + (p.year ? `: ${this.usd(p.year, 0)} over a year.` : ". None lately.");
       },
       async refreshRentcast(h) {
         try { await this.send("POST", `/api/properties/${h.id}/rentcast`); this.notify("RentCast checked"); await this.propChanged(); }

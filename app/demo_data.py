@@ -702,7 +702,7 @@ def _other_assets(s: Session, demo: Demo, kv) -> None:
     """Bank and card accounts (Copilot style), retirement, a pension, real estate and metals. The accounts kept
     by hand on the Accounts page are in `_book`."""
     from app.models import (CopilotAccount, LoanBalance, LoanTerms, ManualAccount, ManualBalance, MetalItem, Property,
-                            PropertyEstimate)
+                            PropertyEstimate, PropertyTax)
 
     as_of = demo.as_of
     when = demo.synced_at - timedelta(hours=1, minutes=44)
@@ -758,6 +758,13 @@ def _other_assets(s: Session, demo: Demo, kv) -> None:
                     first_payment=first, term_months=360, property_id=home.id, payee="Harbor Home Lending"))
     for yr, bal in ((2021, 364_830.18), (2023, 350_610.42), (2025, 334_955.76)):
         s.add(LoanBalance(ref="copilot:cp-mort", date=date(yr, 1, 15), balance=bal))
+    # What the homes cost: tax bills from the public record, insurance and dues.
+    home.insurance_year, home.hoa_month, home.tax_checked_at = 1_620.0, 45.0, when - timedelta(days=12)
+    rental.insurance_year, rental.tax_checked_at = 1_140.0, when - timedelta(days=12)
+    for pid, bills in ((home.id, (4_180, 4_260, 4_390, 4_470, 4_610, 4_720, 4_860)), (rental.id, (2_750, 2_810, 2_880, 2_940))):
+        for k, amount in enumerate(reversed(bills)):
+            s.add(PropertyTax(property_id=pid, year=as_of.year - 1 - k, amount=float(amount), assessed=amount * 95.0,
+                              source="record"))
     s.add(PropertyEstimate(property_id=home.id, source="Appraisal", value=705_000.0, as_of=when - timedelta(days=200)))
     s.add(PropertyEstimate(property_id=rental.id, source="Broker opinion", value=345_000.0, as_of=when - timedelta(days=60)))
     kv(f"own:acct:property:{rental.id}", {"include": True, "business": BUSINESS["id"]})

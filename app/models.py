@@ -416,6 +416,13 @@ class Property(SQLModel, table=True):
     hpi_value: float | None = None
     hpi_detail: str | None = None  # JSON: factor, quarters, metro name
     excluded_sources: str | None = None  # JSON list of estimate keys left out of the median
+    # What it costs to own (app/services/home_costs.py)
+    tax_match: str | None = None  # words in the payee of its property tax payments, separated by commas
+    insurance_match: str | None = None  # the same for its insurance
+    insurance_year: float | None = None  # typed in; otherwise taken from the payments found
+    hoa_month: float | None = None
+    tax_checked_at: datetime | None = None  # when its public tax record was last looked up
+    tax_error: str | None = None
     created_at: datetime = Field(default_factory=utcnow)
 
 
@@ -429,6 +436,19 @@ class PropertyEstimate(SQLModel, table=True):
     low: float | None = None
     high: float | None = None
     as_of: datetime = Field(default_factory=utcnow)
+
+
+class PropertyTax(SQLModel, table=True):
+    """One year's property tax bill: from the public record, or typed in (which wins). Your own data."""
+
+    __table_args__ = (UniqueConstraint("property_id", "year", "source", name="uq_propertytax"),)
+
+    id: int | None = Field(default=None, primary_key=True)
+    property_id: int = Field(index=True, foreign_key="property.id")
+    year: int
+    amount: float
+    assessed: float | None = None  # the assessed value it was worked out from
+    source: str = "yours"  # yours | record
 
 
 class ManualAccount(SQLModel, table=True):

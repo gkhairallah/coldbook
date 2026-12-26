@@ -268,8 +268,9 @@ def _thin(rows: list, n: int = 160) -> list:
     return [rows[round(k * step)] for k in range(n)]
 
 
-def _home(s: Session, t: LoanTerms, balance: float, line: list[tuple[date, float]], ahead) -> dict | None:
-    from app.services import history
+def _home(s: Session, t: LoanTerms, balance: float, line: list[tuple[date, float]], ahead, interest: float,
+          so_far: dict) -> dict | None:
+    from app.services import history, home_costs
     from app.services.properties import property_view
 
     p = s.get(Property, t.property_id) if t.property_id else None
@@ -296,6 +297,13 @@ def _home(s: Session, t: LoanTerms, balance: float, line: list[tuple[date, float
     if p.purchase_price and t.original and not others:
         out["from"] = {"down": round(p.purchase_price - t.original, 2), "paid": round(t.original - balance, 2),
                        "market": round(value - p.purchase_price, 2), "price": p.purchase_price}
+    c = home_costs.view(s, p)
+    out["costs"] = c | {"now": home_costs.monthly(c, t.escrow, interest, value)}
+    # The whole picture since the home was bought: only when this loan is the one that bought it.
+    bought = home_costs.since(p, c, book.today())
+    if "from" in out and so_far["from_start"] and bought and bought["tax"] and abs((t.first_payment - p.purchase_date).days) <= 120:
+        out["owned"] = {"market": out["from"]["market"], "interest": so_far["interest"], **bought,
+                        "net": round(out["from"]["market"] - so_far["interest"] - bought["tax"], 2)}
     hist = history.item_series(s, "property", f"property:{p.id}")
     rows = []
     for x in (hist or {}).get("points", []):
@@ -373,7 +381,7 @@ def analysis(s: Session, a: LedgerAccount, t: LoanTerms, view: dict | None = Non
             out["plan"]["months_early"] = (end.year - e.year) * 12 + end.month - e.month
 
     out["payments"] = _payment_summary(s, a, t, today)
-    out["home"] = _home(s, t, balance, line, ahead)
+    out["home"] = _home(s, t, balance, line, ahead, interest, out["so_far"])
     return out
 
 

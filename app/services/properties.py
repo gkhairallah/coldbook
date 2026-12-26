@@ -95,7 +95,7 @@ def calls_this_month(s: Session) -> int:
     return int(row.value) if row else 0
 
 
-def _count_call(s: Session) -> None:
+def count_call(s: Session) -> None:
     from app.models import Setting
 
     key = f"rentcast_calls:{_month()}"
@@ -108,15 +108,10 @@ def usage(s: Session) -> dict:
     return {"calls_this_month": calls_this_month(s), "monthly_budget": MONTHLY_BUDGET, "limit": HARD_LIMIT}
 
 
-def fetch_rentcast(address: str, key: str, transport: httpx.BaseTransport | None = None,
-                   details: dict | None = None) -> dict:
-    """`details` (bedrooms, bathrooms, squareFootage) override RentCast's public-record attributes, which
-    can be years out of date after a remodel or addition."""
-    params = {"address": address, **{k: (int(v) if float(v).is_integer() else v)
-                                     for k, v in (details or {}).items() if v}}
+def rentcast_get(url: str, params: dict, key: str, transport: httpx.BaseTransport | None = None):
     with httpx.Client(timeout=httpx.Timeout(30.0, connect=8.0), transport=transport,
                       headers={"X-Api-Key": key, "Accept": "application/json"}) as c:
-        r = c.get(RENTCAST_URL, params=params)
+        r = c.get(url, params=params)
     if r.status_code in (401, 403):
         raise RentcastError("RentCast rejected the API key")
     if r.status_code == 404:
@@ -125,7 +120,16 @@ def fetch_rentcast(address: str, key: str, transport: httpx.BaseTransport | None
         raise RentcastError("RentCast limit reached; try again later")
     if r.status_code >= 400:
         raise RentcastError(f"RentCast error (HTTP {r.status_code})")
-    data = r.json()
+    return r.json()
+
+
+def fetch_rentcast(address: str, key: str, transport: httpx.BaseTransport | None = None,
+                   details: dict | None = None) -> dict:
+    """`details` (bedrooms, bathrooms, squareFootage) override RentCast's public-record attributes, which
+    can be years out of date after a remodel or addition."""
+    params = {"address": address, **{k: (int(v) if float(v).is_integer() else v)
+                                     for k, v in (details or {}).items() if v}}
+    data = rentcast_get(RENTCAST_URL, params, key, transport)
     if not isinstance(data.get("price"), (int, float)):
         raise RentcastError("RentCast returned no estimate for this address")
     return data
@@ -152,7 +156,7 @@ def refresh_rentcast(s: Session, p: Property, transport: httpx.BaseTransport | N
         s.add(p)
         s.commit()
         return False
-    _count_call(s)
+    count_call(s)
     log.info("RentCast call for property %s (%s); %d call(s) this month", p.id, reason, calls_this_month(s))
     try:
         details = {"bedrooms": p.beds, "bathrooms": p.baths, "squareFootage": p.sqft}
@@ -326,5 +330,14 @@ def property_view(s: Session, p: Property) -> dict:
     }
 
 
+def full_view(s: Session, p: Property) -> dict:
+    """The value and what the property costs to own, for the Settings page."""
+    from app.services import home_costs
+
+    c = home_costs.view(s, p)
+    v = property_view(s, p)
+    return v | {"costs": c | {"now": home_costs.monthly(c, value=v["value"])}}
+
+
 def properties_view(s: Session) -> list[dict]:
-    return [property_view(s, p) for p in s.exec(select(Property).order_by(Property.id)).all()]
+    return [full_view(s, p) for p in s.exec(select(Property).order_by(Property.id)).all()]

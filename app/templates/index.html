@@ -1081,6 +1081,40 @@
                         <div class="text-[11.5px] mt-1.5" :class="h.hpi?.error ? 'text-danger' : 'text-fg-3'" x-show="h.hpi" x-text="h.hpi?.error || (h.hpi ? h.hpi.metro + ': home prices ' + ((h.hpi.factor - 1) * 100).toFixed(1) + '% from ' + h.hpi.from + ' to ' + h.hpi.to : '')"></div>
                       </div>
                       {% endif %}
+                      <div>
+                        <div class="flex items-center gap-2"><span class="text-[12px] font-semibold text-fg-2 flex-1">Property tax</span><span class="num text-[12.5px] text-fg" x-show="h.costs.tax_year" x-text="usd(h.costs.tax_year, 0) + ' a year'"></span></div>
+                        <template x-for="y in h.costs.years" :key="y.year">
+                          <div class="flex items-center gap-2 py-1 text-[12.5px]">
+                            <span class="text-fg-2" x-text="y.year"></span>
+                            <span class="text-fg-3 text-[11.5px]" x-text="[y.source === 'record' ? 'public record' : y.source === 'yours' ? 'your bill' : '', y.change_pct == null ? '' : (y.change_pct > 0 ? '+' : '') + y.change_pct + '%', y.paid ? 'paid ' + usd(y.paid, 0) : ''].filter(Boolean).join(' · ')"></span>
+                            <span class="num text-fg ml-auto" x-text="y.bill ? usd(y.bill, 0) : '—'"></span>
+                            <button type="button" class="text-fg-3 hover:text-danger transition-colors px-1" x-show="y.source === 'yours'" @click="deleteTaxBill(h, y)" :aria-label="'Remove the ' + y.year + ' tax bill'">×</button>
+                            <span class="px-1" style="visibility:hidden" x-show="y.source !== 'yours'" aria-hidden="true">×</span>
+                          </div>
+                        </template>
+                        <form class="flex gap-2 mt-2" @submit.prevent="addTaxBill(h)">
+                          <input class="input !pl-3 !w-[130px] num" x-model="taxNew.year" inputmode="numeric" maxlength="4" placeholder="Year" aria-label="Year of the tax bill">
+                          <input class="input !pl-3 num" x-model="taxNew.amount" inputmode="decimal" placeholder="Tax for the whole year" aria-label="Tax for the whole year">
+                          <button class="btn btn-ghost !h-[34px] shrink-0" type="submit">Add</button>
+                        </form>
+                        {% if R.has("us_home_values") %}
+                        <div class="flex items-center gap-2 text-[12px] mt-2" x-show="propData.rentcast.configured && h.address">
+                          <span class="text-fg-3 flex-1" x-text="h.costs.error ? 'Public record: ' + h.costs.error : h.costs.checked_at ? 'Public record checked ' + relTime(h.costs.checked_at) + ', again every 3 months' : 'RentCast can look up past bills in public records'"></span>
+                          <button type="button" class="btn btn-ghost !h-8" @click="checkTaxRecord(h)">Look up (1 call)</button>
+                        </div>
+                        {% endif %}
+                        <input class="input !pl-3 mt-2" :value="h.costs.tax_match || ''" maxlength="160" placeholder="Paid to: words in the payee, separated by commas" @change="editProperty(h, { tax_match: $event.target.value })" aria-label="Payees of your property tax payments">
+                        <div class="text-[11.5px] text-fg-3 mt-1.5" x-text="foundText(h.costs.tax_payments, 'property tax')"></div>
+                      </div>
+                      <div>
+                        <span class="block text-[12px] font-semibold text-fg-2">Insurance and HOA dues</span>
+                        <div class="grid grid-cols-2 gap-2 mt-1.5">
+                          <input class="input !pl-3 num" inputmode="decimal" placeholder="Insurance a year" :value="h.costs.insurance_typed ?? ''" @change="editProperty(h, { insurance_year: costOrNull($event.target.value) })" aria-label="Home insurance a year">
+                          <input class="input !pl-3 num" inputmode="decimal" placeholder="HOA a month" :value="h.costs.hoa_month ?? ''" @change="editProperty(h, { hoa_month: costOrNull($event.target.value) })" aria-label="HOA dues a month">
+                        </div>
+                        <input class="input !pl-3 mt-2" :value="h.costs.insurance_match || ''" maxlength="160" placeholder="Insurance paid to: words in the payee" @change="editProperty(h, { insurance_match: $event.target.value })" aria-label="Payees of your home insurance payments">
+                        <div class="text-[11.5px] text-fg-3 mt-1.5" x-show="h.costs.insurance_typed == null" x-text="foundText(h.costs.insurance_payments, 'home insurance')"></div>
+                      </div>
                       <label class="block"><span class="text-[12px] font-semibold text-fg-2">Address</span>
                         <input class="input !pl-3 mt-1.5" :value="h.address || ''" @change="editProperty(h, { address: $event.target.value })" placeholder="{{ 'Street, city, province, postal code' if R.ca else 'Street, city, state ZIP' }}"></label>
                       <label class="block"><span class="text-[12px] font-semibold text-fg-2">Name</span>
@@ -1113,7 +1147,7 @@
                 </template>
                 <template x-if="!propData.rentcast.configured">
                   <form class="space-y-2.5" @submit.prevent="saveRentcast()" autocomplete="off">
-                    <p class="text-[12px] text-fg-3 leading-relaxed">Optional: an independent automated estimate from RentCast. Create a free key at app.rentcast.io (API dashboard). The free plan covers 50 lookups a month; the app uses about one per property per month. The key is saved to {{ P.your_keystore }}.</p>
+                    <p class="text-[12px] text-fg-3 leading-relaxed">Optional: an independent automated estimate from RentCast. Create a free key at app.rentcast.io (API dashboard). The free plan covers 50 lookups a month; the app uses about one per property per month, and one every 3 months for its property tax record. The key is saved to {{ P.your_keystore }}.</p>
                     <div class="flex gap-2">
                       <input x-ref="rcKey" type="password" class="input !pl-3 font-mono !text-[12px]" placeholder="RentCast API key" autocomplete="off">
                       <button type="submit" class="btn btn-primary !h-[34px] shrink-0" :disabled="busy">Save</button>
