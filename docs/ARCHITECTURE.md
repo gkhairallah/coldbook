@@ -77,6 +77,7 @@ data/backups/            Reset backups and weekly automatic backups (app/service
 - **holdingday** — one holding's shares and price on one day, from Copilot Money's per-holding history (the Copilot plugin rewrites it each sync); Performance's Funds and stocks list reads it, net worth never does
 - **txsplit** — the lines of a split transaction (category, amount, note), adding up to its amount; Spending and budgets count them instead of its category (user data)
 - **budget** — monthly budgets per spending category, each row valid from its month on (user data; `app/services/budgets.py`, Budgets tab of the Spending page)
+- **propertytax** — a home's yearly tax bills, from the public record or typed in (user data; `app/services/home_costs.py`, which also finds tax and insurance payments among the transactions)
 - **loanterms / loanbalance** — a loan's rate, payments, start and linked home, and balances typed in from old statements, keyed by the account's ownership key so a sync never touches them (user data; `app/services/loans.py`, the loan's panel on the Accounts page)
 - **snapshot** — one row per item per day: the net worth history (user data)
 - **setting** — key/value preferences, ownership, plugin switches, schema version
@@ -91,7 +92,7 @@ Derived tables are dropped and rebuilt by the next sync when `SCHEMA_VERSION` ri
 - **Coinbase App API v2 and Advanced Trade v3** — balances and history (View key); buys (Trade key); sends and portfolio moves (Transfer key). Each key is ECDSA P-256 and signs a short-lived ES256 JWT per request in the backend
 - **Coinbase public rates and Exchange candles, mempool.space prices** — current, hourly and daily prices, cached in `pricecache`
 - **Bank of Canada Valet API** — daily US/Canadian dollar rate for history, only when the country is Canada; public, no key (`app/services/fx.py`, cached in `pricecache` as `CAD`). Today's rate comes from Coinbase's public rates
-- **RentCast (optional key), FHFA HPI CSV** — property estimates; **xaus.com** — gold and silver spot (PAXG fallback)
+- **RentCast (optional key), FHFA HPI CSV** — property estimates, and property tax bills from public records; **xaus.com** — gold and silver spot (PAXG fallback)
 - **Anthropic Messages API** — AI import helper plugin (only on button press) and Ask Coldbook plugin (each question; read-only tools, results scrubbed by `plugins/assistant/privacy.py`), user's own key
 - **GitHub releases API** — the latest version number, about once a day, no identifiers (`app/services/updates.py`); can be turned off. The release zip is downloaded only on Update now (`app/services/updater.py`, swapped in by the stand-alone `update_helper.py`)
 - **Tailscale CLI** — phone access plugin only: reads status and turns `tailscale serve` on or off

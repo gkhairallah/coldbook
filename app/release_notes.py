@@ -13,6 +13,21 @@ ROOT = Path(__file__).resolve().parent.parent
 
 RELEASES: list[dict] = [
     {
+        "version": "0.23.0",
+        "build": 70,
+        "date": "2026-12-26",
+        "title": "What your home really costs",
+        "highlights": [
+            ("Property tax, found for you", "Coldbook finds your property tax payments among your transactions. With a RentCast key it also looks up past tax bills and assessed values in public records. You can type in a bill as well, and yours always wins."),
+            ("Cost of owning", "Under a mortgage linked to a home you now see what the home costs a month: interest, property tax, insurance and HOA dues, with the tax year by year and as a share of the home's value."),
+            ("Since you bought it", "The rise in the home's value next to the interest and property tax paid so far."),
+            ("Insurance and HOA dues", "Enter them for each home in Settings → Net worth → Properties. Insurance payments are found among your transactions too."),
+        ],
+        "fixes": [
+            "Home estimates are now checked shortly after Coldbook starts, so they stay current when it's restarted every day.",
+        ],
+    },
+    {
         "version": "0.22.0",
         "build": 69,
         "date": "2026-12-26",

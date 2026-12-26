@@ -130,6 +130,53 @@
                   </div>
                   </template>
 
+                  <!-- What the home costs -->
+                  <template x-if="lx.home && lx.home.costs">
+                  <div>
+                    <div class="ac-sec-h"><div class="eyebrow">Cost of owning</div><button type="button" class="btn btn-ghost" x-show="!lnBill" @click="newBill()">+ Add tax bill</button></div>
+                    <template x-if="lx.home.costs.now">
+                      <div>
+                        <div class="ln-big"><span class="num" x-text="lnMoney(lx.home.costs.now.month)"></span> <small>a month</small></div>
+                        <p class="ln-p">About <b class="num" x-text="lnMoney(lx.home.costs.now.year)"></b> a year that doesn't come back as equity. The part of your payment that pays off the loan isn't in it.</p>
+                        <div class="ln-bar is-tall" aria-hidden="true"><template x-for="c in lnCosts()" :key="c.id"><i :class="'is-' + c.id" :style="`flex:${c.v} 1 0`"></i></template></div>
+                        <template x-for="c in lnCosts()" :key="c.id">
+                          <div class="ln-row"><span><i class="ln-sw" :class="'is-' + c.id"></i><span><span x-text="c.label"></span><small class="ln-src" x-show="c.from" x-text="c.from"></small></span></span><b class="num" x-text="lnMoney(c.v)"></b></div>
+                        </template>
+                      </div>
+                    </template>
+                    <p class="ac-hint ln-after" x-show="lnTaxText()" x-text="lnTaxText()"></p>
+                    <p class="ac-hint is-warn" x-show="lx.home.costs.now && lx.home.costs.now.escrow_short" x-text="lx.home.costs.now && lx.home.costs.now.escrow_short ? 'Tax and insurance come to ' + lnMoney(lx.home.costs.now.escrow_short) + ' a month more than your payment collects for them. The lender may ask for the difference.' : ''"></p>
+                    <template x-if="lnBill">
+                      <form class="ac-inline ln-gap" @submit.prevent="saveBill()">
+                        <b class="ln-h">Property tax bill</b>
+                        <div class="ac-inline-grid is-hold">
+                          <label class="ac-field"><span class="ac-label">Year</span><input class="input ac-input num" inputmode="numeric" x-model="lnBill.year" maxlength="4" autocomplete="off"></label>
+                          <label class="ac-field"><span class="ac-label">Tax for the whole year</span><input class="input ac-input num" inputmode="decimal" x-model="lnBill.amount" placeholder="0.00" autocomplete="off"></label>
+                          <label class="ac-field"><span class="ac-label">Assessed value</span><input class="input ac-input num" inputmode="decimal" x-model="lnBill.assessed" placeholder="Optional" autocomplete="off"></label>
+                        </div>
+                        <div class="ac-form-foot"><button type="button" class="btn btn-ghost" @click="lnBill = null; lnErr = ''">Done</button><button type="submit" class="btn btn-primary">Save bill</button></div>
+                      </form>
+                    </template>
+                    <template x-if="lx.home.costs.years.length">
+                      <div class="ln-table is-tax" role="table" aria-label="Property tax by year">
+                        <div class="ln-tr is-h" role="row"><span role="columnheader">Property tax</span><span role="columnheader">Bill</span><span role="columnheader">Change</span><span role="columnheader">You paid</span><span></span></div>
+                        <template x-for="y in lx.home.costs.years" :key="y.year">
+                          <div class="ln-tr num" role="row"><span role="cell" x-text="y.year"></span><span role="cell" x-text="y.bill ? lnMoney(y.bill) : '—'"></span><span role="cell" x-text="y.change_pct == null ? '—' : (y.change_pct > 0 ? '+' : '') + y.change_pct + '%'"></span><span role="cell" x-text="y.paid ? lnMoney(y.paid) : '—'"></span>
+                            <span role="cell"><button type="button" class="ac-x" x-show="y.source === 'yours'" @click="removeBill(y)" :aria-label="'Remove the ' + y.year + ' bill you entered'" title="Remove"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg></button></span></div>
+                        </template>
+                      </div>
+                    </template>
+                    <template x-if="lx.home.owned">
+                      <div class="ln-gap">
+                        <div class="ln-sub">Since you bought it</div>
+                        <template x-for="r in lnOwned()" :key="r[0]"><div class="ln-row" :class="r[2] && 'is-total'"><span x-text="r[0]"></span><b class="num" x-text="signed(r[1], det.currency)"></b></div></template>
+                        <p class="ac-hint" x-text="lnOwnedText()"></p>
+                      </div>
+                    </template>
+                    <p class="ac-hint">Insurance, HOA dues and the payees Coldbook looks for are under <a class="help-link" href="/#settings/networth">Settings → Net worth → Properties</a>.</p>
+                  </div>
+                  </template>
+
                   <!-- So far -->
                   <template x-if="lx.so_far && lx.so_far.payments">
                   <div>

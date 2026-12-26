@@ -431,3 +431,21 @@ The user enters the terms (`loanterms`), kept apart from the account. Everything
 ### Consequences
 - One fixed rate is assumed for the whole loan; an adjustable or refinanced loan is entered as it is now.
 - Canadian mortgages can use semi-annual compounding.
+
+## ADR-026: Property tax from payments, public records and typed bills, kept apart
+
+**Date:** 2026-12-26 · **Status:** Accepted · **Owner:** Maintainer
+
+### Context
+The full cost of a home needs its property tax. Some people pay it directly, others through the loan's escrow, and no single source has it for everyone.
+
+### Alternatives Considered
+- One yearly figure per property: no history, and a lookup would overwrite what the user typed.
+- Read county websites: each one differs and most forbid it.
+
+### Decision
+Bills are rows per year and source (`propertytax`: `record` from RentCast, `yours` typed in, which wins). Payments are matched by payee when the page is opened and never stored. Today's yearly tax is the newest typed bill, else the last year of payments, else the newest record. Escrow only stands in for tax or insurance that isn't known, so nothing counts twice.
+
+### Consequences
+- One more RentCast call per property every 90 days, within the same monthly budget.
+- With several properties, payments are matched only after the user enters each one's payee.

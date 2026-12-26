@@ -129,7 +129,7 @@ _GATES: list[tuple[str, re.Pattern, str]] = [
     ("copilot", re.compile(r"^/api/(copilot|settings/copilot|book/copilot-history)(/|$)"), "Copilot Money"),
     ("copilot", re.compile(r"^/api/book/budgets/from-copilot$"), "Copilot Money"),
     ("us_home_values", re.compile(r"^/api/settings/rentcast(/|$)"), "RentCast"),
-    ("us_home_values", re.compile(r"^/api/properties/(\d+/rentcast|metros)$"), "US home values"),
+    ("us_home_values", re.compile(r"^/api/properties/(\d+/(rentcast|taxes/check)|metros)$"), "US home values"),
 ]
 
 

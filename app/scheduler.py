@@ -56,14 +56,15 @@ def run_history_snapshot() -> None:
 def run_property_refresh() -> None:
     """RentCast estimates, separate from the full sync: each property at most every 30 days, and never
     beyond the monthly call budget (see app/services/properties.py)."""
+    from app.services import home_costs
     from app.services.properties import refresh_all_hpi, refresh_due
 
     try:
         with Session(get_engine()) as s:
             refresh_all_hpi(s)  # FHFA index: free, cached for a week
-            n = refresh_due(s)
-        if n:
-            log.info("RentCast: %d property estimate(s) refreshed", n)
+            n, taxes = refresh_due(s), home_costs.refresh_due(s)
+        if n or taxes:
+            log.info("RentCast: %d property estimate(s) and %d tax record(s) refreshed", n, taxes)
     except Exception:
         log.exception("Property refresh failed")
 
@@ -167,9 +168,10 @@ def start() -> None:
     if not scheduler.running:
         scheduler.start()
     reschedule()
-    # Once a day; only properties not checked in 30 days actually use a RentCast call.
+    # Soon after start, then daily; only a value not checked in 30 days or a tax record in 90 uses a RentCast call.
     scheduler.add_job(run_property_refresh, "interval", hours=24, id="property_refresh", max_instances=1,
-                      coalesce=True, replace_existing=True)
+                      coalesce=True, replace_existing=True,
+                      next_run_time=datetime.now(timezone.utc) + timedelta(minutes=2))
     scheduler.add_job(run_trade_tick, "interval", seconds=60, id="trade_tick", max_instances=1, coalesce=True,
                       replace_existing=True)
     # Weekly backup: checked a few minutes after start, then daily; it only copies when a week has passed.

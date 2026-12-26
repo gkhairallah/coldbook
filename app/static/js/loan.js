@@ -12,13 +12,13 @@
   const str = (v) => (v == null || v === 0 ? "" : String(v));
 
   window.ColdbookLoan = (api) => ({
-    ln: null, lx: null, lnErr: "", lnForm: null, lnOld: null, lnBusy: false, lnSeq: 0,
+    ln: null, lx: null, lnErr: "", lnForm: null, lnOld: null, lnBill: null, lnBusy: false, lnSeq: 0,
     lnW: 0, lnHover: null,                      // {chart, x, rows}: what the pointer is on
     lnTry: { extra: "", once: "", res: null, err: "" },
 
     async loadLoan(acct) {
       const seq = ++this.lnSeq;
-      this.lnErr = ""; this.lnForm = null; this.lnOld = null; this.lnHover = null;
+      this.lnErr = ""; this.lnForm = null; this.lnOld = null; this.lnBill = null; this.lnHover = null;
       if (!acct || acct.category !== "loan") { this.setLoan(null); return; }
       try {
         const r = await api(`/api/book/accounts/${acct.id}/loan`);
@@ -71,6 +71,21 @@
     },
     async removeOldBalance(b) {
       try { this.setLoan(await api(this.lnPath("/balances/" + b.id), "DELETE")); } catch (e) { this.lnErr = e.message; }
+    },
+    newBill() { this.lnErr = ""; this.lnBill = { year: this.today.slice(0, 4), amount: "", assessed: "" }; },
+    async saveBill() {
+      const b = this.lnBill, year = parseInt(b.year, 10), amount = num(b.amount);
+      if (!year || !amount) { this.lnErr = "Enter the year and the tax for that year."; return; }
+      if (await this.homeCall("/taxes", "POST", { year, amount, assessed: num(b.assessed) || null })) this.lnBill = { year: String(year - 1), amount: "", assessed: "" };
+    },
+    removeBill(y) { return this.homeCall("/taxes/" + y.year, "DELETE"); },
+    async homeCall(rest, method, body) {  // a change to the home, then the analysis again
+      this.lnErr = "";
+      try {
+        await api(`/api/properties/${this.lx.home.id}${rest}`, method, body);
+        this.setLoan(await api(this.lnPath()));
+        return true;
+      } catch (e) { this.lnErr = e.message; return false; }
     },
     async tryPayment() {
       const w = this.lnTry, extra = num(w.extra) || 0, once = num(w.once) || 0;
@@ -127,6 +142,41 @@
     lnFrom() {
       const f = this.lx.home && this.lx.home.from;
       return f ? [["Down payment", f.down], ["Paid off the loan", f.paid], [f.market < 0 ? "Fall in the home's value" : "Rise in the home's value", f.market]] : [];
+    },
+
+    lnTaxFrom() {
+      const c = this.lx.home.costs;
+      return { payments: "from your payments over a year", record: `${c.tax_of} bill, public record`, yours: `${c.tax_of} bill` }[c.tax_from] || "";
+    },
+    lnCosts() {  // what the home costs a month, in the order of the bar
+      const c = this.lx && this.lx.home && this.lx.home.costs, t = this.ln.terms;
+      if (!c || !c.now) return [];
+      const ins = c.insurance_typed != null ? "" : c.insurance_year ? "from your payments over a year" : "the rest of what your loan payment collects";
+      const words = {
+        interest: ["Loan interest", "in your next payment"], tax: ["Property tax", c.tax_year ? this.lnTaxFrom() : "the rest of what your loan payment collects"],
+        insurance: ["Home insurance", ins], escrow: ["Tax and insurance", "collected with your loan payment"], hoa: ["HOA dues", ""],
+      };
+      return c.now.parts.map((p) => ({ id: p.id, v: p.amount, label: words[p.id][0], from: words[p.id][1] }));
+    },
+    lnTaxText() {
+      const c = this.lx && this.lx.home && this.lx.home.costs;
+      if (!c) return "";
+      if (!c.tax_year) return "No property tax found yet. Add a bill, or in Settings enter a word from the payee of your tax payments.";
+      const out = [`Property tax is ${this.lnMoney(c.tax_year)} a year` + (c.now && c.now.tax_pct ? `, ${c.now.tax_pct}% of what the home is worth today.` : ".")];
+      const v = c.years.find((y) => y.assessed), p = c.tax_payments;
+      if (v) out.push(`It was assessed at ${this.lnMoney(v.assessed)} in ${v.year}.`);
+      if (p) out.push(`Found ${p.count} ${p.count === 1 ? "payment" : "payments"} to ${p.payees.join(", ")}, the last on ${this.date(p.last.date)}.`);
+      return out.join(" ");
+    },
+    lnOwned() {
+      const o = this.lx.home && this.lx.home.owned;
+      return o ? [[o.market < 0 ? "Fall in the home's value" : "Rise in the home's value", o.market], ["Interest, estimated", -o.interest], ["Property tax", -o.tax],
+        [o.net < 0 ? "Cost so far" : "Gain so far", o.net, true]] : [];
+    },
+    lnOwnedText() {
+      const o = this.lx.home && this.lx.home.owned;
+      if (!o) return "";
+      return "Insurance, repairs and what you saved in rent aren't counted." + (o.missing.length ? ` No property tax is known for ${o.missing.join(", ")}, so the real tax is higher.` : "");
     },
 
     // ---- charts ---------------------------------------------------------------

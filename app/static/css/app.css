@@ -2747,3 +2747,15 @@ html.light .ln-tip { background: #fff; box-shadow: 0 12px 30px -14px rgb(0 0 0 /
 .ln-tr { display: grid; grid-template-columns: 0.6fr repeat(3, 1fr); gap: 10px; padding: 7px 2px; text-align: right; color: var(--color-fg-2); border-bottom: 1px solid var(--color-line); }
 .ln-tr > :first-child { text-align: left; }
 .ln-tr.is-h { font-size: 11.5px; font-weight: 600; color: var(--color-fg-3); }
+.ln { --ln-tax: #c98500; --ln-insurance: #8468f0; --ln-hoa: #0e9f9a; }
+html.light .ln { --ln-tax: #b87400; --ln-insurance: #6d4fe0; --ln-hoa: #009490; }
+.ln-bar > .is-tax, .ln-sw.is-tax { background: var(--ln-tax); }
+.ln-bar > .is-insurance, .ln-sw.is-insurance { background: var(--ln-insurance); }
+.ln-bar > .is-hoa, .ln-sw.is-hoa { background: var(--ln-hoa); }
+.ln-src { display: block; font-size: 11.5px; color: var(--color-fg-3); }
+.ln-gap { margin-top: 18px; }
+.ln-row.is-total { border-bottom: 0; }
+.ln-row.is-total > span { font-weight: 600; color: var(--color-fg); }
+.ln-table.is-tax .ln-tr { grid-template-columns: 1fr 1fr 0.8fr 1fr 24px; align-items: center; min-height: 34px; }
+.ln-table.is-tax + .ln-gap, .ln-gap + .ac-hint { margin-top: 18px; }
+.ln-after { margin-top: 12px; }
