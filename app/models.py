@@ -419,6 +419,7 @@ class Property(SQLModel, table=True):
     # What it costs to own (app/services/home_costs.py)
     tax_match: str | None = None  # words in the payee of its property tax payments, separated by commas
     insurance_match: str | None = None  # the same for its insurance
+    tax_starts: int | None = None  # month the county's tax year starts in; None = the usual one for its state
     insurance_year: float | None = None  # typed in; otherwise taken from the payments found
     hoa_month: float | None = None
     tax_checked_at: datetime | None = None  # when its public tax record was last looked up

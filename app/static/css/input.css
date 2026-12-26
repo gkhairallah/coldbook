@@ -3200,3 +3200,5 @@ html.light .ln { --ln-tax: #b87400; --ln-insurance: #6d4fe0; --ln-hoa: #009490; 
 .ln-table.is-tax .ln-tr { grid-template-columns: 1fr 1fr 0.8fr 1fr 24px; align-items: center; min-height: 34px; }
 .ln-table.is-tax + .ln-gap, .ln-gap + .ac-hint { margin-top: 18px; }
 .ln-after { margin-top: 12px; }
+.ln-more { margin-top: 10px; }
+.ln-more > summary { cursor: pointer; font-size: 12.5px; font-weight: 600; color: var(--color-fg-2); }

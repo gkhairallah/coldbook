@@ -114,6 +114,8 @@ def rentcast_get(url: str, params: dict, key: str, transport: httpx.BaseTranspor
         r = c.get(url, params=params)
     if r.status_code in (401, 403):
         raise RentcastError("RentCast rejected the API key")
+    if r.status_code == 400:
+        raise RentcastError("RentCast couldn't place this address. Check that it has the street, city, state and ZIP")
     if r.status_code == 404:
         raise RentcastError("RentCast doesn't know this address")
     if r.status_code == 429:

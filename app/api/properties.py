@@ -37,6 +37,7 @@ class EditProperty(BaseModel):
     tax_match: str | None = Field(default=None, max_length=160)
     insurance_match: str | None = Field(default=None, max_length=160)
     insurance_year: float | None = Field(default=None, ge=0, le=1e7)
+    tax_starts: int | None = Field(default=None, ge=1, le=12)
     hoa_month: float | None = Field(default=None, ge=0, le=1e6)
 
 
@@ -166,6 +167,8 @@ def edit_property(pid: int, body: EditProperty, s: Session = Depends(get_session
     for k in ("tax_match", "insurance_match"):
         if k in fields:
             setattr(p, k, (getattr(body, k) or "").strip() or None)
+    if "tax_starts" in fields:
+        p.tax_starts = body.tax_starts
     for k in ("insurance_year", "hoa_month"):  # 0 means there is none, empty means not known
         if k in fields:
             setattr(p, k, getattr(body, k))

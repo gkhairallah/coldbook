@@ -76,7 +76,7 @@ def init_db() -> None:
                 "purchase_price": "FLOAT", "purchase_date": "DATE", "hpi_cbsa": "VARCHAR", "hpi_value": "FLOAT",
                 "hpi_detail": "VARCHAR", "excluded_sources": "VARCHAR", "tax_match": "VARCHAR",
                 "insurance_match": "VARCHAR", "insurance_year": "FLOAT", "hoa_month": "FLOAT", "tax_checked_at": "DATETIME",
-                "tax_error": "VARCHAR"}
+                "tax_error": "VARCHAR", "tax_starts": "INTEGER"}
         with engine.begin() as conn:
             for name, typ in adds.items():
                 if name not in cols:

@@ -13,6 +13,21 @@ ROOT = Path(__file__).resolve().parent.parent
 
 RELEASES: list[dict] = [
     {
+        "version": "0.23.1",
+        "build": 71,
+        "date": "2026-12-26",
+        "title": "Property tax by the county's year",
+        "highlights": [
+            ("The county's tax year", "Payments now count toward the tax year they belong to. In California that runs from July to June, so December and April pay the same bill. Choose another tax year in Settings → Net worth → Properties."),
+            ("See the payments", "Open the list of property tax payments Coldbook found, to check that none is missing. It also says when you paid more than the bill, as with a supplemental bill."),
+        ],
+        "fixes": [
+            "Restarting Coldbook no longer pushes the next automatic sync back by an hour.",
+            "Words under Paid to that match no payee no longer hide the payments Coldbook finds by itself.",
+            "When RentCast can't place an address, Coldbook now says to check the street.",
+        ],
+    },
+    {
         "version": "0.23.0",
         "build": 70,
         "date": "2026-12-26",

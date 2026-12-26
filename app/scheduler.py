@@ -155,13 +155,27 @@ def sync_interval_minutes() -> int:
         return pref(s, "sync_interval", get_settings().SYNC_INTERVAL_MINUTES)
 
 
+def _next_sync(minutes: int) -> datetime:
+    """`minutes` after the last sync, not after this start: restarting often must not keep putting it off."""
+    from app.models import Source, SyncState
+
+    now = datetime.now(timezone.utc)
+    with Session(get_engine()) as s:
+        st = s.get(SyncState, Source.LEDGER)
+        last = st.last_started if st else None
+    if last is None:
+        return now + timedelta(minutes=minutes)
+    last = last if last.tzinfo else last.replace(tzinfo=timezone.utc)
+    return min(max(last + timedelta(minutes=minutes), now + timedelta(minutes=1)), now + timedelta(minutes=minutes))
+
+
 def reschedule(minutes: int | None = None) -> None:
     minutes = sync_interval_minutes() if minutes is None else minutes
     if scheduler.get_job("ledger_sync"):
         scheduler.remove_job("ledger_sync")
     if minutes > 0:
         scheduler.add_job(run_ledger_sync, "interval", minutes=minutes, id="ledger_sync",
-                          max_instances=1, coalesce=True, replace_existing=True)
+                          max_instances=1, coalesce=True, replace_existing=True, next_run_time=_next_sync(minutes))
 
 
 def start() -> None:

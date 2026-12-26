@@ -37,6 +37,29 @@ RECORD, YOURS = "record", "yours"
 # with more, nothing says which home a payment was for.
 TAX_WORDS = ("tax coll", "property tax", "county tax", "county treas", "county of ")
 INSURANCE_WORDS = ("homeowners ins", "home insurance")
+# States whose property tax year runs from July to June, so that one bill is paid across two calendar years.
+JULY_STATES = ("CA",)
+
+
+# ---------------------------------------------------------------------------
+# Tax years
+# ---------------------------------------------------------------------------
+
+
+def starts(p: Property) -> int:
+    """The month the property's tax year starts in: yours, else July where the state does that, else January."""
+    if p.tax_starts:
+        return p.tax_starts
+    m = re.search(r"\b([A-Z]{2})[,\s]+\d{5}(-\d{4})?\s*(,.*)?$", (p.address or "").strip().upper())
+    return 7 if region.has("us_home_values") and m and m.group(1) in JULY_STATES else 1
+
+
+def tax_year_of(d: date, start: int) -> int:
+    return d.year if d.month >= start else d.year - 1
+
+
+def year_label(y: int, start: int) -> str:
+    return str(y) if start == 1 else f"{y}–{(y + 1) % 100:02d}"
 
 
 # ---------------------------------------------------------------------------
@@ -164,27 +187,31 @@ def _payments(s: Session, conds: list) -> list[tuple[date, float, str]]:
 
 
 def tax_payments(s: Session, p: Property, only_home: bool) -> list[tuple[date, float, str]]:
-    return _payments(s, _like(LedgerTx.payee, _words(p.tax_match) or (TAX_WORDS if only_home else ())))
+    """Your words when they find something. A bank rarely writes a payee the way you would, so words that find nothing
+    don't hide the payments the usual ones do."""
+    got = _payments(s, _like(LedgerTx.payee, _words(p.tax_match)))
+    return got or (_payments(s, _like(LedgerTx.payee, TAX_WORDS)) if only_home else [])
 
 
 def insurance_payments(s: Session, p: Property, only_home: bool) -> list[tuple[date, float, str]]:
-    words = _words(p.insurance_match)
-    if words:
-        return _payments(s, _like(LedgerTx.payee, words))
-    if not only_home:
-        return []
+    got = _payments(s, _like(LedgerTx.payee, _words(p.insurance_match)))
+    if got or not only_home:
+        return got
     cats = s.exec(select(Category.id).where(or_(*_like(Category.name, ("home insurance", "homeowner"))))).all()
     return _payments(s, _like(LedgerTx.payee, INSURANCE_WORDS) + ([LedgerTx.category_id.in_(cats)] if cats else []))
 
 
-def _summary(got: list[tuple[date, float, str]]) -> dict | None:
-    """`year` is what the last year of payments added up to; None when they stopped."""
+def _summary(got: list[tuple[date, float, str]], match: str | None) -> dict | None:
+    """`year` is what the last year of payments added up to; None when they stopped. `match_missed`: your own words
+    found nothing, so these are the usual ones' finds."""
     if not got:
         return None
     last = got[-1]
     year = [x for x in got if x[0] > last[0] - timedelta(days=YEAR_WINDOW)]
     return {"count": len(got), "since": got[0][0].isoformat(), "last": {"date": last[0].isoformat(), "amount": last[1]},
             "payees": sorted({x[2] for x in got})[:4],
+            "match_missed": bool(_words(match)) and not any(w in x[2].casefold() for w in _words(match) for x in got),
+            "list": [{"date": d.isoformat(), "amount": a, "payee": who} for d, a, who in reversed(got[-40:])],
             "year": round(sum(x[1] for x in year), 2) if (book.today() - last[0]).days <= RECENT_DAYS else None}
 
 
@@ -203,29 +230,33 @@ def view(s: Session, p: Property) -> dict:
             bills[row.year] = row
     paid_tax, paid_ins = tax_payments(s, p, only_home), insurance_payments(s, p, only_home)
     by_year: dict[int, float] = {}
+    start = starts(p)
     for d, amt, _ in paid_tax:
-        by_year[d.year] = round(by_year.get(d.year, 0.0) + amt, 2)
+        y = tax_year_of(d, start)
+        by_year[y] = round(by_year.get(y, 0.0) + amt, 2)
     years = []
     for y in sorted(set(bills) | set(by_year)):
         b, before = bills.get(y), bills.get(y - 1)
-        years.append({"year": y, "bill": b.amount if b else None, "assessed": b.assessed if b else None,
+        years.append({"year": y, "label": year_label(y, start), "bill": b.amount if b else None, "assessed": b.assessed if b else None,
                       "source": b.source if b else None, "paid": by_year.get(y),
                       "change_pct": round((b.amount / before.amount - 1) * 100, 1) if b and before else None})
     years.reverse()
 
-    tax = _summary(paid_tax)
-    ins = _summary(paid_ins)
+    tax = _summary(paid_tax, p.tax_match)
+    ins = _summary(paid_ins, p.insurance_match)
     latest = bills[max(bills)] if bills else None
     paid = tax["year"] if tax else None
     tax_year = tax_from = tax_of = None
-    if latest and latest.source == YOURS and (not paid or latest.year >= paid_tax[-1][0].year):
+    if latest and latest.source == YOURS and (not paid or latest.year >= tax_year_of(paid_tax[-1][0], start)):
         tax_year, tax_from, tax_of = latest.amount, YOURS, latest.year
     elif paid and (latest is None or paid >= 0.6 * latest.amount):  # less: an instalment went out some other way
         tax_year, tax_from = paid, "payments"
     elif latest:
         tax_year, tax_from, tax_of = latest.amount, latest.source, latest.year
     ins_year = p.insurance_year if p.insurance_year is not None else (ins["year"] if ins else None)
-    return {"years": years, "tax_year": tax_year, "tax_from": tax_from, "tax_of": tax_of, "tax_payments": tax,
+    return {"years": years, "tax_year": tax_year, "tax_from": tax_from,
+            "tax_of": year_label(tax_of, start) if tax_of else None, "starts": start, "starts_typed": p.tax_starts,
+            "this_year": tax_year_of(book.today(), start), "tax_payments": tax,
             "tax_match": p.tax_match, "insurance_year": ins_year, "insurance_typed": p.insurance_year,
             "insurance_payments": ins, "insurance_match": p.insurance_match, "hoa_month": p.hoa_month,
             "checked_at": props._iso(p.tax_checked_at), "error": p.tax_error}
@@ -255,19 +286,21 @@ def monthly(c: dict, escrow: float = 0.0, interest: float = 0.0, value: float = 
 
 
 def since(p: Property, c: dict, today: date) -> dict | None:
-    """Property tax and insurance since the home was bought: what was paid in each year, else that year's bill for the
-    part of it you owned the home. `missing` lists the years with neither."""
+    """Property tax since the home was bought: what was paid for each tax year, else that year's bill for the part of
+    it you owned the home. `missing` lists the years with neither. The last weeks of a tax year right after the
+    purchase aren't missing: seller and buyer settle them at the sale."""
     if not p.purchase_date or p.purchase_date >= today:
         return None
     rows = {y["year"]: y for y in c["years"]}
     total, missing = 0.0, []
-    for y in range(p.purchase_date.year, today.year + 1):
+    m = c["starts"]
+    for y in range(tax_year_of(p.purchase_date, m), tax_year_of(today, m) + 1):
         r = rows.get(y)
-        a, b = max(date(y, 1, 1), p.purchase_date), min(date(y + 1, 1, 1), today)
+        a, b = max(date(y, m, 1), p.purchase_date), min(date(y + 1, m, 1), today)
         if r and r["paid"]:
             total += r["paid"]
         elif r and r["bill"]:
-            total += r["bill"] * (b - a).days / (date(y + 1, 1, 1) - date(y, 1, 1)).days
-        else:
-            missing.append(y)
+            total += r["bill"] * (b - a).days / (date(y + 1, m, 1) - date(y, m, 1)).days
+        elif b == today or (b - a).days >= 45:
+            missing.append(year_label(y, m))
     return {"tax": round(total, 2), "missing": missing}
