@@ -618,3 +618,43 @@ def test_a_failing_transactions_step_leaves_the_rest_of_the_sync_alone(client, c
         assert len(s.exec(select(LedgerTx).where(LedgerTx.source == "copilot")).all()) == before
         assert cptx.report(s)["error"].startswith("Transactions couldn't be read")
         assert s.get(SyncState, Source.LEDGER).status == "partial"
+
+
+def test_accounts_without_a_history_in_copilot_keep_past_balances(client, tmp_path, monkeypatch):  # noqa: F811
+    """A loan you update by hand in Copilot has no balance history there, only today's balance: what earlier syncs
+    saw is kept, one point per change, and typed-in statement balances and terms survive every sync."""
+    from app.services import loans
+
+    monkeypatch.setenv("COPILOT_DATA_DIR", str(tmp_path))
+    monkeypatch.setitem(HISTORY, "a5", {})
+
+    def put(balance):
+        accts = {k: (item, dict(f)) for k, (item, f) in ACCTS.items()}
+        accts["a5"][1]["current_balance"] = balance
+        accts["a5"][1].pop("latest_balance_update", None)
+        write_cache(tmp_path, docs(accts=accts))
+
+    def points(s):
+        a = s.exec(select(LedgerAccount).where(LedgerAccount.source_ref == "a5")).one()
+        return a, [(p.date, p.balance) for p in s.exec(select(BalancePoint).where(
+            BalancePoint.account_id == a.id).order_by(BalancePoint.date)).all()]
+
+    with _s() as s:
+        _turn_on(s)
+        for back, v in ((9, -303000.0), (8, -303000.0), (3, -302000.0)):  # what the daily history recorded
+            s.add(Snapshot(day=TODAY - timedelta(days=back), kind="copilot", ref="copilot:a5", label="Mortgage",
+                           category="loan", asset="USD", value_usd=v))
+        s.commit()
+        put(302000.0)
+        _sync(s, tmp_path)
+        a, pts = points(s)
+        assert pts == [(TODAY - timedelta(days=9), 303000.0), (TODAY - timedelta(days=3), 302000.0), (TODAY, 302000.0)]
+        loans.save_terms(s, a, {"rate_pct": 6.0, "payment": 2500.0})
+        loans.add_balance(s, a, TODAY - timedelta(days=60), 304000.0)
+        put(301000.0)
+        _sync(s, tmp_path)
+        a, pts = points(s)
+        assert pts[-1] == (TODAY, 301000.0) and len(pts) == 3
+        x = loans.loan_view(s, a)["analysis"]
+        assert [p["balance"] for p in x["points"]] == [304000.0, 303000.0, 302000.0, 301000.0]
+        assert x["changed_on"] == TODAY.isoformat() and x["ahead"]["months"] > 0

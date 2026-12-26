@@ -701,7 +701,8 @@ def build(path: Path, seed: int = DEFAULT_SEED, as_of: date | None = None) -> di
 def _other_assets(s: Session, demo: Demo, kv) -> None:
     """Bank and card accounts (Copilot style), retirement, a pension, real estate and metals. The accounts kept
     by hand on the Accounts page are in `_book`."""
-    from app.models import (CopilotAccount, ManualAccount, ManualBalance, MetalItem, Property, PropertyEstimate)
+    from app.models import (CopilotAccount, LoanBalance, LoanTerms, ManualAccount, ManualBalance, MetalItem, Property,
+                            PropertyEstimate)
 
     as_of = demo.as_of
     when = demo.synced_at - timedelta(hours=1, minutes=44)
@@ -750,6 +751,13 @@ def _other_assets(s: Session, demo: Demo, kv) -> None:
     s.add(home)
     s.add(rental)
     s.flush()
+    # The mortgage's details, for its payoff analysis: a 30-year loan at 4.25%, a little extra every month, and a few
+    # balances from old statements.
+    first = date(2019, 8, 1)
+    s.add(LoanTerms(ref="copilot:cp-mort", rate_pct=4.25, payment=1_841.82, extra=150.0, escrow=540.0, original=374_400.0,
+                    first_payment=first, term_months=360, property_id=home.id, payee="Harbor Home Lending"))
+    for yr, bal in ((2021, 364_830.18), (2023, 350_610.42), (2025, 334_955.76)):
+        s.add(LoanBalance(ref="copilot:cp-mort", date=date(yr, 1, 15), balance=bal))
     s.add(PropertyEstimate(property_id=home.id, source="Appraisal", value=705_000.0, as_of=when - timedelta(days=200)))
     s.add(PropertyEstimate(property_id=rental.id, source="Broker opinion", value=345_000.0, as_of=when - timedelta(days=60)))
     kv(f"own:acct:property:{rental.id}", {"include": True, "business": BUSINESS["id"]})

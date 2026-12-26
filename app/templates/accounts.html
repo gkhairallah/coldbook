@@ -102,6 +102,7 @@
   <script src="/static/js/pills.js?v={{ v }}" defer></script>
   <script src="/static/js/pickers.js?v={{ v }}" defer></script>
   <script src="/static/js/assets.js?v={{ v }}" defer></script>
+  <script src="/static/js/loan.js?v={{ v }}" defer></script>
   <script src="/static/js/accounts.js?v={{ v }}" defer></script>
   <script src="/static/vendor/alpine.min.js" defer></script>
 </head>
@@ -249,6 +250,7 @@
                       </span>
                       <span class="ac-chip" x-show="acct.currency !== '{{ R.cur }}'" x-text="acct.currency + ' · not in the {{ 'Canadian dollar' if R.ca else 'dollar' }} totals'"></span>
                       <span class="ac-chip is-warn" x-show="acct.unpriced.length" :title="'No price entered for ' + acct.unpriced.join(', ')" x-text="acct.unpriced.length + ' without a price'"></span>
+                      <span x-show="acct.paid_off_on" x-text="acct.paid_off_on ? 'Paid off in ' + lnMonth(acct.paid_off_on) : ''"></span>
                       <span class="ac-chip is-warn" x-show="acct.update_due">Needs updating</span>
                       <span class="own-tag" x-show="shareTag(acct)" x-text="shareTag(acct)"></span>
                       <span x-show="!acct.counted">Not counted</span>
@@ -578,7 +580,7 @@
           <div class="ac-sheet-body">
             <div class="ac-locked-note" x-show="det.locked">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>
-              <span x-text="'This account comes from ' + det.source_label + ', so it is read-only here. Change it there.'"></span>
+              <span x-text="'This account comes from ' + det.source_label + ', so it is read-only here. Change it there.' + (det.category === 'loan' ? ' The loan details below are yours to fill in.' : '')"></span>
             </div>
 
             <div>
@@ -616,6 +618,8 @@
               <div class="ac-form-foot"><button type="button" class="btn btn-ghost" @click="balForm = null">Cancel</button><button type="submit" class="btn btn-primary" :disabled="busy">Save</button></div>
             </form>
             <div class="ac-err" x-show="detErr" x-text="detErr" role="alert"></div>
+
+            {% include "_loan.html" %}
 
             <!-- Holdings -->
             <section x-show="det.can_hold">
@@ -674,7 +678,7 @@
                   </button>
                 </div>
               </template>
-              <div class="ac-bal-row is-open" x-show="det.balances.length">
+              <div class="ac-bal-row is-open" x-show="det.balances.length && !(det.locked && det.category === 'loan')">
                 <span x-text="det.opening_date ? date(det.opening_date) + ' · starting balance' : 'Starting balance'"></span>
                 <span class="num" x-text="cash(det.opening_balance, det.currency)"></span><span></span>
               </div>

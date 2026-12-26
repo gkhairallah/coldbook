@@ -291,7 +291,7 @@
             const saved = f.id ? await api("/api/book/accounts/" + f.id, "PUT", body) : await api("/api/book/accounts", "POST", body);
             this.acctForm = null;
             await this.loadAccounts();
-            if (this.det && this.det.id === saved.id) this.det = saved;
+            if (this.det && this.det.id === saved.id) { this.det = saved; this.loadLoan(saved); }
             this.say(f.id ? "Account saved" : "Account added");
           } catch (e) { this.acctErr = e.message; }
           this.busy = false;
@@ -307,6 +307,7 @@
           this.detErr = ""; this.balForm = null; this.holdForm = null;
           try {
             this.det = await api("/api/book/accounts/" + id);
+            this.loadLoan(this.det);
             history.replaceState(null, "", "#accounts/" + id);
             document.documentElement.style.overflow = "hidden";
           } catch (e) { this.say(e.message); }
@@ -319,6 +320,7 @@
         // After a change in the drawer: show the account as the server now has it, and refresh the list behind it.
         async detSaved(view, msg) {
           this.det = view; this.detErr = ""; this.balForm = null; this.holdForm = null;
+          this.loadLoan(view);
           if (msg) this.say(msg);
           await this.loadAccounts();
         },
@@ -958,6 +960,8 @@
         ...window.ColdbookImportWizard(api, H),
         // The category and tag pickers, and the pills (pickers.js, pills.js).
         ...window.ColdbookPickers(api),
+        // A loan's details and payoff analysis in its panel (loan.js).
+        ...window.ColdbookLoan(api),
         // The Metals tab: the precious metals inventory (assets.js, shared with Settings → Precious metals),
         // with the few helpers it expects from the dashboard.
         ...(window.AssetsMixin ? window.AssetsMixin() : {}),

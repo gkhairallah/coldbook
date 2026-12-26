@@ -646,6 +646,8 @@ class Mirror:
                 pts = {d: v for d, v in pts.items() if d < day}
                 pts[day] = said(c.balance)
             old = {p.date: p for p in s.exec(select(BalancePoint).where(BalancePoint.account_id == a.id)).all()}
+            if c is not None and not history.get(cid):
+                pts = {**self._seen(cid, a, {d: p.balance for d, p in old.items()}, day), day: pts[day]}
             for d, p in old.items():
                 if d not in pts:
                     s.delete(p)
@@ -667,6 +669,25 @@ class Mirror:
                 a.opening_balance, a.opening_date = opening, start
                 s.add(a)
         s.flush()
+
+    def _seen(self, cid: str, a: LedgerAccount, old: dict[date, float], before: date) -> dict[date, float]:
+        """Earlier balances of an account Copilot has no balance history for (one you update by hand in Copilot):
+        what past syncs saw, from the points already here and the net worth history. One point per change."""
+        from app.models import Snapshot
+        from app.services.networth import CATEGORIES
+
+        sign = -1.0 if CATEGORIES.get(a.category, CATEGORIES["other"])[2] else 1.0
+        rows = self.s.exec(select(Snapshot.day, Snapshot.value_usd).where(
+            Snapshot.kind == "copilot", Snapshot.ref == f"copilot:{cid}", Snapshot.currency == a.currency,
+            Snapshot.day < before)).all()
+        seen = {day: round(sign * v, 2) + 0.0 for day, v in rows}
+        seen.update({d: v for d, v in old.items() if d < before})
+        out: dict[date, float] = {}
+        last = None
+        for d in sorted(seen):
+            if seen[d] != last:
+                out[d] = last = seen[d]
+        return out
 
     # ---- the whole thing ----------------------------------------------------------------
 

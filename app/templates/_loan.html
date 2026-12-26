@@ -1,0 +1,174 @@
+{#- A loan's details and its payoff analysis, inside the account panel of accounts.html (static/js/loan.js). -#}
+{%- macro chart(kind, label) %}
+              <div class="ln-chart is-{{ kind }}" role="img" aria-label="{{ label }}" x-init="lnW = $el.clientWidth" @resize.window="lnW = $el.clientWidth"
+                   @pointermove="lnMove('{{ kind }}', $event)" @pointerdown="lnMove('{{ kind }}', $event)" @pointerleave="lnHover = null">
+                <svg width="100%" height="100%" aria-hidden="true"><g x-html="lnDraw('{{ kind }}')"></g></svg>
+                <div class="ln-tip" x-show="lnReadout('{{ kind }}')" x-cloak :style="{ left: lnTipX() + 'px' }">
+                  <b x-text="lnHover ? lnHover.when : ''"></b>
+                  <template x-for="r in (lnHover ? lnHover.rows : [])" :key="r.id"><span><i class="ln-key" :class="'is-' + r.id"></i><span x-text="r.label"></span><em class="num" x-text="lnMoney(r.v)"></em></span></template>
+                </div>
+              </div>
+              <div class="pf-axis"><template x-for="(t, i) in lnAxis('{{ kind }}')" :key="i"><span x-text="t"></span></template></div>
+              <div class="ln-legend"><template x-for="s in lnSeries('{{ kind }}')" :key="s.id"><span><i class="ln-key" :class="'is-' + s.id"></i><span x-text="s.label"></span></span></template></div>
+{% endmacro %}
+            <section x-show="ln" class="ln">
+              <template x-if="ln">
+              <div class="ln-stack">
+                <!-- Nothing entered yet -->
+                <div class="ac-inline" x-show="!ln.terms && !lnForm">
+                  <div><b class="ln-h">See when this loan is paid off</b>
+                    <p class="ac-hint">Add the rate and your payment. Coldbook then works out the payoff date, the interest, what extra payments save, and your equity when the loan is for a home.</p></div>
+                  <div><button type="button" class="btn btn-primary" @click="editLoan()">Add loan details</button></div>
+                </div>
+
+                <!-- The details -->
+                <template x-if="lnForm">
+                  <form class="ac-inline" @submit.prevent="saveLoan()">
+                    <b class="ln-h">Loan details</b>
+                    <div class="ac-inline-grid">
+                      <label class="ac-field"><span class="ac-label">Interest rate, % a year</span>
+                        <input class="input ac-input num" inputmode="decimal" x-model="lnForm.rate" placeholder="6.25" autocomplete="off"></label>
+                      <label class="ac-field"><span class="ac-label">Minimum payment a month</span>
+                        <input class="input ac-input num" inputmode="decimal" x-model="lnForm.payment" placeholder="Principal + interest" autocomplete="off"></label>
+                      <label class="ac-field"><span class="ac-label">Extra to principal a month</span>
+                        <input class="input ac-input num" inputmode="decimal" x-model="lnForm.extra" placeholder="0" autocomplete="off"></label>
+                      <label class="ac-field"><span class="ac-label">Taxes and insurance a month</span>
+                        <input class="input ac-input num" inputmode="decimal" x-model="lnForm.escrow" placeholder="If paid with the loan" autocomplete="off"></label>
+                    </div>
+                    <p class="ac-hint" x-show="ln.suggest && ln.suggest.last_payment" x-text="ln.suggest && ln.suggest.last_payment ? 'Your last payment among your transactions was ' + lnMoney(ln.suggest.last_payment.amount, 2) + ' on ' + date(ln.suggest.last_payment.date) + '. Your statement shows how much of it is principal and interest.' : ''"></p>
+                    <div class="ln-sub">How it started <span>optional, to compare with the original schedule</span></div>
+                    <div class="ac-inline-grid is-hold">
+                      <label class="ac-field"><span class="ac-label">Amount borrowed</span>
+                        <input class="input ac-input num" inputmode="decimal" x-model="lnForm.original" autocomplete="off"></label>
+                      <label class="ac-field"><span class="ac-label">First payment</span>
+                        <input type="date" class="input ac-input" x-model="lnForm.first"></label>
+                      <label class="ac-field"><span class="ac-label">Length in years</span>
+                        <input class="input ac-input num" inputmode="decimal" x-model="lnForm.years" placeholder="30" autocomplete="off"></label>
+                    </div>
+                    <div class="ac-inline-grid">
+                      <label class="ac-field" x-show="ln.homes.length"><span class="ac-label">The home it pays for</span>
+                        <select class="input ac-input" x-model="lnForm.property_id">
+                          <option value="">None</option>
+                          <template x-for="h in ln.homes" :key="h.id"><option :value="String(h.id)" x-text="h.label" :selected="String(h.id) === lnForm.property_id"></option></template>
+                        </select></label>
+                      <label class="ac-field"><span class="ac-label">Payments are paid to</span>
+                        <input class="input ac-input" x-model="lnForm.payee" maxlength="60" placeholder="A word in the payee's name" autocomplete="off"></label>
+                      {% if R.ca %}<label class="ac-field"><span class="ac-label">Interest compounds</span>
+                        <select class="input ac-input" x-model="lnForm.compounding"><option value="semiannual">Twice a year (most mortgages)</option><option value="monthly">Every month</option></select></label>{% endif %}
+                    </div>
+                    <p class="ac-hint">Refinanced? Enter the current loan. These details stay in Coldbook: they aren't sent anywhere, and a sync doesn't change them.</p>
+                    <div class="ac-err" x-show="lnErr" x-text="lnErr" role="alert"></div>
+                    <div class="ac-form-foot">
+                      <button type="button" class="btn btn-ghost !text-danger" x-show="ln.terms" @click="removeLoan()">Remove details</button>
+                      <button type="button" class="btn btn-ghost" @click="lnForm = null; lnErr = ''">Cancel</button><button type="submit" class="btn btn-primary" :disabled="lnBusy">Save</button>
+                    </div>
+                  </form>
+                </template>
+
+                <template x-if="lx && !lnForm">
+                <div class="ln-stack">
+                  <!-- Payoff -->
+                  <div>
+                    <div class="ac-sec-h"><div class="eyebrow">Payoff</div><button type="button" class="btn btn-ghost" @click="editLoan()">Loan details</button></div>
+                    <template x-if="lx.problem">
+                      <p class="ac-hint" :class="lx.problem === 'never' && 'is-warn'" x-text="lx.problem === 'paid_off' ? 'Nothing left to pay on this loan.' : 'This payment doesn\'t cover the interest, so the loan would never be paid off. Check the rate and the payment.'"></p>
+                    </template>
+                    <template x-if="lx.ahead">
+                      <div>
+                        <div class="ln-big" x-text="lnMonth(lx.ahead.payoff)"></div>
+                        <p class="ln-p"><span x-text="lnSpan(lx.ahead.months)"></span> to go, with <b class="num" x-text="lnMoney(lx.ahead.interest)"></b> more in interest.
+                          <span x-show="lx.plain" x-text="lx.plain ? 'Your extra ' + lnMoney(ln.terms.extra) + ' a month ends it ' + lnSpan(lx.plain.months_saved) + ' sooner and saves ' + lnMoney(lx.plain.interest_saved) + '.' : ''"></span>
+                          <span x-text="lnPlanText()"></span></p>
+                        <ul class="pf-notes ln-notes" x-show="lnNotes().length"><template x-for="n in lnNotes()" :key="n"><li x-text="n"></li></template></ul>
+{{ chart("pay", "What you owe over time, until the loan is paid off") }}
+                      </div>
+                    </template>
+                    <template x-if="lx.paid_pct != null">
+                      <div class="ln-prog"><div class="ln-bar" role="img" :aria-label="lx.paid_pct + '% of the loan paid off'"><i class="is-principal" :style="`width:${Math.max(0.5, lx.paid_pct)}%`"></i></div>
+                        <div class="ln-prog-t"><span><b x-text="lx.paid_pct + '%'"></b> of the loan paid off</span><span class="num" x-text="lnMoney(ln.terms.original) + ' borrowed'"></span></div></div>
+                    </template>
+                  </div>
+
+                  <!-- The monthly payment -->
+                  <template x-if="lx.month">
+                  <div>
+                    <div class="ac-sec-h"><div class="eyebrow">Your next payment</div><b class="num" x-text="lnMoney(lx.month.total, 2)"></b></div>
+                    <div class="ln-bar is-tall" aria-hidden="true"><template x-for="p in lnParts()" :key="p.id"><i :class="'is-' + p.id" :style="`flex:${p.v} 1 0`"></i></template></div>
+                    <template x-for="p in lnParts()" :key="p.id">
+                      <div class="ln-row"><span><i class="ln-sw" :class="'is-' + p.id"></i><span x-text="p.label"></span></span><b class="num" x-text="lnMoney(p.v, 2)"></b></div>
+                    </template>
+                    <p class="ac-hint">The interest works out to <span class="num" x-text="lnMoney(lx.month.interest_per_day, 2)"></span> a day.
+                      <span x-show="lx.ahead && lx.ahead.tips_on" x-text="lx.ahead && lx.ahead.tips_on ? (lx.month.principal + lx.month.extra > lx.month.interest ? 'More of each payment already goes to the loan than to interest.' : 'From ' + lnMonth(lx.ahead.tips_on) + ', more of each payment goes to the loan than to interest.') : ''"></span></p>
+                  </div>
+                  </template>
+
+                  <!-- What if -->
+                  <template x-if="lx.month">
+                  <form class="ac-inline" @submit.prevent="tryPayment()">
+                    <b class="ln-h">What if you paid more?</b>
+                    <div class="ln-try">
+                      <label class="ac-field"><span class="ac-label">Extra every month</span><input class="input ac-input num" inputmode="decimal" x-model="lnTry.extra" placeholder="0" autocomplete="off" @input.debounce.350ms="tryPayment()"></label>
+                      <label class="ac-field"><span class="ac-label">One payment now</span><input class="input ac-input num" inputmode="decimal" x-model="lnTry.once" placeholder="0" autocomplete="off" @input.debounce.350ms="tryPayment()"></label>
+                    </div>
+                    <p class="ln-p" aria-live="polite" x-text="lnTry.res ? lnTryText() : 'Type an amount to see the new payoff date and the interest it saves. Nothing is saved or paid.'"></p>
+                    <div class="ac-err" x-show="lnTry.err" x-text="lnTry.err" role="alert"></div>
+                  </form>
+                  </template>
+
+                  <!-- The home -->
+                  <template x-if="lx.home && lx.home.value">
+                  <div>
+                    <div class="ac-sec-h"><div class="eyebrow">Your home</div><span class="ac-hint" x-text="lx.home.label"></span></div>
+                    <div class="ln-big" :class="lx.home.equity < 0 && 'text-danger'"><span class="num" x-text="lnMoney(lx.home.equity)"></span> <small>equity</small></div>
+                    <p class="ln-p">Worth <b class="num" x-text="lnMoney(lx.home.value)"></b> (<span x-text="lx.home.method"></span>), and you owe <b class="num" x-text="lx.home.ltv + '%'"></b> of that.<span x-show="lx.home.other_loans" x-text="' Counts ' + lnMoney(lx.home.other_loans) + ' of other loans on this home.'"></span></p>
+                    <div class="ln-bar is-tall" role="img" :aria-label="'The loan is ' + lx.home.ltv + '% of the home\'s value'"><i class="is-interest" :style="`width:${Math.min(100, lx.home.ltv)}%`"></i><i class="is-principal" style="flex:1"></i></div>
+                    <div class="ln-legend"><span><i class="ln-sw is-interest"></i>Loan</span><span><i class="ln-sw is-principal"></i>Yours</span></div>
+                    <template x-for="r in lnFrom()" :key="r[0]"><div class="ln-row"><span x-text="r[0]"></span><b class="num" x-text="signed(r[1], det.currency)"></b></div></template>
+                    <p class="ac-hint" x-show="!lx.home.from && ln.terms.original && !lx.home.other_loans">Add what you paid for the home (<a class="help-link" href="/#settings/networth">Settings → Net worth → Properties</a>) to see how much of your equity is down payment, principal and market.</p>
+                    <template x-for="m in (lx.home.marks || [])" :key="m.ltv"><p class="ac-hint" x-show="m.date" x-text="'The loan falls to ' + m.ltv + '% of today\'s value in ' + lnMonth(m.date) + '.'"></p></template>
+                    <template x-if="lx.home.history && lx.home.history.length > 1"><div class="ln-hist">{{ chart("home", "The home's value and the loan over time; the space between them is your equity") }}</div></template>
+                  </div>
+                  </template>
+
+                  <!-- So far -->
+                  <template x-if="lx.so_far && lx.so_far.payments">
+                  <div>
+                    <div class="ac-sec-h"><div class="eyebrow" x-text="lx.so_far.from_start ? 'Since the loan began' : 'Since ' + date(lx.so_far.since)"></div></div>
+                    <div class="ln-tiles">
+                      <div><span>Paid off the loan</span><b class="num" x-text="lnMoney(lx.so_far.principal)"></b></div>
+                      <div><span>Interest, estimated</span><b class="num" x-text="lnMoney(lx.so_far.interest)"></b></div>
+                      <div x-show="lx.so_far.average && lx.so_far.payments > 2"><span>Average a month</span><b class="num" x-text="lnMoney(lx.so_far.average)"></b></div>
+                    </div>
+                    <div class="ln-table" role="table" aria-label="Year by year">
+                      <div class="ln-tr is-h" role="row"><span role="columnheader">Year</span><span role="columnheader">Principal</span><span role="columnheader">Interest</span><span role="columnheader">Owed at the end</span></div>
+                      <template x-for="y in lx.years" :key="y.year"><div class="ln-tr num" role="row"><span role="cell" x-text="y.year"></span><span role="cell" x-text="lnMoney(y.principal)"></span><span role="cell" x-text="lnMoney(y.interest)"></span><span role="cell" x-text="lnMoney(y.balance)"></span></div></template>
+                    </div>
+                    <p class="ac-hint">Worked out from the balances Coldbook knows, at today's rate. The more of them there are, the closer it gets.</p>
+                    <p class="ac-hint" x-show="lx.payments" x-text="lx.payments ? 'Found among your transactions' + (lx.payments.match ? ' (“' + lx.payments.match + '”)' : '') + ': ' + lx.payments.count + (lx.payments.count === 1 ? ' payment' : ' payments') + ' since ' + date(lx.payments.since) + ', ' + lnMoney(lx.payments.total) + ' in all. Last: ' + lnMoney(lx.payments.last.amount, 2) + ' on ' + date(lx.payments.last.date) + '.' : ''"></p>
+                  </div>
+                  </template>
+
+                  <!-- Older balances of a read-only account -->
+                  <div x-show="det.locked">
+                    <div class="ac-sec-h"><div class="eyebrow">Balances from old statements</div><button type="button" class="btn btn-ghost" x-show="!lnOld" @click="lnOld = { balance: '', date: '' }">+ Add</button></div>
+                    <p class="ac-hint" x-show="!ln.typed.length && !lnOld">Optional. A few balances from past statements make the history above more exact.</p>
+                    <template x-for="b in ln.typed" :key="b.id">
+                      <div class="ac-bal-row"><span x-text="date(b.date)"></span><span class="num" x-text="lnMoney(b.balance, 2)"></span>
+                        <button type="button" class="ac-x" @click="removeOldBalance(b)" :aria-label="'Remove the balance of ' + date(b.date)" title="Remove"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>
+                    </template>
+                    <template x-if="lnOld">
+                      <form class="ac-inline" @submit.prevent="saveOldBalance()">
+                        <div class="ac-inline-grid">
+                          <label class="ac-field"><span class="ac-label">Amount owed</span><input class="input ac-input num" inputmode="decimal" x-model="lnOld.balance" placeholder="0.00" autocomplete="off"></label>
+                          <label class="ac-field"><span class="ac-label">On</span><input type="date" class="input ac-input" x-model="lnOld.date" :max="today"></label>
+                        </div>
+                        <div class="ac-form-foot"><button type="button" class="btn btn-ghost" @click="lnOld = null; lnErr = ''">Done</button><button type="submit" class="btn btn-primary">Add balance</button></div>
+                      </form>
+                    </template>
+                  </div>
+                </div>
+                </template>
+                <div class="ac-err" x-show="lnErr && !lnForm" x-text="lnErr" role="alert"></div>
+              </div>
+              </template>
+            </section>

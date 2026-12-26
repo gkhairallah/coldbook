@@ -456,6 +456,9 @@ def delete_account(s: Session, a: LedgerAccount) -> None:
     own = s.get(Setting, f"own:acct:{REF}{a.id}")
     if own:
         s.delete(own)
+    from app.services import loans
+
+    loans.forget(s, own_key(a))
     s.flush()
     s.delete(a)
     s.commit()

@@ -13,6 +13,21 @@ ROOT = Path(__file__).resolve().parent.parent
 
 RELEASES: list[dict] = [
     {
+        "version": "0.22.0",
+        "build": 69,
+        "date": "2026-12-26",
+        "title": "See your mortgage through to the end",
+        "highlights": [
+            ("When is it paid off?", "Open a loan on the Accounts page and choose Add loan details: the rate, your minimum payment and what you pay extra toward principal. You get the payoff date, the interest still to come, how each payment splits, and what the extra saves. Add how the loan started to compare with its original schedule. It works for loans you keep by hand and for ones from Copilot Money or Plaid."),
+            ("What if you paid more?", "Type a larger monthly extra or a single payment to see the new payoff date and the interest it saves. Nothing is saved or paid."),
+            ("Your equity", "Link the loan to a home under Properties to see your equity, how much of the home's value you owe, and how much came from your down payment, your payments and the market."),
+            ("How it went so far", "Principal and interest year by year, worked out from the balances Coldbook knows. For a loan that comes from Copilot you can add balances from old statements."),
+        ],
+        "fixes": [
+            "An account you update by hand in Copilot Money now keeps its earlier balances. Before, each sync kept only the newest one. Balances Coldbook recorded for its daily history are brought back.",
+        ],
+    },
+    {
         "version": "0.21.0",
         "build": 68,
         "date": "2026-12-24",
