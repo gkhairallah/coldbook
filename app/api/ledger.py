@@ -19,9 +19,9 @@ from sqlmodel import Session, select
 
 from app.api.routes import _asset_version, templates
 from app.db import get_session
-from app.models import BalancePoint, Category, Holding, LedgerAccount, LedgerTx, Tag
+from app.models import BalancePoint, Category, Holding, LedgerAccount, LedgerTx, LoanTerms, Tag
 from app.services import ledger as book
-from app.services import looks, ownership, region
+from app.services import loans, looks, ownership, region
 from app.services.networth import CATEGORIES
 
 log = logging.getLogger(__name__)
@@ -101,7 +101,10 @@ def list_accounts(s: Session = Depends(get_session), view: str = "all"):
     view=ent:<ids> keeps those entities' accounts; accounts outside net worth are always shown in full."""
     sh = ownership.Shares(s, view)
     rows = []
-    for a in book.accounts(s):
+    views = book.accounts(s)
+    paid_off = loans.payoffs(s, views)
+    for a in views:
+        a["paid_off_on"] = paid_off.get(a["id"])
         key = a["own_key"]  # copilot:<id> for an account mirrored from Copilot Money
         a.update(full_value=a["value"], full_balance=a["balance"], **sh.info(key))
         # In this page's totals: what net worth counts from here, plus the Copilot mirrors (net worth counts those
@@ -226,6 +229,73 @@ def remove_holding(hid: int, s: Session = Depends(get_session)):
     a = _get(s, LedgerAccount, h.account_id, "Account")
     _run(book.delete_holding, s, h)
     return book.account_view(s, a, detail=True)
+
+
+# ---- a loan's terms and payoff analysis (app/services/loans.py) ---------------
+
+
+class LoanIn(BaseModel):
+    rate_pct: float
+    payment: float | None = None  # principal + interest; left out = worked out from the start of the loan
+    extra: float | None = None  # principal only
+    escrow: float | None = None
+    original: float | None = None
+    first_payment: date | None = None
+    term_months: int | None = None
+    compounding: str | None = None
+    property_id: int | None = None
+    payee: str | None = Field(default=None, max_length=60)
+
+
+@router.get("/api/book/accounts/{aid}/loan")
+def get_loan(aid: int, s: Session = Depends(get_session)):
+    return loans.loan_view(s, _get(s, LedgerAccount, aid, "Account"))
+
+
+@router.put("/api/book/accounts/{aid}/loan")
+def save_loan(aid: int, body: LoanIn, s: Session = Depends(get_session)):
+    a = _get(s, LedgerAccount, aid, "Account")
+    _run(loans.save_terms, s, a, body.model_dump())
+    return loans.loan_view(s, a)
+
+
+@router.delete("/api/book/accounts/{aid}/loan")
+def remove_loan(aid: int, s: Session = Depends(get_session)):
+    a = _get(s, LedgerAccount, aid, "Account")
+    loans.delete_terms(s, a)
+    return loans.loan_view(s, a)
+
+
+@router.get("/api/book/accounts/{aid}/loan/what-if")
+def loan_what_if(aid: int, extra: float = Query(0, ge=0, le=1e9), once: float = Query(0, ge=0, le=1e12),
+                 s: Session = Depends(get_session)):
+    """The payoff with another extra payment a month, or one amount paid now. Saves nothing."""
+    a = _get(s, LedgerAccount, aid, "Account")
+    t = s.get(LoanTerms, book.own_key(a))
+    if t is None:
+        raise HTTPException(404, "Add the loan's details first")
+    v = book.account_view(s, a)
+    since = loans.known_balances(s, a, t, v)[-1][0]
+    return {"result": loans.what_if(v["balance"], t, since, extra, once) if v["balance"] > 0 else None}
+
+
+class OldBalanceIn(BaseModel):
+    balance: float
+    date: dt.date
+
+
+@router.post("/api/book/accounts/{aid}/loan/balances")
+def add_loan_balance(aid: int, body: OldBalanceIn, s: Session = Depends(get_session)):
+    a = _get(s, LedgerAccount, aid, "Account")
+    _run(loans.add_balance, s, a, body.date, body.balance)
+    return loans.loan_view(s, a)
+
+
+@router.delete("/api/book/accounts/{aid}/loan/balances/{bid}")
+def remove_loan_balance(aid: int, bid: int, s: Session = Depends(get_session)):
+    a = _get(s, LedgerAccount, aid, "Account")
+    _run(loans.remove_balance, s, a, bid)
+    return loans.loan_view(s, a)
 
 
 # ---- transactions -----------------------------------------------------------

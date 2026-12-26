@@ -1102,6 +1102,10 @@ def drop_account(s: Session, a: LedgerAccount) -> None:
     own = s.get(Setting, f"own:acct:{book.REF}{a.id}")
     if own:
         s.delete(own)
+    if not book.mirrored(a):  # a Copilot mirror comes back when its transactions are switched on again
+        from app.services import loans
+
+        loans.forget(s, book.own_key(a))
     s.flush()
     s.delete(a)
     s.flush()

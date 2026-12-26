@@ -707,6 +707,37 @@ class BalancePoint(SQLModel, table=True):
     import_batch_id: int | None = None
 
 
+class LoanTerms(SQLModel, table=True):
+    """What you know about a loan on the Accounts page (rate, payments, how it started), for its payoff analysis
+    (app/services/loans.py). Your own data. Kept apart from the account and keyed by its ownership key
+    (`ledger_account:<id>`, or `copilot:<id>` for one mirrored from Copilot), so a sync never touches it."""
+
+    ref: str = Field(primary_key=True)
+    rate_pct: float  # yearly interest rate, in percent
+    payment: float | None = None  # the required monthly payment, principal + interest; None = worked out from the start
+    extra: float = 0.0  # paid on top every month, principal only
+    escrow: float = 0.0  # taxes and insurance collected with the payment
+    original: float | None = None  # amount borrowed
+    first_payment: date | None = None
+    term_months: int | None = None
+    compounding: str = "monthly"  # monthly | semiannual (Canadian mortgages)
+    property_id: int | None = None  # the home it pays for (Property)
+    payee: str | None = None  # text in the payee of its payments, to find them among the transactions
+    updated_at: datetime = Field(default_factory=utcnow)
+
+
+class LoanBalance(SQLModel, table=True):
+    """An older balance of a read-only loan account that you typed in from a statement, for its payoff analysis.
+    (A loan you keep by hand uses BalancePoint.)"""
+
+    __table_args__ = (UniqueConstraint("ref", "date", name="uq_loanbalance_ref_date"),)
+
+    id: int | None = Field(default=None, primary_key=True)
+    ref: str = Field(index=True)
+    date: _dt.date
+    balance: float
+
+
 class ImportBatch(SQLModel, table=True):
     """One one-time import of an Excel workbook or CSV file (app/services/workbook.py). The rows it created
     carry its id in `import_batch_id`, which is what Undo removes. Your own data: never rebuilt."""

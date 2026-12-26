@@ -413,3 +413,21 @@ When Copilot isn't running, the sync opens it hidden (`open -g -j`), waits at mo
 ### Consequences
 - With Copilot's app lock on, its Touch ID request may appear when it is opened. It can be ignored: refreshing doesn't need it.
 - Opening makes Copilot reorganize its files, so a read during which files were replaced is repeated, and reported when it never settles.
+
+## ADR-025: Loan analysis from balances, not from payments
+
+**Date:** 2026-12-26 · **Status:** Accepted · **Owner:** Maintainer
+
+### Context
+A loan was only a balance. Its payoff date, interest and history need the terms, which no source provides reliably, and one kept by hand in Copilot has no balance history there.
+
+### Alternatives Considered
+- Split every payment found among the transactions into principal and interest: payments change with taxes and insurance, some are missing, and a payment to a lender may be for another loan.
+- Store a computed month-by-month schedule: it would go stale with every new balance or rate.
+
+### Decision
+The user enters the terms (`loanterms`), kept apart from the account. Everything else is computed when the panel is opened. Between two known balances the months are filled in with the even payment that leads from one to the other at the loan's rate, so principal is exact at every known balance and interest is labelled an estimate. Payments found by payee only check the entered figures. For Copilot accounts without a balance history, each change seen by a sync or recorded in `snapshot` is kept as a balance point.
+
+### Consequences
+- One fixed rate is assumed for the whole loan; an adjustable or refinanced loan is entered as it is now.
+- Canadian mortgages can use semi-annual compounding.

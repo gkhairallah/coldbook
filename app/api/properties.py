@@ -59,6 +59,15 @@ def _get(s: Session, pid: int) -> Property:
     return p
 
 
+def _relink_loans(s: Session, old: int, new: int | None) -> None:
+    """Loans that pay for a property being removed point at the one taking its place, or at none."""
+    from sqlmodel import update
+
+    from app.models import LoanTerms
+
+    s.exec(update(LoanTerms).where(LoanTerms.property_id == old).values(property_id=new))
+
+
 def _check_link(s: Session, acct_id: str | None, pid: int | None = None) -> None:
     """A Copilot account feeds exactly one property. Linking it here moves it from any other property;
     a property that was only a placeholder for it (created automatically, nothing added) is removed."""
@@ -78,6 +87,7 @@ def _check_link(s: Session, acct_id: str | None, pid: int | None = None) -> None
             other.copilot_account_id = None
             s.add(other)
         else:
+            _relink_loans(s, other.id, pid)
             s.delete(other)
     s.flush()
 
@@ -172,6 +182,7 @@ def delete_property(pid: int, s: Session = Depends(get_session)):
 
     p = _get(s, pid)
     s.exec(delete(PropertyEstimate).where(PropertyEstimate.property_id == pid))
+    _relink_loans(s, pid, None)
     s.delete(p)
     s.commit()
     return {"ok": True}

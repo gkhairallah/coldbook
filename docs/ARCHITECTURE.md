@@ -77,6 +77,7 @@ data/backups/            Reset backups and weekly automatic backups (app/service
 - **holdingday** — one holding's shares and price on one day, from Copilot Money's per-holding history (the Copilot plugin rewrites it each sync); Performance's Funds and stocks list reads it, net worth never does
 - **txsplit** — the lines of a split transaction (category, amount, note), adding up to its amount; Spending and budgets count them instead of its category (user data)
 - **budget** — monthly budgets per spending category, each row valid from its month on (user data; `app/services/budgets.py`, Budgets tab of the Spending page)
+- **loanterms / loanbalance** — a loan's rate, payments, start and linked home, and balances typed in from old statements, keyed by the account's ownership key so a sync never touches them (user data; `app/services/loans.py`, the loan's panel on the Accounts page)
 - **snapshot** — one row per item per day: the net worth history (user data)
 - **setting** — key/value preferences, ownership, plugin switches, schema version
 
