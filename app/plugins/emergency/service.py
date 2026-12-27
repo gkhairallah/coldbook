@@ -98,38 +98,67 @@ _KEYLIKE = re.compile(r"\b[xyztuvLM](?:prv|tpv)[1-9A-HJ-NP-Za-km-z]{50,}|\b(?:0x
 RUN = 12  # the shortest recovery phrase
 
 
-def _strings(v):
+def _boxes(v, at=()):
+    """Every text box as (where it is, its text), such as (("places", 1, "notes"), "...")."""
     if isinstance(v, str):
-        yield v
-    elif isinstance(v, dict):
-        for x in v.values():
-            yield from _strings(x)
-    elif isinstance(v, list):
-        for x in v:
-            yield from _strings(x)
+        yield at, v
+    elif isinstance(v, (dict, list)):
+        for k, x in v.items() if isinstance(v, dict) else enumerate(v):
+            yield from _boxes(x, (*at, k))
+
+
+def _words(text: str) -> list[str]:
+    return re.findall(r"[^\W\d_]+", text.lower())
 
 
 def has_recovery_words(text: str) -> bool:
-    """A run of 12 or more words that are all on the recovery word list (numbers and punctuation between them don't
-    matter), or a private key. A passphrase can be any text, so only the page's own words warn about that."""
+    """One box with 12 or more words in a row that are all on the recovery word list (numbers and punctuation between
+    them don't matter), or a private key. A passphrase can be any text, so only the page's own words warn about that."""
     from embit.bip39 import WORDLIST
 
     if _KEYLIKE.search(text):
         return True
     words, run = set(WORDLIST), 0
-    for w in re.findall(r"[^\W\d_]+", text.lower()):
+    for w in _words(text):
         run = run + 1 if w in words else 0
         if run >= RUN:
             return True
     return False
 
 
-def refuse_recovery_words(doc: dict) -> None:
-    # A phrase may be typed one word per box, so lists are also read as one text.
-    whole = [" ".join(_strings(doc.get(k) or [])) for k in ("keys", "places")]
-    if any(has_recovery_words(t) for t in [*_strings(doc), *whole]):
-        raise vault.VaultError("This looks like recovery words or a private key. They never belong in this packet: "
-                               "write down where the paper is instead. Nothing was saved.", 422)
+def _spread_out(boxes: list[tuple]) -> set[tuple]:
+    """Boxes that together hold a phrase: neighbors with the same number of words each, usually one. Short everyday
+    entries ("Office safe", "Key code") are full of listed words too, so here the words must also pass the check
+    that's built into every real phrase."""
+    from embit.bip39 import WORDLIST, mnemonic_is_valid
+
+    listed, filled = set(WORDLIST), [(at, w) for at, text in boxes if (w := _words(text))]
+    out: set[tuple] = set()
+    for n in (24, 21, 18, 15, 12):
+        for i, (_, first) in enumerate(filled):
+            part = filled[i:i + n // len(first)]
+            words = [w for _, ws in part for w in ws]
+            if len(words) == n and all(len(ws) == len(first) for _, ws in part) and listed.issuperset(words) \
+                    and mnemonic_is_valid(" ".join(words)):
+                out |= {at for at, _ in part}
+    return out
+
+
+def take_out_secrets(doc: dict) -> list[str]:
+    """Empty the boxes that hold recovery words or a private key, and say which ("places.1.notes"), so that the rest
+    can be saved and the page can point at them."""
+    # An account's "ref" is Coldbook's own id for it, never typed or put in the packet, and can look like a key.
+    bad = {at for at, text in _boxes(doc) if at[-1] != "ref" and has_recovery_words(text)}
+    for k in ("keys", "places"):
+        boxes = [(at, t) for at, t in _boxes(doc[k], (k,)) if at not in bad]
+        for part in [boxes, *([b for b in boxes if b[0][-1] == f] for f in {at[-1] for at, _ in boxes})]:  # and by column
+            bad |= _spread_out(part)
+    for *path, last in bad:
+        box = doc
+        for p in path:
+            box = box[p]
+        box[last] = ""
+    return sorted(".".join(map(str, at)) for at in bad)
 
 
 # ---------------------------------------------------------------- accounts from Coldbook

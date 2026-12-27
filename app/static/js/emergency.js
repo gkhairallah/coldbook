@@ -26,7 +26,7 @@
   document.addEventListener("alpine:init", () => {
     Alpine.data("emergency", () => ({
       st: null, doc: null, codes: null, rev: 0, known: [], loading: true, error: "",
-      pw: "", pw2: "", busy: false, pwErr: "", saveState: "", saveErr: "", saveTimer: null, saving: null, last: "",
+      pw: "", pw2: "", busy: false, pwErr: "", saveState: "", saveErr: "", saveTimer: null, saving: null, last: "", refused: [], leave: false, kept: null,
       shown: {}, tries: {}, printing: "", showCodes: false, practice: null, confirm: "", editPw: null, openAcct: null,
       discreet: localStorage.getItem("discreet") === "1", toast: "", toastTimer: null, demo: DEMO,
 
@@ -53,15 +53,18 @@
         try {
           this.st = await api(this.st.exists ? "/open" : "/setup", "POST", { password: this.pw });
           await this.load();
+          if (this.kept && this.kept.rev === this.rev) this.doc = this.kept.doc;  // typed just before it closed itself
+          this.kept = null;
         } catch (e) { this.pwErr = e.message; }
         finally { this.busy = false; this.pw = ""; this.pw2 = ""; }
       },
       async shut() {
-        if (!(await this.flush())) return;
+        // Never a trap: when saving doesn't work, a second click closes without it.
+        if (!(await this.flush()) && this.doc && !this.leave) { this.leave = true; return; }
         await api("/close", "POST").catch(() => {});
         this.forget();
       },
-      forget() { this.doc = null; this.codes = null; this.shown = {}; this.tries = {}; this.practice = null; this.showCodes = false; this.saveState = ""; this.last = ""; if (this.st) this.st.open = false; },
+      forget() { this.doc = null; this.refused = []; this.leave = false; this.saveErr = ""; this.codes = null; this.shown = {}; this.tries = {}; this.practice = null; this.showCodes = false; this.saveState = ""; this.last = ""; if (this.st) this.st.open = false; },
       async changePw() {
         this.pwErr = "";
         if (this.editPw.a !== this.editPw.b) { this.pwErr = "The two new passwords aren't the same"; return; }
@@ -90,19 +93,46 @@
         clearTimeout(this.saveTimer);
         if (this.saving) await this.saving;
         if (!this.dirty()) return !this.saveErr;
-        const doc = plain(this.doc), text = JSON.stringify(doc);
+        const doc = plain(this.doc), text = JSON.stringify(doc), ids = {};
+        for (const k of Object.keys(BLANK)) ids[k] = this.doc[k].map((r) => r._id);
         this.saving = api("/doc", "PUT", { doc, rev: this.rev }).then((r) => {
-          this.rev = r.rev; this.last = text; this.saveErr = ""; this.saveState = "Saved";
+          this.rev = r.rev; this.last = text; this.saveErr = ""; this.leave = false;
+          // "places.1.notes" becomes the row's own id, which stays right when rows are added or removed
+          this.refused = r.refused.map((p) => { const [list, i, ...f] = p.split("."); return ids[list] ? { list, id: ids[list][i], n: +i + 1, field: f.join(".") } : { list: "", id: 0, n: 0, field: p }; });
+          this.saveState = this.refused.length ? "Saved, except what is marked" : "Saved";
           return true;
         }).catch((e) => {
           this.saveErr = e.message; this.saveState = "Not saved";
-          if (e.status === 423) { this.pwErr = "Enter the emergency password again. The last few words you typed may not have been saved."; this.forget(); }
+          if (e.status === 423) { this.kept = { doc: this.doc, rev: this.rev }; this.forget(); this.pwErr = "It closed itself after a while without changes. Enter the emergency password again to save what you just typed."; }
           return false;
         });
         const ok = await this.saving;
         this.saving = null;
         if (ok && this.dirty()) this.touch();
         return ok;
+      },
+
+      // ---- boxes with recovery words or a private key: never saved, marked on the page
+      bad(id, field) { return this.refused.some((b) => b.id === id && b.field === field); },
+      where(b) {
+        const part = { accounts: "Accounts", keys: "How to get in", places: "Hardware wallets, papers and safe places", people: "People to call", questions: "Personal questions" }[b.list];
+        const box = { "letter.first": "The first day", "letter.week": "The first week", "letter.month": "The first months", "letter.avoid": "Please don't", owner: "Your name", reader: "Who it's for",
+          packet_at: "Where the copies will be", name: b.list === "people" || b.list === "accounts" ? "Name" : "What", where: "Where", notes: b.list === "accounts" ? "What to do" : "Notes", secret: "Password or code", username: "User name",
+          q: "Question", hint: "Hint", institution: "Institution", kind: "Type", owner_: "Belongs to", role: "Who they are", phone: "Phone", email: "Email" };
+        const f = b.list === "accounts" && b.field === "owner" ? "owner_" : b.field;
+        return part ? `${part}, number ${b.n}: ${box[f] || "Accepted answers"}` : box[f] || "Read this first";
+      },
+      showBad(b) {
+        if (b.list === "accounts") this.openAcct = b.id;
+        this.$nextTick(() => { const el = document.querySelector(`[data-box="${b.id}.${b.field}"]`); if (el) { el.scrollIntoView({ block: "center" }); el.focus({ preventScroll: true }); } });
+      },
+      clearBad() {
+        for (const b of this.refused) {
+          let at = b.list ? this.doc[b.list].find((r) => r._id === b.id) : this.doc;
+          const path = b.field.split("."), last = path.pop();
+          for (const p of path) at = at?.[p];
+          if (at) at[last] = "";
+        }
       },
 
       // ---- the lists
@@ -127,6 +157,7 @@
         this.busy = true;
         try {
           if (!(await this.flush())) throw new Error(this.saveErr || "Save first");
+          if (this.refused.length) throw new Error("Clear the marked boxes first. They aren't in the packet");
           const r = await api("/packet", "POST", {});
           this.st = r.status; this.save(r); this.say("The packet is in your Downloads");
         } catch (e) { this.say(e.message); }

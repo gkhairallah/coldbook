@@ -3289,6 +3289,10 @@ html.light .ln { --ln-tax: #b87400; --ln-insurance: #6d4fe0; --ln-hoa: #009490; 
 .em-more > summary { cursor: pointer; font-size: 13px; font-weight: 600; color: var(--color-fg-2); }
 .em-more > * + * { margin-top: 10px; }
 html.light .em-acct.is-open, html.light .em-acct-h:hover { background: rgb(0 0 0 / 0.02); }
+.legal-note.em-refused { position: sticky; top: 84px; z-index: 20; display: grid; gap: 6px; justify-items: start; background: color-mix(in srgb, #f5a524 12%, #101013); }
+html.light .legal-note.em-refused { background: #fff6e5; }
+.em-refused .btn { margin-left: -8px; }
+.input.em-bad { border-color: var(--color-danger); }
 .em-card { display: none; }
 @media (max-width: 640px) {
   .em-grid, .em-cells { grid-template-columns: minmax(0, 1fr); }

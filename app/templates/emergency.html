@@ -1,6 +1,8 @@
 {#- Emergency packet plugin (app/plugins/emergency, static/js/emergency.js): write it, make the file, print the codes. -#}
-{% macro field(label, model, ph="", type="text", max=200) %}<label class="ac-field"><span class="ac-label">{{ label }}</span><input class="input ac-input" type="{{ type }}" x-model="{{ model }}" placeholder="{{ ph }}" maxlength="{{ max }}" autocomplete="off" spellcheck="false"></label>{% endmacro %}
-{% macro area(label, model, ph="", rows=2) %}<label class="ac-field em-wide"><span class="ac-label">{{ label }}</span><textarea class="input em-area" rows="{{ rows }}" x-model="{{ model }}" placeholder="{{ ph }}" maxlength="5000"></textarea></label>{% endmacro %}
+{#- Marks the box when it holds recovery words: "r.notes" is a box of a row, "doc.owner" one of the page. -#}
+{% macro mark(model) %}{% if model.startswith("r.") %}:data-box="r._id + '.{{ model[2:] }}'" :class="bad(r._id, '{{ model[2:] }}') && 'em-bad'"{% elif model.startswith("doc.") %}data-box="0.{{ model[4:] }}" :class="bad(0, '{{ model[4:] }}') && 'em-bad'"{% endif %}{% endmacro %}
+{% macro field(label, model, ph="", type="text", max=200) %}<label class="ac-field"><span class="ac-label">{{ label }}</span><input class="input ac-input" type="{{ type }}" {{ mark(model) }} x-model="{{ model }}" placeholder="{{ ph }}" maxlength="{{ max }}" autocomplete="off" spellcheck="false"></label>{% endmacro %}
+{% macro area(label, model, ph="", rows=2) %}<label class="ac-field em-wide"><span class="ac-label">{{ label }}</span><textarea class="input em-area" rows="{{ rows }}" {{ mark(model) }} x-model="{{ model }}" placeholder="{{ ph }}" maxlength="5000"></textarea></label>{% endmacro %}
 {% macro remove(list, row, what) %}<button type="button" class="btn btn-ghost !h-8 em-del" @click="drop('{{ list }}', {{ row }})" aria-label="Remove this {{ what }}">Remove</button>{% endmacro %}
 <!doctype html>
 <html lang="en" data-region="{{ R.code }}" data-cur="{{ R.cur }}" data-demo="{{ '1' if DEMO.ACTIVE else '' }}">
@@ -66,7 +68,14 @@
 
     <template x-if="doc">
       <div class="re-page">
-        <template x-if="saveErr"><div class="legal-note warn" role="alert"><span x-text="saveErr"></span></div></template>
+        <template x-if="saveErr"><div class="legal-note warn" role="alert"><span x-text="leave ? 'Saving didn\'t work: ' + saveErr + '. Your last changes are not saved. Press Close again to leave without them.' : saveErr"></span></div></template>
+        <template x-if="refused.length">
+          <div class="legal-note warn em-refused" role="alert">
+            <span><strong>This looks like recovery words or a private key, so it isn't saved.</strong> Write where the paper is instead. Everything else is saved.</span>
+            <template x-for="b in refused" :key="b.id + b.field"><button type="button" class="help-link" @click="showBad(b)" x-text="where(b)"></button></template>
+            <button type="button" class="btn btn-ghost !h-8" @click="clearBad()" x-text="refused.length > 1 ? 'Clear these boxes' : 'Clear this box'"></button>
+          </div>
+        </template>
 
         <section class="card re-card">
           <div class="em-head"><h2 class="ln-h">How it works</h2></div>
@@ -115,7 +124,7 @@
             <div class="em-row">
               <div class="em-cells">
                 {{ field("What", "r.name", "Password manager") }}{{ field("User name", "r.username") }}
-                <label class="ac-field"><span class="ac-label">Password or code</span><span class="em-secret"><input class="input ac-input" :type="shown[r._id] ? 'text' : 'password'" x-model="r.secret" maxlength="500" autocomplete="new-password" spellcheck="false" data-1p-ignore data-lpignore="true"><button type="button" class="btn btn-ghost !h-8" @click="shown[r._id] = !shown[r._id]" x-text="shown[r._id] ? 'Hide' : 'Show'"></button></span></label>
+                <label class="ac-field"><span class="ac-label">Password or code</span><span class="em-secret"><input class="input ac-input" :type="shown[r._id] ? 'text' : 'password'" {{ mark("r.secret") }} x-model="r.secret" maxlength="500" autocomplete="new-password" spellcheck="false" data-1p-ignore data-lpignore="true"><button type="button" class="btn btn-ghost !h-8" @click="shown[r._id] = !shown[r._id]" x-text="shown[r._id] ? 'Hide' : 'Show'"></button></span></label>
                 {{ area("Notes", "r.notes", "Where the sign-in code arrives", 1) }}
               </div>{{ remove("keys", "r", "entry") }}
             </div>
@@ -173,7 +182,7 @@
               <div class="em-cells">
                 {{ area("Question", "r.q", "Something only the two of you know", 1) }}
                 <div class="ac-field em-wide"><span class="ac-label">Accepted answers</span>
-                  <template x-for="(a, i) in r.answers" :key="i"><span class="em-secret"><input class="input ac-input" x-model="r.answers[i]" maxlength="200" :aria-label="'Accepted answer ' + (i + 1)" autocomplete="off" spellcheck="false"><button type="button" class="btn btn-ghost !h-8" x-show="r.answers.length > 1" @click="r.answers.splice(i, 1)" :aria-label="'Remove answer ' + (i + 1)">Remove</button></span></template>
+                  <template x-for="(a, i) in r.answers" :key="i"><span class="em-secret"><input class="input ac-input" :data-box="r._id + '.answers.' + i" :class="bad(r._id, 'answers.' + i) && 'em-bad'" x-model="r.answers[i]" maxlength="200" :aria-label="'Accepted answer ' + (i + 1)" autocomplete="off" spellcheck="false"><button type="button" class="btn btn-ghost !h-8" x-show="r.answers.length > 1" @click="r.answers.splice(i, 1)" :aria-label="'Remove answer ' + (i + 1)">Remove</button></span></template>
                   <button type="button" class="btn btn-ghost !h-8 em-start" x-show="r.answers.length < 12" @click="r.answers.push('')">+ Another way to say it</button></div>
                 {{ field("Hint after a wrong answer", "r.hint", "Optional") }}
                 <label class="ac-field"><span class="ac-label">Try an answer <span class="text-fg-3 font-normal">(not saved)</span></span><input class="input ac-input" x-model="tries[r._id]" autocomplete="off" spellcheck="false">
