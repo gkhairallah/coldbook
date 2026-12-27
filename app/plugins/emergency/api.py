@@ -107,11 +107,11 @@ def put_doc(body: Save, me: str = Depends(_here)):
     if body.rev != c["rev"]:
         raise HTTPException(409, "This was changed in another window. Reload the page to see it.")
     doc = body.doc.model_dump()
-    _run(service.refuse_recovery_words, doc)
+    refused = service.take_out_secrets(doc)  # never stored; everything else is
     if doc != c["doc"]:
         c["doc"], c["rev"] = doc, c["rev"] + 1
         _run(vault.save, me, c, {"rev": c["rev"]})
-    return {"rev": c["rev"]}
+    return {"rev": c["rev"], "refused": refused}
 
 
 @router.post("/api/emergency/packet")

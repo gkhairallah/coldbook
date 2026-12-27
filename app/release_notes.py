@@ -13,6 +13,19 @@ ROOT = Path(__file__).resolve().parent.parent
 
 RELEASES: list[dict] = [
     {
+        "version": "0.25.1",
+        "build": 75,
+        "date": "2026-12-26",
+        "title": "Emergency packet: clearer when something is refused",
+        "highlights": [],
+        "fixes": [
+            "Adding your accounts from Copilot Money could stop the page from saving, because Copilot's own account ids looked like private keys.",
+            "When a box looks like recovery words or a private key, the page now marks it, saves everything else, and has a button to clear it. Before, nothing more was saved and the page was hard to leave.",
+            "Short everyday entries, such as where things are kept, are no longer taken for recovery words when they stand next to each other.",
+            "If the page closes itself while you're typing, what you typed is saved once you enter the emergency password again.",
+        ],
+    },
+    {
         "version": "0.25.0",
         "build": 74,
         "date": "2026-12-27",

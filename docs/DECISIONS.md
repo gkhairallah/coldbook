@@ -487,7 +487,7 @@ If the person who runs Coldbook can't act, someone they trust needs instructions
 - It makes one HTML file. The content has a random key, stored three times, each time wrapped for one pair of codes (AB, AC, BC) with a key derived from both (HKDF-SHA256). Codes carry 130 random bits, so slow password hashing isn't needed, and the browser's own WebCrypto opens the file offline.
 - Codes stay the same when the packet is made again, so cards and the timed email stay valid. New codes are a separate step.
 - Personal questions come after the codes, use fixed spelling rules, and give way after three rounds. They are a reminder and a sanity check, not security: they sit inside content that the codes already opened.
-- Recovery phrases and private keys are refused. The page asks for where they are instead.
+- Boxes with a recovery phrase or a private key are emptied before saving and marked on the page, and the rest is saved. The page asks for where the paper is instead.
 - The page and its endpoints refuse phone access. Setup, new codes, a new emergency password and erasing need step-up.
 
 ### Consequences

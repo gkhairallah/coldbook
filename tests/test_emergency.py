@@ -143,16 +143,39 @@ def test_change_password_and_erase(ready):
     assert list(vault.path().parent.glob("vault*")) == []
 
 
-@pytest.mark.parametrize("change", [
-    {"places": [{"name": "Recovery words", "where": WORDS, "notes": ""}]},
-    {"places": [{"name": w, "where": "", "notes": ""} for w in WORDS.split()]},  # one word per box
-    {"keys": [{**KEY, "secret": "-".join(WORDS.split())}]},
-    {"accounts": [{"name": "Wallet", "notes": "0x" + "1f" * 32}]},
+@pytest.mark.parametrize("change, refused", [
+    ({"places": [{"name": "Recovery words", "where": WORDS, "notes": ""}]}, ["places.0.where"]),
+    ({"places": [{"name": w, "where": "", "notes": ""} for w in WORDS.split()]}, [f"places.{i}.name" for i in range(12)]),  # one word per box
+    ({"keys": [{**KEY, "secret": "-".join(WORDS.split())}]}, ["keys.0.secret"]),
+    ({"accounts": [{"name": "Wallet", "notes": "0x" + "1f" * 32}]}, ["accounts.0.notes"]),
+    ({"questions": [{"q": "Words?", "answers": ["no", WORDS], "hint": ""}]}, ["questions.0.answers.1"]),
+    ({"packet_at": WORDS}, ["packet_at"]),
 ])
-def test_recovery_words_and_private_keys_are_refused(ready, change):
-    r = _save(ready, **change)
-    assert r.status_code == 422 and "abandon" not in r.text
-    assert ready.get(E + "/doc").json()["rev"] == 1
+def test_recovery_words_are_never_saved_but_the_rest_is(ready, change, refused):
+    r = _save(ready, owner="Jane", **change)
+    assert r.status_code == 200 and sorted(r.json()["refused"]) == sorted(refused) and "abandon" not in r.text
+    doc = ready.get(E + "/doc").json()["doc"]
+    assert doc["owner"] == "Jane" and "abandon" not in json.dumps(doc) and "1f1f" not in json.dumps(doc)
+    assert _save(ready).json()["refused"] == []
+
+
+def test_an_account_id_from_coldbook_is_not_taken_for_a_key(ready):
+    """Copilot Money's account ids are 64 hex characters, like a private key."""
+    ref = "copilot:" + "3f" * 32
+    assert _save(ready, accounts=[{"ref": ref, "name": "Everyday Checking"}]).json()["refused"] == []
+    assert ready.get(E + "/doc").json()["doc"]["accounts"][0]["ref"] == ref
+
+
+def test_a_phrase_in_numbered_rows_is_found(ready):
+    r = _save(ready, keys=[{**KEY, "name": f"Word {i}", "username": "", "secret": w} for i, w in enumerate(WORDS.split())])
+    assert {f"keys.{i}.secret" for i in range(12)} <= set(r.json()["refused"])
+
+
+def test_short_everyday_entries_are_not_taken_for_a_phrase(ready):
+    """All of these words are on the recovery word list, next to each other in different boxes."""
+    rows = [("Safe key", "Office desk"), ("Paper", "Top left"), ("Phone code", "Front door"), ("Laptop", "Kitchen"), ("Device box", "Garage room")]
+    r = _save(ready, places=[{"name": n, "where": w, "notes": ""} for n, w in rows])
+    assert r.json()["refused"] == []
 
 
 def test_ordinary_letters_are_not_taken_for_recovery_words():
