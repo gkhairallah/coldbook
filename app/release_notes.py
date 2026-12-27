@@ -13,6 +13,16 @@ ROOT = Path(__file__).resolve().parent.parent
 
 RELEASES: list[dict] = [
     {
+        "version": "0.25.3",
+        "build": 77,
+        "date": "2026-12-27",
+        "title": "Emergency packet: a clear note on the phone",
+        "highlights": [],
+        "fixes": [
+            "On a phone, Open on the Emergency packet plugin only reloaded the Plugins page. It now says that the packet opens only on your computer, and why.",
+        ],
+    },
+    {
         "version": "0.25.2",
         "build": 76,
         "date": "2026-12-27",

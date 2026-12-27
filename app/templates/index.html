@@ -1767,7 +1767,11 @@
                     {% include "_plaid_card.html" %}
                   </template>
                   <template x-if="pl.enabled && pl.id === 'emergency'">
+                    {% if request.state.remote %}
+                    <p class="text-[12.5px] text-fg-3"><b class="font-semibold text-fg-2">Only on your {{ P.machine }}.</b> It holds your most sensitive details, so it doesn't open over phone access. Open Coldbook on your {{ P.machine }} to work on it.</p>
+                    {% else %}
                     <div class="flex items-center gap-3"><p class="flex-1 min-w-0 text-[12.5px] text-fg-3">Write it, make the file and print the codes on its own page. It opens only on this computer.</p><a class="btn btn-ghost !h-8 shrink-0" href="/emergency">Open</a></div>
+                    {% endif %}
                   </template>
                   <template x-if="pl.enabled && pl.id === 'copilot_money'">
                     <p class="text-[12px] text-fg-3">Set it up in Settings → Net worth.</p>

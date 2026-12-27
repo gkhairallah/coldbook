@@ -256,7 +256,10 @@ def test_refused_from_a_phone(ready, monkeypatch, no_tailscale):
     assert phone.get(E + "/status", headers=H).status_code == 403
     assert phone.get(E + "/doc", headers=H).status_code == 403
     assert phone.get("/emergency", follow_redirects=False).status_code == 303
-    assert "Make a new emergency packet" not in phone.get("/").text
+    home = phone.get("/").text
+    assert "Make a new emergency packet" not in home
+    assert "Only on your" in home and 'href="/emergency"' not in home  # says why instead of a button that goes nowhere
+    assert "Only on your" not in ready.get("/").text and 'href="/emergency"' in ready.get("/").text
 
 
 def test_demo_shows_made_up_content_and_changes_nothing(client, monkeypatch):  # noqa: F811
