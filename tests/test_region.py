@@ -112,9 +112,9 @@ def test_canada_hides_coinbase_taxes_and_copilot(rate):
     assert 'data-region="CA"' in page and 'data-cur="CAD"' in page
     assert "openTrade()" not in page and 'href="/tax"' not in page and "RentCast" not in page
     assert "copilot_money" not in {p["id"] for p in rate.get("/api/plugins").json()["plugins"]}
-    for path in ("/accounts", "/spending", "/performance"):
+    for path in ("/accounts", "/real-estate", "/spending", "/performance"):
         text = rate.get(path).text
-        assert 'href="/tax"' not in text and 'data-cur="CAD"' in text, path
+        assert 'href="/tax"' not in text and 'data-cur="CAD"' in text and "RentCast" not in text, path
 
 
 def test_every_money_moving_route_is_refused_in_canada():

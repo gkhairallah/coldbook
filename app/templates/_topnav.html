@@ -1,6 +1,6 @@
-{# Desktop navigation (640px and wider): one frosted bar with the brand, the five pages, the tool icons and,
+{# Desktop navigation (640px and wider): one frosted bar with the brand, the six pages, the tool icons and,
    on the dashboard, Sync now. Phones use _mnav.html instead. Include with
-   {% set nav_active = 'dash' | 'accounts' | 'spending' | 'performance' | 'tax' %} and nav_help (help section). #}
+   {% set nav_active = 'dash' | 'accounts' | 'estate' | 'spending' | 'performance' | 'tax' %} and nav_help (help section). #}
 {% set _dash = nav_active == 'dash' %}
 <nav class="top-bar" aria-label="Pages">
   <a href="/" class="tb-brand" title="Coldbook · local portfolio on {{ P.this_machine }}">
@@ -16,6 +16,10 @@
     <a href="/accounts" class="tb-tab" title="Accounts you keep yourself: balances, holdings and transactions" {% if nav_active == 'accounts' %}aria-current="page"{% endif %}>
       {% if nav_active == 'accounts' %}<i class="tb-pill" aria-hidden="true"></i>{% endif %}
       <span class="tb-tc"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="3"/><path d="M3 10h18M7 15h4"/></svg><span>Accounts</span></span>
+    </a>
+    <a href="/real-estate" class="tb-tab" title="Your homes: value, mortgage, equity and what they cost" {% if nav_active == 'estate' %}aria-current="page"{% endif %}>
+      {% if nav_active == 'estate' %}<i class="tb-pill" aria-hidden="true"></i>{% endif %}
+      <span class="tb-tc"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20.5V4.5h9v16"/><path d="M13 10h7v10.5"/><path d="M2.5 20.5h19"/><path d="M7 8.5h3M7 12.5h3M7 16.5h3M16 14h1M16 17h1"/></svg><span>Real estate</span></span>
     </a>
     <a href="/spending" class="tb-tab" title="Where your money came from and went, against earlier periods" {% if nav_active == 'spending' %}aria-current="page"{% endif %}>
       {% if nav_active == 'spending' %}<i class="tb-pill" aria-hidden="true"></i>{% endif %}

@@ -450,3 +450,21 @@ Bills are rows per year and source (`propertytax`: `record` from RentCast, `your
 - One more RentCast call per property every 90 days, within the same monthly budget.
 - Payments count toward the tax year they fall in, which starts in July in California and in January elsewhere unless the user picks another month.
 - With several properties, payments are matched only after the user enters each one's payee.
+
+## ADR-027: A page for real estate, separate from Accounts and Settings
+
+**Date:** 2026-12-26 · **Status:** Accepted · **Owner:** Maintainer
+
+### Context
+A home was split over three places: its value and details in Settings, its mortgage in a narrow panel on the Accounts page, and its equity and costs at the bottom of that panel.
+
+### Alternatives Considered
+- A tab on the Accounts page, like Metals: still one level down, and Accounts already has three tabs.
+- A wider loan panel: the home's costs don't belong to a loan, and a home without one had no place at all.
+
+### Decision
+`/real-estate` shows one property at a time, with a list to pick from when there are several. Its settings open beside it and left the Settings page, which keeps only the RentCast key. The account panel shows a loan on a home as a summary with a link, and every other loan in full. Both build on the same template parts and script. The routes that save changes stay as they were.
+
+### Consequences
+- The desktop bar has six pages. On phones the tab bar stays at five, so Real estate is under More, like Taxes.
+- Amounts are for the whole property, not scaled by the All, Mine and Entity views.

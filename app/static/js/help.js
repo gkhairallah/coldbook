@@ -13,6 +13,7 @@
     { id: "networth", label: "Net worth", sub: "Property, metals, plugins", icon: ico('<path d="M3 11l9-7 9 7"/><path d="M5 10v10h14V10"/>') },
     { id: "accounts", label: "Accounts & transactions", sub: "Balances, holdings, spending", icon: ico('<rect x="3" y="5" width="18" height="14" rx="3"/><path d="M3 10h18M7 15h4"/>') },
     { id: "spending", label: "Spending", sub: "Income, spending, comparisons", icon: ico('<path d="M5 20V10M12 20V4M19 20v-7"/>') },
+    { id: "estate", label: "Real estate", sub: "Value, mortgage, equity and costs", icon: ico('<path d="M4 20.5V4.5h9v16"/><path d="M13 10h7v10.5"/><path d="M2.5 20.5h19"/><path d="M7 8.5h3M7 12.5h3M7 16.5h3M16 14h1M16 17h1"/>') },
     { id: "performance", label: "Performance", sub: "Change over time, like for like", icon: ico('<path d="M3 17l6-6 4 4 8-8"/><path d="M15 7h6v6"/>') },
     { id: "security", label: "Password and lock", sub: "Unlock, auto-lock, recovery", icon: ico('<rect x="4.5" y="10.5" width="15" height="10" rx="2.5"/><path d="M8 10.5V7.5a4 4 0 0 1 8 0v3"/>') },
     { id: "data", label: "Sync and data", sub: "Backups, reset, the server", icon: ico('<path d="M20 12a8 8 0 1 1-2.34-5.66"/><path d="M20 4v5h-5"/>') },

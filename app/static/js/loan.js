@@ -1,5 +1,5 @@
-/* Loan details and the payoff analysis in an account's panel on the Accounts page (templates/_loan.html). The numbers
-   come from the server (app/services/loans.py, /api/book/accounts/<id>/loan); this file formats and draws them. */
+/* Loan details and the payoff analysis, in an account's panel on the Accounts page (templates/_loan.html) and on the Real
+   estate page (real-estate.js); both are built from templates/_loan_parts.html. The numbers come from the server (app/services/loans.py, /api/book/accounts/<id>/loan); this file formats and draws them. */
 (() => {
   const DAY = 864e5;
   const ms = (iso) => Date.parse(iso + "T00:00:00Z");
@@ -12,13 +12,13 @@
   const str = (v) => (v == null || v === 0 ? "" : String(v));
 
   window.ColdbookLoan = (api) => ({
-    ln: null, lx: null, lnErr: "", lnForm: null, lnOld: null, lnBill: null, lnBusy: false, lnSeq: 0,
-    lnW: 0, lnHover: null,                      // {chart, x, rows}: what the pointer is on
+    ln: null, lx: null, lnErr: "", lnForm: null, lnOld: null, lnBusy: false, lnSeq: 0,
+    lnBox: {}, lnHover: null,                   // {chart, x, rows}: what the pointer is on
     lnTry: { extra: "", once: "", res: null, err: "" },
 
     async loadLoan(acct) {
       const seq = ++this.lnSeq;
-      this.lnErr = ""; this.lnForm = null; this.lnOld = null; this.lnBill = null; this.lnHover = null;
+      this.lnErr = ""; this.lnForm = null; this.lnOld = null; this.lnHover = null;
       if (!acct || acct.category !== "loan") { this.setLoan(null); return; }
       try {
         const r = await api(`/api/book/accounts/${acct.id}/loan`);
@@ -72,21 +72,6 @@
     async removeOldBalance(b) {
       try { this.setLoan(await api(this.lnPath("/balances/" + b.id), "DELETE")); } catch (e) { this.lnErr = e.message; }
     },
-    newBill() { this.lnErr = ""; this.lnBill = { year: String(this.lx.home.costs.this_year), amount: "", assessed: "" }; },
-    async saveBill() {
-      const b = this.lnBill, year = parseInt(b.year, 10), amount = num(b.amount);
-      if (!year || !amount) { this.lnErr = "Enter the year and the tax for that year."; return; }
-      if (await this.homeCall("/taxes", "POST", { year, amount, assessed: num(b.assessed) || null })) this.lnBill = { year: String(year - 1), amount: "", assessed: "" };
-    },
-    removeBill(y) { return this.homeCall("/taxes/" + y.year, "DELETE"); },
-    async homeCall(rest, method, body) {  // a change to the home, then the analysis again
-      this.lnErr = "";
-      try {
-        await api(`/api/properties/${this.lx.home.id}${rest}`, method, body);
-        this.setLoan(await api(this.lnPath()));
-        return true;
-      } catch (e) { this.lnErr = e.message; return false; }
-    },
     async tryPayment() {
       const w = this.lnTry, extra = num(w.extra) || 0, once = num(w.once) || 0;
       if (extra < 0 || once < 0) { w.err = "Enter amounts above zero."; return; }
@@ -139,60 +124,25 @@
       return [["interest", "Interest", m.interest], ["principal", "Principal", pri], ["extra", "Extra to principal", m.extra], ["escrow", "Taxes and insurance", m.escrow]]
         .filter((p) => p[2] > 0).map(([id, label, v]) => ({ id, label, v }));
     },
-    lnFrom() {
-      const f = this.lx.home && this.lx.home.from;
-      return f ? [["Down payment", f.down], ["Paid off the loan", f.paid], [f.market < 0 ? "Fall in the home's value" : "Rise in the home's value", f.market]] : [];
-    },
-
-    lnTaxFrom() {
-      const c = this.lx.home.costs;
-      return { payments: "from your payments over a year", record: `${c.tax_of} bill, public record`, yours: `${c.tax_of} bill` }[c.tax_from] || "";
-    },
-    lnCosts() {  // what the home costs a month, in the order of the bar
-      const c = this.lx && this.lx.home && this.lx.home.costs, t = this.ln.terms;
-      if (!c || !c.now) return [];
-      const ins = c.insurance_typed != null ? "" : c.insurance_year ? "from your payments over a year" : "the rest of what your loan payment collects";
-      const words = {
-        interest: ["Loan interest", "in your next payment"], tax: ["Property tax", c.tax_year ? this.lnTaxFrom() : "the rest of what your loan payment collects"],
-        insurance: ["Home insurance", ins], escrow: ["Tax and insurance", "collected with your loan payment"], hoa: ["HOA dues", ""],
-      };
-      return c.now.parts.map((p) => ({ id: p.id, v: p.amount, label: words[p.id][0], from: words[p.id][1] }));
-    },
-    lnTaxText() {
-      const c = this.lx && this.lx.home && this.lx.home.costs;
-      if (!c) return "";
-      if (!c.tax_year) return "No property tax found yet. Add a bill, or in Settings enter a word from the payee of your tax payments.";
-      const out = [`Property tax is ${this.lnMoney(c.tax_year)} a year` + (c.now && c.now.tax_pct ? `, ${c.now.tax_pct}% of what the home is worth today.` : ".")];
-      const v = c.years.find((y) => y.assessed), p = c.tax_payments;
-      if (v) out.push(`It was assessed at ${this.lnMoney(v.assessed)} for ${v.label}.`);
-      if (p) out.push(`Found ${p.count} ${p.count === 1 ? "payment" : "payments"} to ${p.payees.join(", ")}, the last on ${this.date(p.last.date)}.`);
-      return out.join(" ");
-    },
-    lnOverpaid() {  // more than the bill: usually a second bill the record doesn't list
-      const c = this.lx && this.lx.home && this.lx.home.costs, y = c && c.years.filter((r) => r.bill && r.paid > r.bill * 1.05).map((r) => r.label);
-      return y && y.length ? `You paid more than the bill for ${y.join(", ")}. After a purchase or building work the county often sends a supplemental bill, which the public record may not list.` : "";
-    },
-    lnOwned() {
-      const o = this.lx.home && this.lx.home.owned;
-      return o ? [[o.market < 0 ? "Fall in the home's value" : "Rise in the home's value", o.market], ["Interest, estimated", -o.interest], ["Property tax", -o.tax],
-        [o.net < 0 ? "Cost so far" : "Gain so far", o.net, true]] : [];
-    },
-    lnOwnedText() {
-      const o = this.lx.home && this.lx.home.owned;
-      if (!o) return "";
-      return "Insurance, repairs and what you saved in rent aren't counted." + (o.missing.length ? ` No property tax is known for ${o.missing.join(", ")}, so the real tax is higher.` : "");
-    },
-
     // ---- charts ---------------------------------------------------------------
     // Two charts share this: "pay" (the balance, behind and ahead) and "home" (the home's value against the loan).
     // First series = the one the pointer follows.
+    // The space a chart has, by kind. Observed rather than read once: a panel that is still opening has no width yet.
+    lnWatch(kind, el) {
+      const o = new ResizeObserver(() => {
+        if (!el.isConnected) o.disconnect();
+        else if (el.clientWidth) this.lnBox[kind] = { w: el.clientWidth, h: el.clientHeight };
+      });
+      o.observe(el);
+    },
+    lnHomeLine() { return (this.lx && this.lx.home && this.lx.home.history) || []; },  // [{date, home, loan}]
     lnSeries(kind) {
       const x = this.lx, pts = (rows, k = "balance") => rows.map((r) => ({ t: ms(r.date), v: r[k] }));
-      if (!x) return [];
       if (kind === "home") {
-        const h = (x.home && x.home.history) || [];
-        return [{ id: "home", label: "Home value", pts: pts(h, "home") }, { id: "loan", label: "Loan", pts: pts(h, "loan") }];
+        const h = this.lnHomeLine();
+        return [{ id: "home", label: "Home value", pts: pts(h, "home") }, { id: "loan", label: "Loan", pts: pts(h.filter((r) => r.loan != null), "loan") }].filter((s) => s.pts.length);
       }
+      if (!x) return [];
       const out = [], past = pts(x.past || []), last = past[past.length - 1], join = (l) => (last ? [last] : []).concat(pts(l));
       out.push({ id: "past", label: "Owed so far", pts: past });
       if (x.ahead) out.push({ id: "ahead", label: "From here", pts: join(x.ahead.line) });
@@ -201,8 +151,9 @@
       return out.filter((s) => s.pts.length);
     },
     lnScale(kind) {
-      const all = this.lnSeries(kind).flatMap((s) => s.pts), W = this.lnW, H = kind === "home" ? 170 : 220;
-      if (!all.length || !W) return null;
+      const all = this.lnSeries(kind).flatMap((s) => s.pts), box = this.lnBox[kind];
+      if (!all.length || !box) return null;
+      const W = box.w, H = box.h;
       const t0 = Math.min(...all.map((p) => p.t)), t1 = Math.max(...all.map((p) => p.t), t0 + DAY), top = Math.max(...all.map((p) => p.v), 1);
       const raw = top / 4.2, p10 = Math.pow(10, Math.floor(Math.log10(raw)));
       const step = [1, 2, 2.5, 5, 10].map((m) => m * p10).find((v) => v >= raw), hi = Math.max(top * 1.04, step);
@@ -259,9 +210,9 @@
       }
       this.lnHover = { kind, x: +x.toFixed(1), when: kind === "home" ? this.date(new Date(t).toISOString().slice(0, 10)) : mFmt.format(new Date(t)), rows };
     },
-    lnTipX() {  // beside the pointer, always inside the chart (232 = .ln-tip's width)
-      const h = this.lnHover, w = 232;
-      return !h ? 0 : h.x > this.lnW / 2 ? Math.max(0, h.x - w - 10) : Math.max(0, Math.min(h.x + 10, this.lnW - w));
+    lnTipX(kind) {  // beside the pointer, always inside the chart (232 = .ln-tip's width)
+      const h = this.lnHover, w = 232, W = (this.lnBox[kind] || { w: 0 }).w;
+      return !h ? 0 : h.x > W / 2 ? Math.max(0, h.x - w - 10) : Math.max(0, Math.min(h.x + 10, W - w));
     },
     lnReadout(kind) { return this.lnHover && this.lnHover.kind === kind ? this.lnHover : null; },
   });

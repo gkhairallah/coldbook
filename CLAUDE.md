@@ -37,7 +37,7 @@ More depth: `docs/ARCHITECTURE.md` (components, data flow, security), `docs/DECI
 
 ## UI conventions
 
-- Pages are Jinja templates in `app/templates/` (`index.html` dashboard, `accounts.html`, `spending.html`, `performance.html`, `tax.html`, …) with Alpine components in `app/static/js/`. No CDN scripts.
+- Pages are Jinja templates in `app/templates/` (`index.html` dashboard, `accounts.html`, `real_estate.html`, `spending.html`, `performance.html`, `tax.html`, …) with Alpine components in `app/static/js/`. No CDN scripts.
 - `app/static/css/app.css` is prebuilt Tailwind and committed. A utility class not already in `app.css` will not work without a rebuild, so hand-written rules are appended to **both** `input.css` and `app.css`.
 - Dark is the default theme; light overrides are `html.light` rules (`static/js/theme.js` sets the class before paint). New UI must look right in both, and on phones (bottom tab bar in `_mnav.html` / `mobile-nav.js`).
 - New static JS/CSS files must be added to `_asset_version()` in `app/api/routes.py` (cache busting).

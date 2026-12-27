@@ -381,7 +381,7 @@ def test_chat_without_a_key_says_how_to_add_one(client):  # noqa: F811
 
 def test_pages_show_the_ask_button_only_when_on(client):  # noqa: F811
     _on(client)
-    for page in ("/", "/accounts", "/spending", "/performance", "/tax"):
+    for page in ("/", "/accounts", "/real-estate", "/spending", "/performance", "/tax"):
         html = client.get(page).text
         assert 'class="ask-fab"' in html and "/static/js/assistant.js" in html, page
 

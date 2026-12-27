@@ -1,0 +1,347 @@
+{#- Real estate: one property at a time (static/js/real-estate.js, app/api/real_estate.py). -#}
+{% import "_loan_parts.html" as loan %}
+<!doctype html>
+<html lang="en" data-region="{{ R.code }}" data-cur="{{ R.cur }}" data-demo="{{ '1' if DEMO.ACTIVE else '' }}">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Real estate · Coldbook</title>
+  <meta name="theme-color" content="#0a0a0c">
+  <meta name="color-scheme" content="dark">
+  <link rel="manifest" href="/manifest.json">
+  <link rel="icon" href="/static/icons/icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/static/css/app.css?v={{ v }}">
+  <script src="/static/js/theme.js?v={{ v }}"></script>
+  <script src="/static/js/mobile-nav.js?v={{ v }}" defer></script>
+  <script src="/static/js/tour.js?v={{ v }}" defer></script>
+  <script src="/static/js/webauthn.js?v={{ v }}" defer></script>
+  <script src="/static/js/lock.js?v={{ v }}" defer></script>
+  <script src="/static/js/motion.js?v={{ v }}" defer></script>
+  <script src="/static/js/loan.js?v={{ v }}" defer></script>
+  <script src="/static/js/real-estate.js?v={{ v }}" defer></script>
+  <script src="/static/vendor/alpine.min.js" defer></script>
+</head>
+<body class="antialiased page-estate" x-data="estate">
+  <div class="glow-bg"></div>
+  <div class="progress-bar" x-show="loading" x-cloak></div>
+
+  <div class="relative z-10 mx-auto max-w-[1120px] px-5 sm:px-8 pb-24">
+
+    {% set nav_active = "estate" %}{% set nav_help = "estate" %}{% include "_topnav.html" %}
+    <header class="tax-head pt-6 pb-8">
+      <div class="flex flex-wrap items-center justify-between gap-4">
+        <div class="flex items-center gap-3 enter" style="--i:0">
+          <div class="leading-tight">
+            <div class="page-title text-[15px] font-semibold tracking-tight">Real estate</div>
+            <div class="page-sub m-hide text-[12px] text-fg-3">What your homes are worth, what you owe and what they cost</div>
+          </div>
+          {% if DEMO.ACTIVE %}<a class="m-only demo-badge" href="/#settings/demo" title="You're looking at made-up sample data, not your own">Demo data</a>{% endif %}
+        </div>
+        <div class="flex flex-wrap items-center justify-end gap-1.5 enter" style="--i:1">
+          <label class="re-pick" x-show="homes.length > 1" x-cloak><span class="sr-only">Property</span>
+            <select class="input ac-input" data-tour="re-pick" @change="pickHome($event.target.value)">
+              <template x-for="h in homes" :key="h.id"><option :value="h.id" :selected="h.id === hid" x-text="h.label"></option></template>
+            </select></label>
+          <button type="button" class="btn btn-ghost" x-show="homes.length && !adding" x-cloak @click="adding = { label: '', address: '' }; addErr = ''">+ Add property</button>
+          <button class="m-only btn btn-ghost !px-2.5" :class="discreet && '!text-btc'" @click="toggleDiscreet()" :aria-pressed="discreet ? 'true' : 'false'" aria-label="Discreet view" :title="discreet ? 'Discreet view is on: amounts hidden (press D)' : 'Discreet view: hide amounts (press D)'">
+            <svg class="size-[18px]" x-show="!discreet" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>
+            <svg class="size-[18px]" x-show="discreet" x-cloak viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M10.6 5.1A10.8 10.8 0 0 1 12 5c6.5 0 10 7 10 7a17.6 17.6 0 0 1-2.6 3.6M6.6 6.6A17.4 17.4 0 0 0 2 12s3.5 7 10 7a10.6 10.6 0 0 0 5.4-1.5"/><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2"/><path d="m3 3 18 18"/></svg>
+            <span class="hidden sm:inline" x-show="discreet" x-cloak>Discreet</span>
+          </button>
+        </div>
+      </div>
+    </header>
+
+    <template x-if="error"><div class="card p-6 mb-5 text-[14px] text-danger" x-text="error"></div></template>
+    <template x-if="loading && !d && !error"><div class="card p-7 sm:p-8 mb-5"><div class="skeleton h-4 w-24 mb-6"></div><div class="skeleton h-14 w-72 mb-4"></div><div class="skeleton h-5 w-56 mb-6"></div><div class="skeleton pf-chart"></div></div></template>
+
+    <!-- Nothing here yet -->
+    <template x-if="d && !homes.length && !adding">
+      <section class="card pf-empty enter" style="--i:2">
+        <div class="pf-empty-ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20V9l8-5 8 5v11"/><path d="M9 20v-6h6v6"/><path d="M2.5 20h19"/></svg></div>
+        <h2 class="text-2xl font-semibold tracking-tight mb-2">Add your home</h2>
+        <p class="text-fg-2 text-[14px] leading-relaxed pf-empty-p">See what it's worth, what you still owe, when the mortgage is paid off, and what the home costs you each year.{% if R.has("copilot") %} Homes that Copilot Money follows on Zillow appear here after a sync.{% endif %}</p>
+        <button type="button" class="btn btn-primary mt-4" @click="adding = { label: '', address: '' }; addErr = ''">Add property</button>
+      </section>
+    </template>
+
+    <template x-if="adding">
+      <form class="card re-card mb-5" @submit.prevent="addProperty()" autocomplete="off">
+        <b class="ln-h">Add a property</b>
+        <div class="ac-inline-grid re-gap">
+          <label class="ac-field"><span class="ac-label">Name</span><input class="input ac-input" x-model="adding.label" placeholder="Home, Rental, Cabin…" maxlength="80"></label>
+          <label class="ac-field"><span class="ac-label">Address</span><input class="input ac-input" x-model="adding.address" placeholder="{{ 'Street, city, province, postal code' if R.ca else 'Street, city, state ZIP' }}" maxlength="200"></label>
+        </div>
+        <div class="ac-form-foot re-gap"><span class="ac-err" x-show="addErr" x-text="addErr" role="alert"></span>
+          <button type="button" class="btn btn-ghost" @click="adding = null">Cancel</button><button type="submit" class="btn btn-primary" :disabled="busy">Add property</button></div>
+      </form>
+    </template>
+
+    <template x-if="home">
+    <div class="ln re-page">
+
+      <!-- Value and equity -->
+      <section data-tour="re-hero" class="card re-card re-hero enter" style="--i:2">
+        <div class="min-w-0">
+          <div class="ac-sec-h"><div class="eyebrow" x-text="home.label"></div><button type="button" class="btn btn-ghost" @click="openEdit()">Edit property</button></div>
+          <p class="ac-hint" x-show="home.address" x-text="home.address"></p>
+          <div class="re-big num" :class="home.equity < 0 && 'text-danger'" x-text="home.value ? lnMoney(loans.length ? home.equity : home.value) : 'No value yet'"></div>
+          <p class="ln-p" x-show="home.value && loans.length"><b>Equity.</b> Worth <b class="num" x-text="lnMoney(home.value)"></b> (<span x-text="home.method"></span>), and you owe <b class="num" x-text="lnMoney(home.owed)"></b>, <span class="num" x-text="home.ltv + '%'"></span> of that.</p>
+          <p class="ln-p" x-show="home.value && !loans.length"><b>Value</b>, <span x-text="home.method"></span>. No loan is linked to this home.</p>
+          <p class="ln-p" x-show="!home.value">Add an estimate below, or enter your own value under Edit property.</p>
+          <template x-if="home.value && loans.length">
+            <div>
+              <div class="ln-bar is-tall re-gap" role="img" :aria-label="'You owe ' + home.ltv + '% of the home\'s value'"><i class="is-interest" :style="`width:${Math.min(100, home.ltv)}%`"></i><i class="is-principal" style="flex:1"></i></div>
+              <div class="ln-legend"><span><i class="ln-sw is-interest"></i>Loan</span><span><i class="ln-sw is-principal"></i>Yours</span></div>
+            </div>
+          </template>
+          <template x-for="m in ((lxHome && lxHome.marks) || [])" :key="m.ltv"><p class="ac-hint ln-after" x-show="m.date" x-text="'The loan falls to ' + m.ltv + '% of today\'s value in ' + lnMonth(m.date) + '.'"></p></template>
+        </div>
+        <div class="min-w-0">
+          <template x-if="lnHomeLine().length > 1"><div>{{ loan.chart("home", "The home's value over time, and the loan on it when there is one; the space between them is your equity") }}</div></template>
+          <p class="ac-hint re-nochart" x-show="lnHomeLine().length < 2">Coldbook records this home's value once a day. The chart starts tomorrow.</p>
+        </div>
+      </section>
+
+      <!-- The loan -->
+      <template x-if="loans.length > 1">
+        <div class="seg re-loans" role="group" aria-label="Loan"><template x-for="l in loans" :key="l.id"><button type="button" :aria-pressed="det.id === l.id ? 'true' : 'false'" @click="openLoan(l.id)" x-text="l.name"></button></template></div>
+      </template>
+      <template x-if="!loans.length && !lnForm">
+        <section data-tour="re-loan" class="card re-card">
+          <div class="ac-sec-h"><div class="eyebrow">Mortgage</div></div>
+          <p class="ln-p" x-text="freeLoans.length ? 'Is one of your loans for this home? Add its details to see the payoff date, your equity and what extra payments save.' : 'Is there a loan on this home? Add it as an account first, then link it here.'"></p>
+          <div class="ac-actions re-gap">
+            <template x-for="l in freeLoans" :key="l.id"><button type="button" class="btn btn-ghost re-free" @click="linkLoan(l.id)" x-text="l.name"></button></template>
+            <a class="btn btn-ghost" href="/accounts" x-show="!freeLoans.length">Open Accounts</a>
+          </div>
+        </section>
+      </template>
+      <template x-if="ln && lnForm"><section class="re-form">{{ loan.form() }}</section></template>
+      <template x-if="linked && lx && !lnForm">
+        <div class="re-split">
+          <section data-tour="re-loan" class="card re-card">
+            <div class="re-lname"><b x-text="det.name"></b><span x-text="[det.institution, 'owe ' + lnMoney(det.balance, 2)].filter(Boolean).join(' · ')"></span></div>
+{{ loan.payoff() }}
+          </section>
+          <section class="card re-card ln-stack" x-show="lx.month">
+{{ loan.month() }}
+{{ loan.what_if() }}
+          </section>
+        </div>
+      </template>
+      <div class="ac-err" x-show="lnErr && !lnForm" x-text="lnErr" role="alert"></div>
+
+      <div class="re-cols">
+        <div class="re-col">
+          <!-- What it costs -->
+          <section data-tour="re-costs" class="card re-card">
+            <div class="ac-sec-h"><div class="eyebrow">Cost of owning</div></div>
+            <template x-if="costs.now">
+              <div>
+                <div class="ln-big"><span class="num" x-text="lnMoney(costs.now.month)"></span> <small>a month</small></div>
+                <p class="ln-p">About <b class="num" x-text="lnMoney(costs.now.year)"></b> a year that doesn't come back as equity.<span x-show="linked"> The part of your payment that pays off the loan isn't in it.</span></p>
+                <div class="ln-bar is-tall" aria-hidden="true"><template x-for="c in costRows()" :key="c.id"><i :class="'is-' + c.id" :style="`flex:${c.v} 1 0`"></i></template></div>
+                <template x-for="c in costRows()" :key="c.id">
+                  <div class="ln-row"><span><i class="ln-sw" :class="'is-' + c.id"></i><span><span x-text="c.label"></span><small class="ln-src" x-show="c.from" x-text="c.from"></small></span></span><b class="num" x-text="lnMoney(c.v)"></b></div>
+                </template>
+              </div>
+            </template>
+            <p class="ac-hint is-warn ln-after" x-show="costs.now && costs.now.escrow_short" x-text="costs.now && costs.now.escrow_short ? 'Tax and insurance come to ' + lnMoney(costs.now.escrow_short) + ' a month more than your payment collects for them. The lender may ask for the difference.' : ''"></p>
+            <p class="ac-hint ln-after" x-show="!costs.insurance_year || costs.hoa_month == null">Insurance and HOA dues are under <button type="button" class="help-link" @click="openEdit()">Edit property</button>.</p>
+          </section>
+
+          <template x-if="linked && lx && lx.so_far && lx.so_far.payments"><section class="card re-card">
+{{ loan.so_far() }}
+          </section></template>
+          <template x-if="linked && ln && det.locked"><section class="card re-card">
+{{ loan.old_balances() }}
+          </section></template>
+        </div>
+
+        <div class="re-col">
+          <!-- Property tax -->
+          <section class="card re-card">
+            <div class="ac-sec-h"><div class="eyebrow">Property tax</div><button type="button" class="btn btn-ghost" x-show="!bill" @click="newBill()">+ Add bill</button></div>
+            <p class="ac-hint" x-text="taxText()"></p>
+            <template x-if="bill">
+              <form class="ac-inline re-gap" @submit.prevent="saveBill()">
+                <div class="ac-inline-grid is-hold">
+                  <label class="ac-field"><span class="ac-label" x-text="costs.starts === 1 ? 'Year' : 'Year it starts in'"></span><input class="input ac-input num" inputmode="numeric" x-model="bill.year" maxlength="4" autocomplete="off"></label>
+                  <label class="ac-field"><span class="ac-label">Tax for the whole year</span><input class="input ac-input num" inputmode="decimal" x-model="bill.amount" placeholder="0.00" autocomplete="off"></label>
+                  <label class="ac-field"><span class="ac-label">Assessed value</span><input class="input ac-input num" inputmode="decimal" x-model="bill.assessed" placeholder="Optional" autocomplete="off"></label>
+                </div>
+                <div class="ac-form-foot"><button type="button" class="btn btn-ghost" @click="bill = null">Done</button><button type="submit" class="btn btn-primary">Save bill</button></div>
+              </form>
+            </template>
+            <template x-if="costs.years.length">
+              <div class="ln-table is-tax" role="table" aria-label="Property tax by year">
+                <div class="ln-tr is-h" role="row"><span role="columnheader">Year</span><span role="columnheader">Bill</span><span role="columnheader">Change</span><span role="columnheader">You paid</span><span></span></div>
+                <template x-for="y in costs.years" :key="y.year">
+                  <div class="ln-tr num" role="row"><span role="cell" x-text="y.label"></span><span role="cell" x-text="y.bill ? lnMoney(y.bill) : '—'"></span><span role="cell" x-text="y.change_pct == null ? '—' : (y.change_pct > 0 ? '+' : '') + y.change_pct + '%'"></span><span role="cell" x-text="y.paid ? lnMoney(y.paid) : '—'"></span>
+                    <span role="cell"><button type="button" class="ac-x" x-show="y.source === 'yours'" @click="removeBill(y)" :aria-label="'Remove the ' + y.label + ' bill you entered'" title="Remove"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg></button></span></div>
+                </template>
+              </div>
+            </template>
+            <p class="ac-hint ln-after" x-show="overpaid()" x-text="overpaid()"></p>
+            <p class="ac-hint ln-after" x-text="foundText(costs.tax_payments, 'property tax')"></p>
+            <template x-if="costs.tax_payments">
+              <details class="ln-more"><summary x-text="costs.tax_payments.count === 1 ? 'See the payment' : 'See the ' + costs.tax_payments.count + ' payments'"></summary>
+                <template x-for="(t, i) in costs.tax_payments.list" :key="i"><div class="ln-row"><span x-text="date(t.date) + ' · ' + t.payee"></span><span class="num" x-text="lnMoney(t.amount, 2)"></span></div></template>
+              </details>
+            </template>
+            {% if R.has("us_home_values") %}
+            <div class="re-line" x-show="rentcast.configured && home.address">
+              <span x-text="costs.error ? 'Public record: ' + costs.error : costs.checked_at ? 'Public record checked ' + relTime(costs.checked_at) + ', again every 3 months' : 'RentCast can look up past bills in public records'"></span>
+              <button type="button" class="btn btn-ghost" @click="checkRecord()">Look up (1 call)</button>
+            </div>
+            {% endif %}
+          </section>
+
+          <!-- Where the equity came from -->
+          <template x-if="equityFrom().length"><section class="card re-card">
+            <div class="ac-sec-h"><div class="eyebrow">Where your equity came from</div></div>
+            <template x-for="r in equityFrom()" :key="r[0]"><div class="ln-row"><span x-text="r[0]"></span><b class="num" x-text="signed(r[1])"></b></div></template>
+            <template x-if="owned().length">
+              <div class="ln-gap">
+                <div class="ln-sub">Since you bought it</div>
+                <template x-for="r in owned()" :key="r[0]"><div class="ln-row" :class="r[2] && 'is-total'"><span x-text="r[0]"></span><b class="num" x-text="signed(r[1])"></b></div></template>
+                <p class="ac-hint" x-text="ownedText()"></p>
+              </div>
+            </template>
+          </section></template>
+          <template x-if="linked && lxHome && !lxHome.from && ln.terms.original && !lxHome.other_loans"><section class="card re-card">
+            <div class="ac-sec-h"><div class="eyebrow">Where your equity came from</div></div>
+            <p class="ac-hint">Enter what you paid for the home under <button type="button" class="help-link" @click="openEdit()">Edit property</button> to see how much of your equity is down payment, principal and market.</p>
+          </section></template>
+
+          <!-- Estimates -->
+          <section class="card re-card">
+            <div class="ac-sec-h"><div class="eyebrow">Value estimates</div><button type="button" class="btn btn-ghost" x-show="!est" @click="newEstimate()">+ Add estimate</button></div>
+            <template x-if="est">
+              <form class="ac-inline" @submit.prevent="addEstimate()">
+                <div class="ac-inline-grid">
+                  <label class="ac-field"><span class="ac-label">From</span><select class="input ac-input" x-model="est.source">
+                    {% if R.ca %}<option>Appraisal</option><option>Property assessment</option><option>HouseSigma</option>{% else %}<option>Redfin</option><option>Realtor.com</option><option>Appraisal</option>{% endif %}<option>Agent</option><option>Other</option></select></label>
+                  <label class="ac-field"><span class="ac-label">Value</span><input class="input ac-input num" x-model="est.value" inputmode="decimal" autocomplete="off"></label>
+                </div>
+                <div class="ac-form-foot"><button type="button" class="btn btn-ghost" @click="est = null">Cancel</button><button type="submit" class="btn btn-primary">Add estimate</button></div>
+              </form>
+            </template>
+            <template x-for="e in home.estimates" :key="e.key">
+              <div class="re-est" :class="!e.counted && 'is-off'">
+                <span class="re-est-n"><b x-text="e.source"></b><small x-text="estNote(e)"></small></span>
+                <b class="num" x-text="lnMoney(e.value)"></b>
+                <button type="button" role="switch" class="switch" :aria-checked="e.counted ? 'true' : 'false'" :aria-label="'Count ' + e.source + ' in the value'" @click="setCounted(e)"></button>
+                <button type="button" class="ac-x" :style="e.kind !== 'yours' && 'visibility:hidden'" @click="removeEstimate(e)" :aria-label="'Remove the ' + e.source + ' estimate'" title="Remove"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
+              </div>
+            </template>
+            <p class="ac-hint" x-show="!home.estimates.length && !est">No estimates yet.</p>
+            <p class="ac-hint ln-after" x-show="home.override_value != null">Your own value replaces these. Clear it under Edit property to use them.</p>
+            <p class="ac-hint ln-after" x-show="home.spread && home.override_value == null" x-text="'The value is the middle of the estimates switched on, which differ by ' + lnMoney(home.spread) + '.'"></p>
+            {% if R.has("us_home_values") %}
+            <p class="ac-hint ln-after" :class="rcMismatch() && 'is-warn'" x-show="home.rentcast_subject" x-text="home.rentcast_subject ? rcText() : ''"></p>
+            <div class="re-line" x-show="rentcast.configured && home.address">
+              <span x-text="home.details_pending ? 'You changed the home details. RentCast hasn\'t seen them yet.' : home.rentcast_error ? 'RentCast: ' + home.rentcast_error : home.rentcast_at ? 'RentCast checked ' + relTime(home.rentcast_at) + ', refreshes monthly' : 'RentCast hasn\'t valued this home yet'"></span>
+              <button type="button" class="btn btn-ghost" @click="checkRentcast()">Check now (1 call)</button>
+            </div>
+            <p class="ac-hint ln-after" x-show="!rentcast.configured">A free RentCast key adds an independent estimate and past tax bills: <a class="help-link" href="/#settings/networth">Settings → Net worth</a>.</p>
+            {% endif %}
+          </section>
+        </div>
+      </div>
+    </div>
+    </template>
+
+    <footer class="app-foot">
+      <span>Estimates, not an appraisal. Worked out on {{ P.this_machine }}.</span>
+      <a class="ver-link" href="/#help/whatsnew" x-show="about" x-cloak :title="about?.update?.available ? `Version ${about.update.latest} is available` : `What's New in this version`"><span x-text="about ? `Version ${about.version} · build ${about.build}` : ''"></span><span class="ver-new" x-show="about?.update?.available" x-cloak>Update</span></a>
+    </footer>
+  </div>
+
+  <!-- Edit property (slide-over). Each field saves when you leave it. -->
+  <div x-show="editing && home" x-cloak class="fixed inset-0 z-40">
+    <div class="absolute inset-0 bg-black/55 backdrop-blur-[6px]" @click="closeEdit()"
+         x-show="editing" x-transition:enter="transition-opacity duration-300" x-transition:enter-start="opacity-0" x-transition:enter-end="opacity-100"
+         x-transition:leave="transition-opacity duration-200" x-transition:leave-start="opacity-100" x-transition:leave-end="opacity-0"></div>
+    <aside class="sheet ac-sheet absolute right-0 top-0 h-full overflow-y-auto" role="dialog" aria-modal="true" aria-label="Edit property"
+           x-show="editing" x-transition:enter="sheet-enter" x-transition:enter-start="sheet-from" x-transition:enter-end="sheet-to"
+           x-transition:leave="sheet-leave" x-transition:leave-start="sheet-to" x-transition:leave-end="sheet-from">
+      <template x-if="home">
+        <div>
+          <div class="ac-sheet-head">
+            <div class="min-w-0"><div class="ac-sheet-title" x-text="home.label"></div><div class="ac-hint">Changes are saved as you make them.</div></div>
+            <button class="btn btn-ghost !px-2.5" @click="closeEdit()" aria-label="Close"><svg class="size-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
+          </div>
+          <div class="ac-sheet-body">
+            <div class="ac-stack">
+              <label class="ac-field"><span class="ac-label">Name</span><input class="input ac-input" :value="home.label" maxlength="80" @change="$event.target.value.trim() && edit({ label: $event.target.value })"></label>
+              <label class="ac-field"><span class="ac-label">Address</span><input class="input ac-input" :value="home.address || ''" maxlength="200" @change="edit({ address: $event.target.value })" placeholder="{{ 'Street, city, province, postal code' if R.ca else 'Street, city, state ZIP' }}"></label>
+              {% if R.has("copilot") %}
+              <label class="ac-field" x-show="d.copilot_candidates.length"><span class="ac-label">Copilot account (Zillow estimate)</span>
+                <select class="input ac-input" @change="edit({ copilot_account_id: $event.target.value || null })">
+                  <option value="" :selected="!home.copilot_account_id">None</option>
+                  <template x-for="c in d.copilot_candidates" :key="c.id"><option :value="c.id" :selected="home.copilot_account_id === c.id" x-text="c.name + (c.institution ? ' · ' + c.institution : '')"></option></template>
+                </select></label>
+              {% endif %}
+              <label class="ac-field"><span class="ac-label">Your value</span><input class="input ac-input num" :value="home.override_value ?? ''" inputmode="decimal" placeholder="Leave empty to use the estimates" @change="editAmount('override_value', $event.target.value)"></label>
+            </div>
+            <div class="ac-stack">
+              <div class="ln-sub">What you paid{% if R.has("us_home_values") %} <span>carried forward with FHFA's house price index</span>{% endif %}</div>
+              <div class="ac-inline-grid">
+                <label class="ac-field"><span class="ac-label">Price</span><input class="input ac-input num" inputmode="decimal" :value="home.purchase_price ?? ''" @change="editAmount('purchase_price', $event.target.value)"></label>
+                <label class="ac-field"><span class="ac-label">Date</span><input class="input ac-input" type="date" :max="today" :value="home.purchase_date || ''" @change="edit({ purchase_date: $event.target.value || null })"></label>
+              </div>
+              {% if R.has("us_home_values") %}
+              <label class="ac-field" x-show="home.purchase_price && home.purchase_date"><span class="ac-label">Metro area for the index</span>
+                <select class="input ac-input" @focus="loadMetros()" @change="edit({ hpi_cbsa: $event.target.value || null })">
+                  <option value="" :selected="!home.hpi_cbsa">Choose the metro area…</option>
+                  <template x-if="home.hpi_cbsa && !metros.length"><option :value="home.hpi_cbsa" selected x-text="(home.hpi && home.hpi.metro) || home.hpi_cbsa"></option></template>
+                  <template x-for="m in metros" :key="m.id"><option :value="m.id" :selected="home.hpi_cbsa === m.id" x-text="m.name"></option></template>
+                </select></label>
+              <p class="ac-hint" x-show="home.hpi" :class="home.hpi && home.hpi.error && 'is-warn'" x-text="!home.hpi ? '' : home.hpi.error || home.hpi.metro + ': home prices ' + ((home.hpi.factor - 1) * 100).toFixed(1) + '% from ' + home.hpi.from + ' to ' + home.hpi.to"></p>
+              {% endif %}
+            </div>
+            {% if R.has("us_home_values") %}
+            <div class="ac-stack">
+              <div class="ln-sub">Home details <span>optional, corrects RentCast's public records</span></div>
+              <div class="ac-inline-grid is-hold">
+                <label class="ac-field"><span class="ac-label">Beds</span><input class="input ac-input num" inputmode="decimal" :value="home.beds ?? ''" @change="editAmount('beds', $event.target.value)"></label>
+                <label class="ac-field"><span class="ac-label">Baths</span><input class="input ac-input num" inputmode="decimal" :value="home.baths ?? ''" @change="editAmount('baths', $event.target.value)"></label>
+                <label class="ac-field"><span class="ac-label">Square feet</span><input class="input ac-input num" inputmode="numeric" :value="home.sqft ?? ''" @change="editAmount('sqft', String(Math.round($event.target.value.replace(/[,\s]/g, '')) || ''))"></label>
+              </div>
+            </div>
+            {% endif %}
+            <div class="ac-stack">
+              <div class="ln-sub">Property tax</div>
+              <label class="ac-field"><span class="ac-label">Paid to</span><input class="input ac-input" :value="home.costs.tax_match || ''" maxlength="160" placeholder="Words as your bank writes them, separated by commas" @change="edit({ tax_match: $event.target.value })"></label>
+              <p class="ac-hint" x-text="foundText(home.costs.tax_payments, 'property tax')"></p>
+              <label class="ac-field"><span class="ac-label">Tax year</span><select class="input ac-input" @change="edit({ tax_starts: +$event.target.value })">
+                <option value="1" :selected="home.costs.starts === 1">January to December</option><option value="7" :selected="home.costs.starts === 7">July to June</option><option value="10" :selected="home.costs.starts === 10">October to September</option></select></label>
+            </div>
+            <div class="ac-stack">
+              <div class="ln-sub">Insurance and HOA dues</div>
+              <div class="ac-inline-grid">
+                <label class="ac-field"><span class="ac-label">Insurance a year</span><input class="input ac-input num" inputmode="decimal" :value="home.costs.insurance_typed ?? ''" @change="editCost('insurance_year', $event.target.value)"></label>
+                <label class="ac-field"><span class="ac-label">HOA a month</span><input class="input ac-input num" inputmode="decimal" :value="home.costs.hoa_month ?? ''" @change="editCost('hoa_month', $event.target.value)"></label>
+              </div>
+              <label class="ac-field"><span class="ac-label">Insurance paid to</span><input class="input ac-input" :value="home.costs.insurance_match || ''" maxlength="160" placeholder="Words in the payee" @change="edit({ insurance_match: $event.target.value })"></label>
+              <p class="ac-hint" x-show="home.costs.insurance_typed == null" x-text="foundText(home.costs.insurance_payments, 'home insurance')"></p>
+            </div>
+            <div class="ac-form-foot">
+              <button type="button" class="btn btn-ghost" :class="confirmDel && '!text-danger'" @click="removeHome()" x-text="confirmDel ? 'Confirm: remove it' : 'Remove property'"></button>
+              <button type="button" class="btn btn-primary" @click="closeEdit()">Done</button>
+            </div>
+          </div>
+        </div>
+      </template>
+    </aside>
+  </div>
+
+  <div class="ac-toast" aria-live="polite">
+    <div x-show="toast" x-cloak x-transition:enter="toast-enter" x-transition:enter-start="toast-from" x-transition:enter-end="toast-to"
+         x-transition:leave="toast-leave" x-transition:leave-start="toast-to" x-transition:leave-end="toast-from" x-text="toast"></div>
+  </div>
+  {% set m_active = "estate" %}{% set m_help = "estate" %}{% include "_mnav.html" %}
+</body>
+</html>

@@ -339,8 +339,7 @@
               <li>Open a loan and choose <b>Add loan details</b>. The rate and the minimum payment (principal and interest) are enough. Put what you pay on top in <b>Extra to principal</b>, and property tax and insurance collected with the payment in <b>Taxes and insurance</b>: they don't lower the loan.</li>
               <li>You see the payoff date, the interest left, how the next payment splits, and what a bigger payment would save.</li>
               <li>With the amount borrowed, the first payment and the length, it also compares you with the original schedule. After a refinance, enter the new loan.</li>
-              <li>Choose the home it pays for (Settings → Net worth → Properties) to see your equity.</li>
-              <li><b>Cost of owning</b> adds property tax, insurance and HOA dues to the interest. Property tax comes from the payments found among your transactions, {% if R.has("us_home_values") %}from public records with a RentCast key, {% endif %}or from bills you enter. Set the payees it looks for under Settings → Net worth → Properties. With more than one home, enter them for each home.</li>
+              <li>For a mortgage, choose the home it pays for. The whole picture is then on the <a class="help-link" href="/real-estate">Real estate</a> page.</li>
               <li>The history is an estimate between the balances Coldbook knows, at one fixed rate. Your lender's statement has the exact figures.</li>
             </ul>
             <h3>Transactions</h3>
@@ -460,6 +459,29 @@
             <h3>Views and privacy</h3>
             <p>The All, Mine and Entity switch works like on the dashboard: in Mine, each transaction counts at your share of its account. Discreet view (<kbd>D</kbd>) hides the amounts and keeps the percentages.</p>
             <p>Record keeping only. Not financial advice.</p>
+          </div>
+
+          <!-- Real estate -->
+          <div x-show="helpTab === 'estate'" class="settings-pane">
+            <div class="settings-h">Real estate</div>
+            <p class="settings-p">What each home is worth, what you owe on it and what it costs you. With more than one property, pick one at the top of the <a class="help-link" href="/real-estate">Real estate</a> page.</p>
+            <h3>Value and equity</h3>
+            <ul>
+              <li>The value is the middle one of the estimates switched on under <b>Value estimates</b>, unless you enter your own under <b>Edit property</b>.</li>
+              <li>Equity is that value minus every loan linked to the home. All amounts are for the whole property, also when only part of it is yours.</li>
+              <li>With what you paid entered, the page splits your equity into down payment, principal and the change in the home's value.</li>
+            </ul>
+            <h3>Mortgage</h3>
+            <ul>
+              <li>Link a loan account to the home and enter its rate and payment. You then see the payoff date, the interest left, how the next payment splits, and what paying more would save.</li>
+              <li>The loan has to be an account first: add it on the <a class="help-link" href="/accounts">Accounts</a> page, or let a plugin bring it in.</li>
+            </ul>
+            <h3>Cost of owning</h3>
+            <ul>
+              <li>Loan interest, property tax, insurance and HOA dues: what doesn't come back as equity.</li>
+              <li>Property tax comes from the payments found among your transactions, {% if R.has("us_home_values") %}from public records with a RentCast key, {% endif %}or from bills you enter. Set the payees it looks for under <b>Edit property</b>. With more than one home, enter them for each home.</li>
+            </ul>
+            <p>Estimates, not an appraisal or advice.</p>
           </div>
 
           <!-- Performance -->

@@ -12,7 +12,7 @@
   const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
 
   const PARTS = [
-    { id: "home", label: "Home" }, { id: "accounts", label: "Accounts" }, { id: "spending", label: "Spending" },
+    { id: "home", label: "Home" }, { id: "accounts", label: "Accounts" }, { id: "estate", label: "Real estate" }, { id: "spending", label: "Spending" },
     { id: "performance", label: "Performance" }, { id: "tax", label: "Taxes", us: true }, { id: "settings", label: "Settings and Help" },
   ];
   const ASK = !!document.querySelector(".ask-fab");
@@ -20,7 +20,7 @@
   // page: where the step is. open: a Settings section to open first. tab: a tab to switch to first. us: not in Canada.
   const STEPS = [
     { part: "home", page: "/", title: "Welcome to Coldbook", text: "This tour goes through every page in a few minutes. Use Next, or the arrow keys, and stop whenever you like. Nothing you see here changes your data." },
-    { part: "home", page: "/", at: "nav", title: "Getting around", text: `Home shows the whole picture. Accounts holds the detail, Spending and Performance explain it${CA ? "" : ", and Taxes works out your crypto gains"}.` },
+    { part: "home", page: "/", at: "nav", title: "Getting around", text: `Home shows the whole picture. Accounts holds the detail, Real estate follows your homes, Spending and Performance explain it${CA ? "" : ", and Taxes works out your crypto gains"}.` },
     { part: "home", page: "/", at: "total", title: "Your crypto total", text: "What all your coins are worth right now, and how they split between them. Click a coin to focus the page on it.",
       none: `Once you add a wallet${CA ? "" : " or connect Coinbase"}, Home opens with what all your coins are worth and how they split between them.` },
     { part: "home", page: "/", at: "networth", title: "Net worth", text: "Crypto plus everything else: bank accounts, investments, property, metals, minus what you owe. Open a line to see what's in it.",
@@ -40,6 +40,13 @@
     { part: "accounts", page: "/accounts", at: "excel", tab: "accounts", title: "Files and Excel", text: "Import a bank download or a spreadsheet you already keep. You can also link an Excel workbook, or export everything to one." },
     { part: "accounts", page: "/accounts", at: "metals", tab: "metals", title: "Metals", text: "Your gold, silver, platinum and palladium, valued at the current price. Record what you paid, where each piece is stored, and print a count sheet." },
 
+    { part: "estate", page: "/real-estate", at: "re-hero", title: "Real estate", text: "What a home is worth against what you owe on it. With more than one property, pick one at the top.",
+      none: "Add a home here to see what it's worth, what you still owe, and what it costs you each year." },
+    { part: "estate", page: "/real-estate", at: "re-loan", title: "The mortgage", text: "Link the loan to see its payoff date, how each payment splits, and what paying more would save.",
+      none: "Link a home's mortgage to see its payoff date, how each payment splits, and what paying more would save." },
+    { part: "estate", page: "/real-estate", at: "re-costs", title: "What it costs", text: "Interest, property tax, insurance and dues, by month and by year.",
+      none: "Each home also gets its yearly cost: interest, property tax, insurance and dues." },
+
     { part: "spending", page: "/spending", at: "spending-tiles", tab: "report", title: "Spending", text: "Income, spending and what's left for the period you pick, compared with an earlier one.",
       none: "Once you have transactions, this page shows income, spending and what's left, compared with an earlier period." },
     { part: "spending", page: "/spending", at: "spending-where", tab: "report", title: "Where it went", text: "Spending by category. Open one to see its parts, and click through to the exact transactions behind a number.",
@@ -56,7 +63,7 @@
       none: "Every sale is listed with the purchases it used, and anything with no purchase cost on record is pointed out." },
     { part: "tax", us: true, page: "/tax", at: "tax-export", title: "Hand it over", text: "Export the year for your CPA, or open the printable report." },
 
-    { part: "settings", page: "/", at: "set-nav", open: "ledger", title: "Settings", text: `Wallets${CA ? "" : ", Coinbase keys"}, properties, metals storage and your country are all here. Keys are saved in this computer's own key store and never shown again.` },
+    { part: "settings", page: "/", at: "set-nav", open: "ledger", title: "Settings", text: `Wallets${CA ? "" : ", Coinbase keys"}, metals storage and your country are all here. Keys are saved in this computer's own key store and never shown again.` },
     { part: "settings", page: "/", at: "set-body", open: "ownership", title: "Ownership", text: "Add a business with your percentage, then say which accounts belong to it, or aren't yours at all. That's what the All, Mine and Entity views use." },
     { part: "settings", page: "/", at: "set-body", open: "plugins", title: "Plugins", text: "Optional extras, all off by default: bank connections through Plaid, help with imports, and using Coldbook from your phone. Each one says what it shares before you turn it on." },
     // On: the Ask button itself. Off (or not shown on this phone): its switch among the plugins.

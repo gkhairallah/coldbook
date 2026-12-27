@@ -38,13 +38,14 @@ data/backups/            Reset backups and weekly automatic backups (app/service
 **Purpose:** The whole user interface, served by the same server.
 **Technology:** Server-rendered Jinja2 templates (`app/templates/`) enhanced with Alpine.js components and htmx (`app/static/js/`), styled by a committed, prebuilt Tailwind build (`app/static/css/app.css`) plus hand-written rules. Installable as a PWA (`manifest.json`, `sw.js`).
 **Responsibilities:**
-- Pages: dashboard (`index.html`), Accounts (`accounts.html`), Spending, Performance, Taxes (`tax.html`, printable `tax_report.html`), login and first-run disclaimer, in-app Help (`_help.html`)
+- Pages: dashboard (`index.html`), Accounts (`accounts.html`), Real estate (`real_estate.html`), Spending, Performance, Taxes (`tax.html`, printable `tax_report.html`), login and first-run disclaimer, in-app Help (`_help.html`)
 - Dark (default) and light themes (`theme.js` sets `html.light` before paint); phone layout with a bottom tab bar (`_mnav.html`, `mobile-nav.js`)
 - Never holds secrets: key fields are write-only, the page only sees fingerprints and labels
 
 **Key Components:**
 - `app.js` — dashboard, Settings, sync polling; `trade.js` — buys, recurring buys, sends, moves
 - `accounts.js`, `import-wizard.js`, `pickers.js`, `pills.js` — Accounts page, import wizard, category and tag pickers
+- `real-estate.js` — Real estate page: one property at a time; `loan.js` with `_loan_parts.html` — a loan's form, charts and analysis, shared with the account panel
 - `spending.js`, `performance.js`, `tax.js` — report pages; `lock.js`, `login.js`, `webauthn.js`, `security.js` — login lock and passkeys
 - `setup.js` (`/setup`, first-run setup guide; saves through the same routes as Settings and Accounts), `tour.js` — the guided tour, whose steps point at `data-tour` anchors in the templates
 - `_asset_version()` in `app/api/routes.py` — cache-busting version for every static file

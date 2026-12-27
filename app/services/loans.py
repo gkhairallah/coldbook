@@ -281,11 +281,14 @@ def _home(s: Session, t: LoanTerms, balance: float, line: list[tuple[date, float
     out = {"id": p.id, "label": p.label, "value": value, "method": v["method"], "range": v["range"]}
     if not value:
         return out
-    others = 0.0  # a second mortgage or credit line on the same home
+    others, escrow = 0.0, t.escrow  # a second mortgage or credit line on the same home
     for o in s.exec(select(LoanTerms).where(LoanTerms.property_id == p.id, LoanTerms.ref != t.ref)).all():
         acct = _account_of(s, o.ref)
         if acct is not None and not acct.closed:
-            others += max(0.0, book.account_view(s, acct)["balance"])
+            owes_too = max(0.0, book.account_view(s, acct)["balance"])
+            others += owes_too
+            interest = round(interest + owes_too * monthly_rate(o.rate_pct, o.compounding), 2)
+            escrow += o.escrow if owes_too else 0.0
     owed = balance + others
     out.update(equity=round(value - owed, 2), ltv=round(owed / value * 100, 1), other_loans=round(others, 2))
     out["marks"] = []
@@ -298,7 +301,7 @@ def _home(s: Session, t: LoanTerms, balance: float, line: list[tuple[date, float
         out["from"] = {"down": round(p.purchase_price - t.original, 2), "paid": round(t.original - balance, 2),
                        "market": round(value - p.purchase_price, 2), "price": p.purchase_price}
     c = home_costs.view(s, p)
-    out["costs"] = c | {"now": home_costs.monthly(c, t.escrow, interest, value)}
+    out["costs"] = c | {"now": home_costs.monthly(c, escrow, interest, value)}
     # The whole picture since the home was bought: only when this loan is the one that bought it.
     bought = home_costs.since(p, c, book.today())
     if "from" in out and so_far["from_start"] and bought and bought["tax"] and abs((t.first_payment - p.purchase_date).days) <= 120:
@@ -313,6 +316,27 @@ def _home(s: Session, t: LoanTerms, balance: float, line: list[tuple[date, float
             rows.append({"date": x["day"], "home": x["full_value_usd"], "loan": round(owes, 2)})
     out["history"] = _thin(rows)
     return out
+
+
+def accounts(s: Session) -> list[dict]:
+    """The open loan accounts and the home each one pays for (None = no home chosen, or no details entered)."""
+    terms = {t.ref: t for t in s.exec(select(LoanTerms)).all()}
+    out = []
+    for a in s.exec(select(LedgerAccount).where(LedgerAccount.category == CATEGORY, LedgerAccount.closed == False)  # noqa: E712
+                    .order_by(LedgerAccount.name)).all():
+        t = terms.get(book.own_key(a))
+        out.append({"id": a.id, "name": a.name, "institution": a.institution, "currency": a.currency,
+                    "balance": book.account_view(s, a)["balance"], "has_terms": t is not None,
+                    "property_id": t.property_id if t else None})
+    return out
+
+
+def home_values(s: Session, pid: int) -> list[dict]:
+    """A property's recorded value by day, thinned for a chart."""
+    from app.services import history
+
+    hist = history.item_series(s, "property", f"property:{pid}")
+    return _thin([{"date": x["day"], "home": x["full_value_usd"]} for x in (hist or {}).get("points", [])])
 
 
 def _account_of(s: Session, ref: str) -> LedgerAccount | None:
