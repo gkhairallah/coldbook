@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Coldbook: your crypto and net worth, kept on your own computer</title>
-<meta name="description" content="Coldbook is a free, open-source app that tracks your hardware wallets, Coinbase, net worth, spending, budgets and crypto taxes on your own computer. No account, no cloud, keys stay in your system keychain.">
+<meta name="description" content="Coldbook is a free, open-source app that tracks your hardware wallets, Coinbase, net worth, home and mortgage, spending, budgets and crypto taxes on your own computer. No account, no cloud, keys stay in your system keychain.">
 <meta name="theme-color" content="#1d4630">
 <link rel="icon" href="/icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
@@ -49,7 +49,7 @@
       <a class="btn btn-ink" href="/download">Download Coldbook</a>
       <a class="btn btn-line" href="https://github.com/gkhairallah/coldbook">Read the source</a>
     </div>
-    <p class="terms">Version 0.19.1 for macOS and Windows 10/11. MIT license, free forever.</p>
+    <p class="terms">Version 0.25.0 for macOS and Windows 10/11. MIT license, free forever.</p>
   </div>
 
   <figure class="book" aria-labelledby="book-cap">
@@ -99,7 +99,7 @@
     <ol class="entries">
       <li class="entry" data-shot="/img/wallets.webp" data-alt="Coin cards listing every wallet and Coinbase portfolio that holds Bitcoin, XRP, Ethereum, Solana and Litecoin, with balances in coin and dollars." data-cap="Each coin lists every wallet and portfolio that holds it.">
         <h3>Hardware wallets, read-only</h3>
-        <p>Bitcoin and Litecoin from your extended public key, with Legacy, SegWit, Native SegWit and Taproot found for you. Ethereum, Solana and XRP by address. Coldbook only ever sees public keys, so it can show balances but can never move a coin.</p>
+        <p>Bitcoin and Litecoin from your extended public key, with Legacy, SegWit, Native SegWit and Taproot found for you. Ethereum, Solana and XRP by address. Coldbook only ever sees public keys, so it can show balances but can never move a coin. USDT and USDC on your Ledger's Ethereum accounts are read too, and count as cash.</p>
         <figure class="plate inline"><img src="/img/wallets.webp" width="1800" height="1421" loading="lazy" alt="Coin cards listing every wallet and Coinbase portfolio that holds Bitcoin, XRP, Ethereum, Solana and Litecoin, with balances in coin and dollars."><figcaption>Each coin lists every wallet and portfolio that holds it.</figcaption></figure>
       </li>
       <li class="entry" data-shot="/img/coinbase.webp" data-alt="The Coinbase panel on the Recurring tab, listing weekly Bitcoin and Ethereum buys with their next run date, past runs and amount filled." data-cap="Recurring buys, each with its schedule and history.">
@@ -109,8 +109,23 @@
       </li>
       <li class="entry" data-shot="/img/networth.webp" data-alt="Net worth settings listing bank, brokerage, retirement, card and loan accounts with a switch to count each one." data-cap="Choose which accounts count toward net worth.">
         <h3>Net worth</h3>
-        <p>Bank, card and loan balances, entered by hand, read from Copilot Money with an optional Mac plugin, or linked through your own Plaid account. Homes are valued from your own estimate or a house-price index, and gold and silver at spot.</p>
+        <p>Bank, card and loan balances, entered by hand, read from Copilot Money with an optional Mac plugin, or linked through your own Plaid account. Homes count at your own estimates or a house-price index, and gold and silver at spot.</p>
         <figure class="plate inline"><img src="/img/networth.webp" width="1800" height="1421" loading="lazy" alt="Net worth settings listing bank, brokerage, retirement, card and loan accounts with a switch to count each one."><figcaption>Choose which accounts count toward net worth.</figcaption></figure>
+      </li>
+      <li class="entry" data-shot="/img/estate-light.webp" data-alt="The Real estate page for a sample home: $389,756 in equity on a home worth $708,500, a chart of its value above the loan since December 2023, and the mortgage payoff date of September 2046." data-cap="Value, loan and equity on one page.">
+        <h3>Your home, and what is really yours</h3>
+        <p>Each property gets its own view: what it's worth, what you still owe and the equity in between, charted over time. The value is the middle of the estimates you switch on, such as an appraisal, your own figure or RentCast with your own key. With more than one property, pick one at the top. A home can have several loans, or none.</p>
+        <figure class="plate inline"><img src="/img/estate-light.webp" width="1800" height="1421" loading="lazy" alt="The Real estate page for a sample home: $389,756 in equity on a home worth $708,500, a chart of its value above the loan since December 2023, and the mortgage payoff date of September 2046."><figcaption>Value, loan and equity on one page.</figcaption></figure>
+      </li>
+      <li class="entry" data-shot="/img/payoff-light.webp" data-alt="The payoff view of a sample mortgage: paid off in September 2046, a chart of the balance against its original schedule, and a What if you paid more? box where $500 extra a month ends it in July 2042 with $35,481 less in interest." data-cap="Try a bigger payment before you make it.">
+        <h3>The mortgage, through to the end</h3>
+        <p>Add the rate and your payment to see the payoff date, the interest still to come and how your next payment splits. Then try paying more: a larger monthly extra or a single payment shows the new date and the interest it saves, and nothing is saved or paid. It works for car loans and other loans too, on the Accounts page.</p>
+        <figure class="plate inline"><img src="/img/payoff-light.webp" width="1800" height="1421" loading="lazy" alt="The payoff view of a sample mortgage: paid off in September 2046, a chart of the balance against its original schedule, and a What if you paid more? box where $500 extra a month ends it in July 2042 with $35,481 less in interest."><figcaption>Try a bigger payment before you make it.</figcaption></figure>
+      </li>
+      <li class="entry" data-shot="/img/homecost-light.webp" data-alt="The cost of owning a sample home: $1,714 a month across loan interest, property tax, insurance and HOA dues, beside property tax bills by year, principal and interest by year, and where the equity came from." data-cap="The part of owning that doesn't come back as equity.">
+        <h3>What the home costs you</h3>
+        <p>Interest, property tax, insurance and HOA dues, added up by the month. Coldbook finds property tax and insurance payments among your transactions, takes bills you type in, and can look up past US tax bills with a RentCast key. It also shows where your equity came from: the down payment, your payments and the market.</p>
+        <figure class="plate inline"><img src="/img/homecost-light.webp" width="1800" height="1421" loading="lazy" alt="The cost of owning a sample home: $1,714 a month across loan interest, property tax, insurance and HOA dues, beside property tax bills by year, principal and interest by year, and where the equity came from."><figcaption>The part of owning that doesn't come back as equity.</figcaption></figure>
       </li>
       <li class="entry" data-shot="/img/metals-light.webp" data-alt="The Metals tab: $62,713 in coins and bars, with the melt value and gain above an inventory of Gold Eagles, Maple Leafs, gold bars, two graded 1904 Double Eagles, Silver Eagles and silver bars." data-cap="Coins and bars, with graded coins listed one by one.">
         <h3>Gold and silver, piece by piece</h3>
@@ -167,10 +182,10 @@
         <p>An optional plugin adds an Ask button to every page. Ask what you spent most on last month or which lots turn long term soon, and Anthropic's Claude answers from Coldbook's own figures. It can only read, never change, buy or send. Each answer shows what was looked up, what it cost and exactly what was sent. You use your own Anthropic account, with a monthly spending cap you set.</p>
         <figure class="plate inline"><img src="/img/ask-light.webp" width="1800" height="1421" loading="lazy" alt="The Ask Coldbook panel beside the Performance page, answering What moved my net worth this month? with a table of the change, gainers and losers. A note says demo answers are scripted from the sample data."><figcaption>A demo answer, scripted from the sample data.</figcaption></figure>
       </li>
-      <li class="entry" data-shot="/img/phone.webp" data-alt="Three phone screens on sample data: the Coldbook dashboard with $217,100 in crypto, the Spending page for this month, and Performance with a net worth of $1,657,302, each with a labeled tab bar at the bottom." data-cap="Made for phones, with a tab bar at the bottom.">
+      <li class="entry" data-shot="/img/phone.webp" data-alt="Three phone screens on sample data: the Coldbook dashboard with $217,100 in crypto, the Real estate page with $389,756 in equity, and Performance with a net worth of $1,657,302, each with a labeled tab bar at the bottom." data-cap="Made for phones, with a tab bar at the bottom.">
         <h3>On your phone, privately</h3>
         <p>Open your book from your iPhone or Android phone, at home or away, through <a href="https://tailscale.com">Tailscale</a>, a free private network between your own devices. Coldbook still runs only on your computer; the installer or one switch in Settings sets it up and shows QR codes for the phone. Only your own devices can reach it, it still asks for your password, and it never goes on the public internet.</p>
-        <figure class="plate inline"><img src="/img/phone.webp" width="1800" height="1421" loading="lazy" alt="Three phone screens on sample data: the Coldbook dashboard with $217,100 in crypto, the Spending page for this month, and Performance with a net worth of $1,657,302, each with a labeled tab bar at the bottom."><figcaption>Made for phones, with a tab bar at the bottom.</figcaption></figure>
+        <figure class="plate inline"><img src="/img/phone.webp" width="1800" height="1421" loading="lazy" alt="Three phone screens on sample data: the Coldbook dashboard with $217,100 in crypto, the Real estate page with $389,756 in equity, and Performance with a net worth of $1,657,302, each with a labeled tab bar at the bottom."><figcaption>Made for phones, with a tab bar at the bottom.</figcaption></figure>
       </li>
       <li class="entry" data-shot="/img/mine.webp" data-alt="The dashboard in Mine view: $152,086 in crypto and a net worth of $1,398,048, with Acme LLC counted at 50 percent." data-cap="Mine view counts a half-owned company at half.">
         <h3>Ownership</h3>
@@ -215,6 +230,7 @@
         <li>Balances, transactions, history, cost basis and tax records</li>
         <li>Spreadsheets and bank downloads you import or link, which are read where they sit</li>
         <li>Your password and passkeys</li>
+        <li>What you write for an emergency packet, encrypted with a password of its own</li>
         <li>Backups, in the app's own backups folder</li>
       </ul>
     </div>
@@ -225,7 +241,7 @@
         <li>Price and exchange rate requests, which carry no account details</li>
         <li>A daily request to GitHub for the latest version number, which you can turn off, and the download when you press Update now</li>
         <li>Calls to your own Coinbase account, signed with your key</li>
-        <li>An address lookup for a home value, only if you add a RentCast key</li>
+        <li>A home's address, to look up its value and property tax record, only if you add a RentCast key</li>
         <li>Sample rows of a spreadsheet to Anthropic, only if you turn on the import helper and add your own key, with amounts and names masked by default</li>
         <li>Your question and the figures needed to answer it, to Anthropic, only if you turn on Ask Coldbook; keys, wallet addresses and transaction hashes are never included</li>
         <li>A graded coin's certificate number, or its coin number and grade, to PCGS, only if you add a PCGS token</li>
@@ -253,6 +269,21 @@
     <img src="/img/send.webp" width="920" height="1460" loading="lazy" alt="The Send form: coins can only be sent from Coinbase to the user's own Ledger receive address, with the daily send limit shown under the amount.">
     <figcaption>Sending goes to your own Ledger address, inside your limits.</figcaption>
   </figure>
+</section>
+
+<section id="emergency" class="sheet">
+  <h2>If someone else has to take over</h2>
+  <p class="intro">Your book is only yours, which is a problem on the day you can't open it. An optional plugin prepares an emergency packet for someone you trust.</p>
+  <ol class="steps">
+    <li><span>Write down what they would need: what to do first, who to call, how to get in, and where the hardware wallet and papers are. The account list starts from what Coldbook already knows, without amounts.</span></li>
+    <li><span>Coldbook turns it into one encrypted file and three codes. One goes on a printed card, one in a safe place, and one in an email you set up to go out if you go silent. <b>Any two codes open it. One alone opens nothing.</b></span></li>
+    <li><span>They open the file in a web browser on a computer, without the internet and without Coldbook. Home reminds you when the packet is out of date.</span></li>
+  </ol>
+  <div class="pair">
+    <figure class="plate"><img src="/img/emergency-light.webp" width="1800" height="1421" loading="lazy" alt="The Emergency packet page with sample data: four steps, write it, make the packet, share out three codes and rehearse, above notes for the first day, the first week and the first months."><figcaption>You write it in your own words, with a starting text to change.</figcaption></figure>
+    <figure class="plate"><img src="/img/packet-light.webp" width="1800" height="1420" loading="lazy" alt="An opened practice packet from Jane in a web browser, with buttons to show all passwords and to print, then what to read first and what to do in the first week."><figcaption>What they see after two codes. This one is a practice packet.</figcaption></figure>
+  </div>
+  <p class="aside">Coldbook refuses recovery words here too: write where they are, never what they say. The packet has only been tested in Chromium, the engine behind Chrome and Edge, so make a practice packet with made-up contents and let them open it on their own computer first.</p>
 </section>
 
 <section id="install" class="sheet">
