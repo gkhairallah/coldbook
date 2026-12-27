@@ -13,6 +13,16 @@ ROOT = Path(__file__).resolve().parent.parent
 
 RELEASES: list[dict] = [
     {
+        "version": "0.25.2",
+        "build": 76,
+        "date": "2026-12-27",
+        "title": "The top menu keeps its labels on Home",
+        "highlights": [],
+        "fixes": [
+            "On Home, the names in the top menu disappeared and only the icons were left. They now stay, the same as on every other page. To make room, Sync now shows as its icon when space is short.",
+        ],
+    },
+    {
         "version": "0.25.1",
         "build": 75,
         "date": "2026-12-26",
