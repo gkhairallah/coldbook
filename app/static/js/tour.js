@@ -66,6 +66,8 @@
     { part: "settings", page: "/", at: "set-nav", open: "ledger", title: "Settings", text: `Wallets${CA ? "" : ", Coinbase keys"}, metals storage and your country are all here. Keys are saved in this computer's own key store and never shown again.` },
     { part: "settings", page: "/", at: "set-body", open: "ownership", title: "Ownership", text: "Add a business with your percentage, then say which accounts belong to it, or aren't yours at all. That's what the All, Mine and Entity views use." },
     { part: "settings", page: "/", at: "set-body", open: "plugins", title: "Plugins", text: "Optional extras, all off by default: bank connections through Plaid, help with imports, and using Coldbook from your phone. Each one says what it shares before you turn it on." },
+    { part: "settings", page: "/", at: "em-plugin", open: "plugins", title: "Emergency packet", text: "One of the plugins. It prepares an encrypted file for someone you trust, in case you can't act yourself. Any two of three codes open it, in any web browser.",
+      none: "One of the plugins prepares an encrypted file for someone you trust, in case you can't act yourself." },
     // On: the Ask button itself. Off (or not shown on this phone): its switch among the plugins.
     ASK ? { part: "settings", page: "/", at: "ask", title: "Ask Coldbook", text: ASK_TEXT }
       : { part: "settings", page: "/", at: "ask-plugin", open: "plugins", title: "Ask Coldbook", text: `${ASK_TEXT} It's off until you turn it on here.` },

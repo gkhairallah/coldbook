@@ -1,0 +1,276 @@
+{#- Emergency packet plugin (app/plugins/emergency, static/js/emergency.js): write it, make the file, print the codes. -#}
+{% macro field(label, model, ph="", type="text", max=200) %}<label class="ac-field"><span class="ac-label">{{ label }}</span><input class="input ac-input" type="{{ type }}" x-model="{{ model }}" placeholder="{{ ph }}" maxlength="{{ max }}" autocomplete="off" spellcheck="false"></label>{% endmacro %}
+{% macro area(label, model, ph="", rows=2) %}<label class="ac-field em-wide"><span class="ac-label">{{ label }}</span><textarea class="input em-area" rows="{{ rows }}" x-model="{{ model }}" placeholder="{{ ph }}" maxlength="5000"></textarea></label>{% endmacro %}
+{% macro remove(list, row, what) %}<button type="button" class="btn btn-ghost !h-8 em-del" @click="drop('{{ list }}', {{ row }})" aria-label="Remove this {{ what }}">Remove</button>{% endmacro %}
+<!doctype html>
+<html lang="en" data-region="{{ R.code }}" data-cur="{{ R.cur }}" data-demo="{{ '1' if DEMO.ACTIVE else '' }}">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Emergency packet · Coldbook</title>
+  <meta name="theme-color" content="#0a0a0c">
+  <meta name="color-scheme" content="dark">
+  <link rel="manifest" href="/manifest.json">
+  <link rel="icon" href="/static/icons/icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/static/css/app.css?v={{ v }}">
+  <script src="/static/js/theme.js?v={{ v }}"></script>
+  <script src="/static/js/mobile-nav.js?v={{ v }}" defer></script>
+  <script src="/static/js/tour.js?v={{ v }}" defer></script>
+  <script src="/static/js/webauthn.js?v={{ v }}" defer></script>
+  <script src="/static/js/lock.js?v={{ v }}" defer></script>
+  <script src="/static/js/motion.js?v={{ v }}" defer></script>
+  <script src="/static/js/emergency-match.js?v={{ v }}" defer></script>
+  <script src="/static/js/emergency.js?v={{ v }}" defer></script>
+  <script src="/static/vendor/alpine.min.js" defer></script>
+</head>
+<body class="antialiased page-emergency" x-data="emergency">
+  <div class="glow-bg"></div>
+  <div class="progress-bar" x-show="loading || busy" x-cloak></div>
+
+  <div class="relative z-10 mx-auto max-w-[1120px] px-5 sm:px-8 pb-24 em-screen">
+    {% set nav_active = "emergency" %}{% set nav_help = "security" %}{% include "_topnav.html" %}
+    <header class="tax-head pt-6 pb-8">
+      <div class="flex flex-wrap items-center justify-between gap-4">
+        <div class="flex items-center gap-3 enter" style="--i:0">
+          <div class="leading-tight">
+            <div class="page-title text-[15px] font-semibold tracking-tight">Emergency packet</div>
+            <div class="page-sub m-hide text-[12px] text-fg-3">What someone you trust needs if you can't act</div>
+          </div>
+          {% if DEMO.ACTIVE %}<a class="m-only demo-badge" href="/#settings/demo" title="You're looking at made-up sample data, not your own">Demo data</a>{% endif %}
+        </div>
+        <div class="flex flex-wrap items-center gap-2" x-show="doc" x-cloak>
+          <span class="text-[12.5px]" :class="saveErr ? 'text-danger' : 'text-fg-3'" x-text="saveState" role="status"></span>
+          <button type="button" class="btn btn-ghost" x-show="!demo" @click="shut()">Close</button>
+        </div>
+      </div>
+    </header>
+
+    <template x-if="error"><div class="card p-6 mb-5 text-[14px] text-danger" x-text="error"></div></template>
+    <template x-if="loading"><div class="card p-7 sm:p-8"><div class="skeleton h-4 w-24 mb-6"></div><div class="skeleton h-14 w-72"></div></div></template>
+
+    <!-- Set up, or enter the emergency password -->
+    <template x-if="st && !doc && !loading">
+      <form class="card re-card em-gate" @submit.prevent="submitPw()" autocomplete="off">
+        <h2 class="text-2xl font-semibold tracking-tight" x-text="st.exists ? 'Enter the emergency password' : 'Choose an emergency password'"></h2>
+        <p class="em-p" x-show="!st.exists">It encrypts what you write here, separately from your Coldbook sign-in. It can't be reset. If you forget it, what you wrote is gone, though packets you already made still open with their codes. Keep it in your password manager.</p>
+        <label class="ac-field"><span class="ac-label">Emergency password</span><input class="input ac-input" type="password" x-model="pw" minlength="1" maxlength="500" :autocomplete="st.exists ? 'current-password' : 'new-password'" required x-init="$el.focus()"></label>
+        <label class="ac-field" x-show="!st.exists"><span class="ac-label">The same password again</span><input class="input ac-input" type="password" x-model="pw2" maxlength="500" autocomplete="new-password"></label>
+        <p class="text-[12px] text-fg-3" x-show="!st.exists">At least 12 characters. A few unrelated words work well.</p>
+        <div class="ac-form-foot"><span class="ac-err" x-show="pwErr" x-text="pwErr" role="alert"></span><button class="btn btn-primary" :disabled="busy || !pw" x-text="st.exists ? 'Open' : 'Start'"></button></div>
+        <details class="em-more" x-show="st.exists"><summary>Forgot it?</summary>
+          <p class="em-p">It can't be recovered. If you have a packet and two of its codes, open the packet and copy from it. Then erase this copy and start again.</p>
+          <button type="button" class="btn btn-ghost !h-8 !text-danger" @click="confirm === 'erase' ? erase() : confirm = 'erase'" x-text="confirm === 'erase' ? 'Yes, erase it for good' : 'Erase and start again'"></button>
+        </details>
+      </form>
+    </template>
+
+    <template x-if="doc">
+      <div class="re-page">
+        <template x-if="saveErr"><div class="legal-note warn" role="alert"><span x-text="saveErr"></span></div></template>
+
+        <section class="card re-card">
+          <div class="em-head"><h2 class="ln-h">How it works</h2></div>
+          <ol class="em-steps">
+            <li><b>Write it</b><span>First steps, accounts, how to get in, who to call.</span></li>
+            <li><b>Make the packet</b><span>One encrypted file. Copies can sit anywhere, because nobody can read it without two codes.</span></li>
+            <li><b>Share out three codes</b><span>A on a card, B in a safe place, C in an email that goes out if you go silent. Any two open it.</span></li>
+            <li><b>Rehearse</b><span>Open a practice packet together once a year.</span></li>
+          </ol>
+          <div class="ac-inline-grid re-gap">
+            {{ field("Your name", "doc.owner", "Jane") }}
+            {{ field("Who it's for", "doc.reader", "Sam") }}
+          </div>
+        </section>
+
+        <section class="card re-card">
+          <h2 class="ln-h">Read this first</h2>
+          <p class="em-p">In your own words. This is the page they will read on a very bad day, so keep it short. The starting text is only a suggestion.</p>
+          <div class="em-grid">
+            {{ area("The first day", "doc.letter.first", "", 6) }}
+            {{ area("The first week", "doc.letter.week", "", 4) }}
+            {{ area("The first months", "doc.letter.month", "", 3) }}
+            {{ area("Please don't", "doc.letter.avoid", "", 3) }}
+          </div>
+        </section>
+
+        <section class="card re-card">
+          <h2 class="ln-h">People to call</h2>
+          <p class="em-p">Lawyer, accountant, insurance agent, business partner, and one friend who knows crypto.</p>
+          <template x-for="r in doc.people" :key="r._id">
+            <div class="em-row">
+              <div class="em-cells">
+                {{ field("Name", "r.name", "Alex Example") }}{{ field("Who they are", "r.role", "Lawyer") }}
+                {{ field("Phone", "r.phone") }}{{ field("Email", "r.email") }}
+                {{ area("Notes", "r.notes", "What they can help with", 1) }}
+              </div>{{ remove("people", "r", "person") }}
+            </div>
+          </template>
+          <button type="button" class="btn btn-ghost em-add" @click="add('people')">+ Add a person</button>
+        </section>
+
+        <section class="card re-card">
+          <h2 class="ln-h">How to get in</h2>
+          <p class="em-p">Only the few things that open everything else: your password manager, email, phone and computer. Other passwords stay in the password manager, where they are always current.</p>
+          <template x-for="r in doc.keys" :key="r._id">
+            <div class="em-row">
+              <div class="em-cells">
+                {{ field("What", "r.name", "Password manager") }}{{ field("User name", "r.username") }}
+                <label class="ac-field"><span class="ac-label">Password or code</span><span class="em-secret"><input class="input ac-input" :type="shown[r._id] ? 'text' : 'password'" x-model="r.secret" maxlength="500" autocomplete="new-password" spellcheck="false" data-1p-ignore data-lpignore="true"><button type="button" class="btn btn-ghost !h-8" @click="shown[r._id] = !shown[r._id]" x-text="shown[r._id] ? 'Hide' : 'Show'"></button></span></label>
+                {{ area("Notes", "r.notes", "Where the sign-in code arrives", 1) }}
+              </div>{{ remove("keys", "r", "entry") }}
+            </div>
+          </template>
+          <button type="button" class="btn btn-ghost em-add" @click="add('keys')">+ Add a way in</button>
+        </section>
+
+        <section class="card re-card">
+          <h2 class="ln-h">Hardware wallets, papers and safe places</h2>
+          <p class="legal-note warn"><span><strong>Write where they are, never what they say.</strong> Recovery words are refused here. Coldbook can't recognize a wallet passphrase, so please leave it out yourself. If a wallet uses one, say that the recovery words alone will open a wallet that looks empty.</span></p>
+          <template x-for="r in doc.places" :key="r._id">
+            <div class="em-row">
+              <div class="em-cells">
+                {{ field("What", "r.name", "Hardware wallet, recovery words, will…") }}{{ field("Where", "r.where", "Bank box, sealed envelope with…", "text", 5000) }}
+                {{ area("Notes", "r.notes", "", 1) }}
+              </div>{{ remove("places", "r", "place") }}
+            </div>
+          </template>
+          <button type="button" class="btn btn-ghost em-add" @click="add('places')">+ Add a place</button>
+        </section>
+
+        <section class="card re-card">
+          <div class="em-head"><h2 class="ln-h">Accounts</h2>
+            <button type="button" class="btn btn-ghost !h-8" x-show="missing().length" @click="fillIn()" x-text="`Add ${missing().length} from Coldbook`"></button></div>
+          <p class="em-p">Names, institutions and owners come from Coldbook, without amounts. Add the user name and what to do, such as who to ask for or whether they are already on the account.</p>
+          <p class="text-[12.5px] text-fg-3" x-show="unfinished()" x-text="`${unfinished()} without a user name or a note yet`"></p>
+          <div class="em-accts">
+            <template x-for="r in doc.accounts" :key="r._id">
+              <div class="em-acct" :class="openAcct === r._id && 'is-open'">
+                <button type="button" class="em-acct-h" @click="openAcct = openAcct === r._id ? null : r._id" :aria-expanded="openAcct === r._id ? 'true' : 'false'">
+                  <span class="em-acct-n"><b x-text="r.name || 'New account'"></b><small x-text="[r.institution, r.kind, r.owner].filter(Boolean).join(' · ')"></small></span>
+                  <span class="pill bg-white/5 text-fg-3" x-text="r.username || r.notes ? 'Filled in' : 'To do'"></span>
+                </button>
+                <template x-if="openAcct === r._id">
+                  <div class="em-row is-in">
+                    <div class="em-cells">
+                      {{ field("Name", "r.name") }}{{ field("Institution", "r.institution") }}
+                      {{ field("Type", "r.kind") }}{{ field("Belongs to", "r.owner", "You, joint, or a business") }}
+                      {{ field("User name", "r.username") }}
+                      {{ area("What to do", "r.notes", "Ask for the estates team. You're already on this account.", 2) }}
+                    </div>{{ remove("accounts", "r", "account") }}
+                  </div>
+                </template>
+              </div>
+            </template>
+          </div>
+          <button type="button" class="btn btn-ghost em-add" @click="add('accounts')">+ Add an account</button>
+        </section>
+
+        <section class="card re-card">
+          <h2 class="ln-h">Personal questions</h2>
+          <p class="em-p">Optional, and asked after the codes. The codes are the lock. Questions are a last check that it's really them, so after three tries the packet opens anyway, because a forgotten answer shouldn't shut them out. Spelling doesn't have to match, and Arabic in Latin letters works too.</p>
+          <template x-for="r in doc.questions" :key="r._id">
+            <div class="em-row">
+              <div class="em-cells">
+                {{ area("Question", "r.q", "Something only the two of you know", 1) }}
+                <div class="ac-field em-wide"><span class="ac-label">Accepted answers</span>
+                  <template x-for="(a, i) in r.answers" :key="i"><span class="em-secret"><input class="input ac-input" x-model="r.answers[i]" maxlength="200" :aria-label="'Accepted answer ' + (i + 1)" autocomplete="off" spellcheck="false"><button type="button" class="btn btn-ghost !h-8" x-show="r.answers.length > 1" @click="r.answers.splice(i, 1)" :aria-label="'Remove answer ' + (i + 1)">Remove</button></span></template>
+                  <button type="button" class="btn btn-ghost !h-8 em-start" x-show="r.answers.length < 12" @click="r.answers.push('')">+ Another way to say it</button></div>
+                {{ field("Hint after a wrong answer", "r.hint", "Optional") }}
+                <label class="ac-field"><span class="ac-label">Try an answer <span class="text-fg-3 font-normal">(not saved)</span></span><input class="input ac-input" x-model="tries[r._id]" autocomplete="off" spellcheck="false">
+                  <span class="text-[12px]" :class="tried(r) === 'yes' ? 'text-in' : 'text-fg-3'" x-text="tried(r) === 'yes' ? 'Accepted' : tried(r) === 'no' ? 'Not accepted' : ''" role="status"></span></label>
+              </div>{{ remove("questions", "r", "question") }}
+            </div>
+          </template>
+          <div class="em-foot">
+            <button type="button" class="btn btn-ghost em-add" x-show="doc.questions.length < 8" @click="add('questions')">+ Add a question</button>
+            <label class="em-need" x-show="asked().length > 1">Right answers needed
+              <select class="input ac-input" x-model.number="doc.need"><option value="0">All</option><template x-for="n in asked().length - 1" :key="n"><option :value="n" :selected="doc.need === n" x-text="n"></option></template></select></label>
+          </div>
+        </section>
+
+        <section class="card re-card">
+          <h2 class="ln-h">Make the packet</h2>
+          <p class="em-p" x-show="st.packet_made" x-text="`Last made ${date(st.packet_made)}. ${st.reason || 'Nothing has changed since.'}`"></p>
+          {{ area("Where the copies will be", "doc.packet_at", "A USB stick in the desk, and an email from me", 1) }}
+          <p class="em-p">Put this file in two or three places they can reach, and replace the old copies. Your codes stay the same, so the cards and the email still work. It opens on a computer, not in a phone's preview.</p>
+          <div class="em-foot"><button type="button" class="btn btn-primary" :disabled="busy || demo" @click="make()">Make the packet</button></div>
+        </section>
+
+        <section class="card re-card">
+          <div class="em-head"><h2 class="ln-h">The three codes</h2>
+            <button type="button" class="btn btn-ghost !h-8" @click="showCodes = !showCodes" x-text="showCodes ? 'Hide codes' : 'Show codes'"></button></div>
+          <div class="em-codes">
+            <div><b>Code A: their card</b><span>Give it to them now. It's useless alone.</span><code x-text="showCodes ? codes.A : 'A-••••-••••-••••-••••-••••-••••-••••'"></code>
+              <button type="button" class="btn btn-ghost !h-8" @click="print('A')">Print card A</button></div>
+            <div><b>Code B: the safe place</b><span>Somewhere they can reach without you, away from card A.</span><code x-text="showCodes ? codes.B : 'B-••••-••••-••••-••••-••••-••••-••••'"></code>
+              <button type="button" class="btn btn-ghost !h-8" @click="print('B')">Print card B</button></div>
+            <div><b>Code C: the email</b><span>Google sends it if you stop using your account.</span><code x-text="showCodes ? codes.C : 'C-••••-••••-••••-••••-••••-••••-••••'"></code>
+              <button type="button" class="btn btn-ghost !h-8" @click="copy(mail(), 'Email text')">Copy the email</button></div>
+          </div>
+          <details class="em-more"><summary>Set up the email with Google</summary>
+            <ol class="pl-steps">
+              <li>Sign in to Google and open <span class="font-mono">myaccount.google.com/inactive</span>.</li>
+              <li>Choose <b>3 months</b>, and check that your phone number and recovery email are right. Google uses them to warn you first.</li>
+              <li>Add them as the person to notify. You don't have to share any Google data with them.</li>
+              <li>Paste the email text above as the message, with a subject they will recognize.</li>
+              <li>Tell them today that this email exists, and that it has no links.</li>
+            </ol>
+          </details>
+          <details class="em-more"><summary>A card was lost, or you changed your mind about someone</summary>
+            <p class="em-p">Make new codes, print new cards, change the Google message, and make a new packet. Then destroy every old copy, because an old packet still opens with its old codes. If someone could have both, change the passwords in it too.</p>
+            <button type="button" class="btn btn-ghost !h-8" :class="confirm === 'codes' && '!text-danger'" :disabled="busy || demo" @click="confirm === 'codes' ? newCodes() : confirm = 'codes'" x-text="confirm === 'codes' ? 'Yes, make new codes' : 'Make new codes'"></button>
+          </details>
+        </section>
+
+        <section class="card re-card">
+          <h2 class="ln-h">Rehearse it</h2>
+          <p class="em-p">This makes a packet with made-up contents and its own two codes. Let them open it on their own computer while you only watch. Whatever they get stuck on is what to fix.</p>
+          <div class="em-foot"><button type="button" class="btn btn-ghost em-line" :disabled="busy" @click="makePractice()">Make a practice packet</button></div>
+          <template x-if="practice"><div class="em-codes is-two">
+            <div><b>Practice code A</b><code x-text="practice.codes.A"></code></div><div><b>Practice code B</b><code x-text="practice.codes.B"></code></div>
+            <p class="em-p">The answer to its question is Lisbon. Try a wrong spelling too.</p></div></template>
+        </section>
+
+        <section class="card re-card" x-show="!demo">
+          <h2 class="ln-h">This computer's copy</h2>
+          <p class="em-p">What you write is encrypted in <span class="font-mono">data/emergency</span> and isn't part of Coldbook's backups. The packet is your backup of it.</p>
+          <template x-if="editPw">
+            <form class="em-cells" @submit.prevent="changePw()" autocomplete="off">
+              {{ field("Current emergency password", "editPw.old", "", "password", 500) }}{{ field("New one", "editPw.a", "", "password", 500) }}{{ field("New one again", "editPw.b", "", "password", 500) }}
+              <div class="ac-form-foot em-wide"><span class="ac-err" x-show="pwErr" x-text="pwErr" role="alert"></span><button type="button" class="btn btn-ghost" @click="editPw = null; pwErr = ''">Cancel</button><button class="btn btn-primary" :disabled="busy">Change</button></div>
+            </form>
+          </template>
+          <div class="em-foot" x-show="!editPw">
+            <button type="button" class="btn btn-ghost" @click="editPw = { old: '', a: '', b: '' }; pwErr = ''">Change the emergency password</button>
+            <button type="button" class="btn btn-ghost !text-danger" @click="confirm === 'erase' ? erase() : confirm = 'erase'" x-text="confirm === 'erase' ? 'Yes, erase it for good' : 'Erase it'"></button>
+          </div>
+        </section>
+      </div>
+    </template>
+  </div>
+
+  <!-- The printed card (nothing else prints) -->
+  <template x-if="doc && printing">
+    <div class="em-card">
+      <h1 x-text="'Code ' + printing"></h1>
+      <p x-show="printing === 'A'" x-text="`For ${hers()}. Keep this card somewhere safe that isn't the same place as code B.`"></p>
+      <p x-show="printing === 'B'">Keep this in the safe place, apart from code A.</p>
+      <div class="em-card-code" x-text="codes[printing]"></div>
+      <p>This code opens my emergency packet, together with one of the other two codes. Alone it opens nothing.</p>
+      <ol>
+        <li>Find the packet. <span x-text="doc.packet_at"></span></li>
+        <li>Copy the file to a computer and open it. It works without the internet.</li>
+        <li x-show="printing === 'A'">Type this code and code B from the safe place. If you can't reach the safe place, code C arrives by email after I've been silent for about three months.</li>
+        <li x-show="printing === 'B'">Type this code and code A from the card.</li>
+      </ol>
+      <p><b>Never type this code into a website, and never read it to anyone who calls or writes.</b></p>
+    </div>
+  </template>
+
+  <div class="ac-toast" aria-live="polite">
+    <div x-show="toast" x-cloak x-transition:enter="toast-enter" x-transition:enter-start="toast-from" x-transition:enter-end="toast-to"
+         x-transition:leave="toast-leave" x-transition:leave-start="toast-to" x-transition:leave-end="toast-from" x-text="toast"></div>
+  </div>
+  {% set m_active = "emergency" %}{% set m_help = "security" %}{% include "_mnav.html" %}
+</body>
+</html>

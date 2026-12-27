@@ -71,6 +71,18 @@ PLUGINS: dict[str, dict] = {
                    "affiliated with or endorsed by Plaid.",
         "platforms": ["mac", "windows", "linux"],
     },
+    "emergency": {
+        "name": "Emergency packet",
+        "summary": "Prepares what someone you trust would need if you couldn't act: first steps, your accounts, how to "
+                   "get in and who to call. It becomes one encrypted file that opens in any web browser with any two of "
+                   "three codes, without Coldbook or this computer.",
+        "warning": "What you write here can open your most important accounts. Coldbook keeps it encrypted with a "
+                   "password of its own, which can't be reset: if you forget it, you start again. Anyone who holds a "
+                   "copy of the file and two of the three codes can read it, and a copy you gave away can't be taken "
+                   "back, only replaced. Keep the codes apart. Never put recovery words or a wallet passphrase in it. "
+                   "It isn't a will or a power of attorney and gives nobody legal authority: ask a lawyer about those.",
+        "platforms": ["mac", "windows", "linux"],
+    },
     "phone_access": {
         "name": "Phone access",
         "summary": "Open Coldbook from your own iPhone or Android phone, wherever you are, through Tailscale: a "
@@ -104,6 +116,11 @@ def is_on(s: Session | None, pid: str) -> bool:
         from app.services import remote_access
 
         return remote_access.settings()["enabled"]
+    if pid == "emergency":  # demo mode shows it with made-up content
+        from app import demo
+
+        if demo.ACTIVE:
+            return True
     if s is None:
         from app.db import get_engine
 
@@ -169,7 +186,7 @@ def put_plugin(pid: str, body: Toggle, request: Request, s: Session = Depends(ge
         raise HTTPException(404, "No such plugin")
     if body.enabled and not body.acknowledged:
         raise HTTPException(400, "Read and accept the plugin's warning first.")
-    if pid in ("phone_access", "assistant") and body.enabled:  # opens a way in, or sends data out
+    if pid in ("phone_access", "assistant", "emergency") and body.enabled:  # opens a way in, sends data out, or keeps passwords
         from app.api.auth import require_recent_auth
 
         if getattr(request.state, "remote", False):

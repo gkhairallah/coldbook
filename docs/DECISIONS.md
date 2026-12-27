@@ -468,3 +468,30 @@ A home was split over three places: its value and details in Settings, its mortg
 ### Consequences
 - The desktop bar has six pages. On phones the tab bar stays at five, so Real estate is under More, like Taxes.
 - Amounts are for the whole property, not scaled by the All, Mine and Entity views.
+
+## ADR-028: An emergency packet that opens without Coldbook
+
+**Date:** 2026-12-27 · **Status:** Accepted · **Owner:** Maintainer
+
+### Context
+If the person who runs Coldbook can't act, someone they trust needs instructions, a list of accounts and a few passwords. That person may have no technical help, and the computer may be locked, lost or switched off. The same information is the most valuable thing a thief could find.
+
+### Alternatives Considered
+- A dead man's switch in Coldbook that emails the information: the computer has to be running and online at exactly the time nobody looks after it, and a false alarm or a break-in sends everything out. Google's Inactive Account Manager runs without the computer and only has to carry one of three codes.
+- Personal questions as the lock, judged by a local language model: answers that family and friends know are too easy to guess offline, and a model could shut out the right person or let in the wrong one.
+- One password for everything: whoever has it can read it at once, and losing it loses everything.
+- A page inside Coldbook for the other person: needs this computer and its passwords.
+
+### Decision
+- The plugin `emergency` keeps a working copy in `data/emergency/vault.json`, encrypted with AES-256-GCM under a key from a separate emergency password (Argon2id). It's outside the database, so backups, exports and Ask Coldbook never see it.
+- It makes one HTML file. The content has a random key, stored three times, each time wrapped for one pair of codes (AB, AC, BC) with a key derived from both (HKDF-SHA256). Codes carry 130 random bits, so slow password hashing isn't needed, and the browser's own WebCrypto opens the file offline.
+- Codes stay the same when the packet is made again, so cards and the timed email stay valid. New codes are a separate step.
+- Personal questions come after the codes, use fixed spelling rules, and give way after three rounds. They are a reminder and a sanity check, not security: they sit inside content that the codes already opened.
+- Recovery phrases and private keys are refused. The page asks for where they are instead.
+- The page and its endpoints refuse phone access. Setup, new codes, a new emergency password and erasing need step-up.
+
+### Consequences
+- Anyone with a copy and two of its codes can read it for good. Replacing codes only protects later packets, and the page says so.
+- A forgotten emergency password can't be recovered. An existing packet still opens with its codes.
+- A wallet passphrase can be any text, so it can't be recognized and refused. The page only warns about it.
+- The file format is versioned, because old copies must keep opening.

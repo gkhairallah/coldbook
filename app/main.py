@@ -32,6 +32,7 @@ from app.plugins.copilot_money.api import router as copilot_router
 from app.plugins.phone_access.api import router as phone_router
 from app.plugins.assistant.api import router as assistant_router
 from app.plugins.plaid.api import router as plaid_router
+from app.plugins.emergency.api import router as emergency_router
 from app.api.properties import router as properties_router
 from app.api.trading import router as trading_router
 from app.api import server as server_api
@@ -249,6 +250,7 @@ app.include_router(copilot_router)  # Copilot Money plugin: its endpoints refuse
 app.include_router(phone_router)  # Phone access plugin: Tailscale status and sharing on/off
 app.include_router(plaid_router)  # Plaid plugin: its endpoints refuse until the plugin is on
 app.include_router(assistant_router)  # Ask Coldbook plugin: its endpoints refuse until the plugin is on
+app.include_router(emergency_router)  # Emergency packet plugin: its endpoints refuse until the plugin is on
 app.include_router(properties_router)
 app.include_router(server_router)
 app.include_router(assets_router)

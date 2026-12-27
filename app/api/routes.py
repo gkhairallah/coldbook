@@ -47,6 +47,13 @@ def _assistant_on(request) -> bool:
         return False
 
 
+def _emergency_on(request, s: Session) -> bool:
+    """Whether Home asks if a new emergency packet is due: the plugin is on, on this computer, not in demo mode."""
+    from app import demo, plugins
+
+    return not demo.ACTIVE and not getattr(request.state, "remote", False) and plugins.is_on(s, "emergency")
+
+
 templates.env.globals["ASSISTANT_ON"] = _assistant_on
 _prices = PriceService()
 
@@ -552,7 +559,7 @@ def _asset_version() -> str:
     static = ROOT / "app" / "static"
     files = [static / f for f in ("css/app.css", "js/app.js", "js/tax.js", "js/performance.js", "js/spending.js", "js/budgets.js", "js/accounts.js", "js/loan.js", "js/real-estate.js", "js/import-wizard.js", "js/pills.js", "js/pickers.js", "js/trade.js", "js/theme.js", "js/assets.js", "js/ownership.js", "js/help.js", "js/motion.js",
                                               "js/lock.js", "js/mobile-nav.js", "js/phone.js", "js/plaid.js", "js/webauthn.js", "js/login.js", "js/security.js",
-                                              "js/assistant.js", "js/setup.js", "js/tour.js", "js/demo.js", "js/welcome.js")]
+                                              "js/assistant.js", "js/emergency.js", "js/emergency-match.js", "js/setup.js", "js/tour.js", "js/demo.js", "js/welcome.js")]
     return str(max(int(f.stat().st_mtime) for f in files if f.exists()))
 
 
@@ -561,5 +568,5 @@ def index(request: Request, s: Session = Depends(get_session)):
     st = _state(s, Source.LEDGER)
     return templates.TemplateResponse(
         request, "index.html", {"st": st, "configured": _has_any(), "poll": st.status == "running", "alerts": failure_alerts(s),
-                                "crypto": _has_crypto(s), "v": _asset_version()}
+                                "crypto": _has_crypto(s), "v": _asset_version(), "emergency_on": _emergency_on(request, s)}
     )
