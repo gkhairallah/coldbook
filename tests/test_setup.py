@@ -115,7 +115,7 @@ def test_tour_points_at_things_that_exist():
     html = {p.name: p.read_text(encoding="utf-8") for p in TEMPLATES.glob("*.html")}
     shared = html["_topnav.html"] + html["_mnav.html"] + html["_assistant.html"]
     page = {"/": html["index.html"] + shared, "/accounts": html["accounts.html"] + html["_metals.html"] + shared,
-            "/spending": html["spending.html"] + shared, "/performance": html["performance.html"] + shared,
+            "/real-estate": html["real_estate.html"] + shared, "/spending": html["spending.html"] + shared, "/performance": html["performance.html"] + shared,
             "/tax": html["tax.html"] + shared}
     steps = re.findall(r'\{ part: "(\w+)",(?: us: true,)? page: "([^"]+)"(?:, at: "([\w-]+)")?', js)
     assert len(steps) == js.count('{ part: "') > 20

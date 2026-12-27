@@ -18,6 +18,7 @@
   const SUGGEST = {
     "/": ["Summarize my net worth and what changed this month", "Which accounts grew or shrank most in the last 3 months?", "How much of my net worth is crypto, by coin?"],
     "/accounts": ["What were my 10 largest expenses last month?", "How much did I pay in subscriptions this year?", "Which accounts haven't been updated lately?"],
+    "/real-estate": ["How much equity do I have in my home?", "What did I pay in property tax last year?", "How has my home's value moved this year?"],
     "/spending": ["What changed most in my spending vs last month?", "Which budgets went over three months running?", "What's my savings rate this year, month by month?"],
     "/performance": ["Why did my net worth change over the last 3 months?", "Which holdings gained or lost the most this year?", "How much of my crypto change was price vs coins added?"],
     "/tax": ["What are my realized gains this year, short vs long term?", "Which BTC lots turn long term in the next 90 days?", "Do any sales or deposits still need cost basis?"],

@@ -72,8 +72,8 @@
       ask: { key_saved: false, models: {}, model: "", cap_usd: 0, keep_days: 90, phone: false, usage: null, auth: "key", ant_found: false }, askErr: "", askAnt: null, antSetup: null,   // Ask Coldbook plugin settings (never the key)   // the AI import helper plugin (never the key itself)
       discreet: localStorage.getItem("discreet") === "1",
       hideZero: localStorage.getItem("hideZero") === "1",  // Settings → Appearance: hide empty accounts/coins
-      propData: { properties: [], rentcast: {}, copilot_candidates: [] }, propOpen: null, propAdding: false,
-      propNew: { label: "", address: "" }, propError: "", metros: [], taxNew: { year: String(new Date().getFullYear()), amount: "" }, estNew: { source: CA ? "Appraisal" : "Redfin", value: "" }, rcError: "", bsError: "",
+      propData: { properties: [], rentcast: {}, copilot_candidates: [] },
+      rcError: "", bsError: "",
       txs: [],
       hist: {},
       coin: null,        // coin shown in the chart
@@ -683,98 +683,6 @@
       // ---- properties ----------------------------------------------------
       async loadProperties() {
         try { this.propData = await this.getJSON("/api/properties"); } catch (_) {}
-      },
-      parseMoney(v) {
-        const n = parseFloat(String(v ?? "").replace(/[$,\s]/g, ""));
-        return Number.isFinite(n) && n > 0 ? n : null;
-      },
-      usdShort(v) { if (this.discreet) return "$" + MASK; return v >= 1e6 ? "$" + (v / 1e6).toFixed(2) + "M" : v >= 1e3 ? "$" + Math.round(v / 1e3) + "K" : usd0.format(v); },
-      rcSubjectText(h) {
-        const x = h.rentcast_subject || {};
-        const parts = [x.beds && `${x.beds} bd`, x.baths && `${x.baths} ba`, x.sqft && `${intFmt.format(x.sqft)} sq ft`].filter(Boolean);
-        const comps = x.comps ? ` against ${x.comps} nearby sales` + (x.comp_median_sqft ? ` (typical ${intFmt.format(x.comp_median_sqft)} sq ft)` : "") : "";
-        return `RentCast valued it as ${parts.join(" · ") || "unknown size"}${x.used_your_details ? " (your details)" : " (public records)"}${comps}.`;
-      },
-      rcMismatch(h) {
-        const x = h.rentcast_subject;
-        return !!(x && h.sqft && x.sqft && !x.used_your_details && x.sqft < h.sqft * 0.85);
-      },
-      async loadMetros() {
-        if (this.metros.length) return;
-        try { this.metros = (await this.getJSON("/api/properties/metros")).metros; } catch (_) {}
-      },
-      async setCounted(h, e) {
-        try { await this.send("PUT", `/api/properties/${h.id}/sources/${e.key}`, { counted: !e.counted }); await this.propChanged(); }
-        catch (err) { this.notify(err.message); }
-      },
-      async propChanged() { await this.loadProperties(); this.loadNetworth(); },
-      async addProperty() {
-        this.propError = "";
-        if (!this.propNew.label.trim()) { this.propError = "Give the property a name"; return; }
-        this.busy = true;
-        try {
-          const h = await this.send("POST", "/api/properties", { label: this.propNew.label, address: this.propNew.address || null });
-          this.propNew = { label: "", address: "" }; this.propAdding = false; this.propOpen = h.id;
-          this.notify("Property added");
-          await this.propChanged();
-        } catch (e) { this.propError = e.message; }
-        finally { this.busy = false; }
-      },
-      async editProperty(h, patch) {
-        try { await this.send("PATCH", `/api/properties/${h.id}`, patch); await this.propChanged(); this.notify("Saved"); }
-        catch (e) { this.notify(e.message); await this.loadProperties(); }
-      },
-      async deleteProperty(h) {
-        this.confirmRemove = null;
-        try { await this.send("DELETE", `/api/properties/${h.id}`); this.notify("Property removed"); await this.propChanged(); }
-        catch (e) { this.notify(e.message); }
-      },
-      async addEstimate(h) {
-        const value = this.parseMoney(this.estNew.value);
-        if (!value) { this.notify("Enter the estimate's value"); return; }
-        try {
-          await this.send("POST", `/api/properties/${h.id}/estimates`, { source: this.estNew.source, value });
-          this.estNew.value = ""; this.notify(`${this.estNew.source} estimate added`);
-          await this.propChanged();
-        } catch (e) { this.notify(e.message); }
-      },
-      async deleteEstimate(h, e) {
-        try { await this.send("DELETE", `/api/properties/${h.id}/estimates/${e.id}`); await this.propChanged(); }
-        catch (err) { this.notify(err.message); }
-      },
-      async addTaxBill(h) {
-        const year = parseInt(this.taxNew.year, 10), amount = this.parseMoney(this.taxNew.amount);
-        if (!year || !amount) { this.notify("Enter the year and the tax for that year"); return; }
-        try {
-          await this.send("POST", `/api/properties/${h.id}/taxes`, { year, amount });
-          this.taxNew = { year: String(year - 1), amount: "" }; this.notify(`${year} tax bill saved`);
-          await this.propChanged();
-        } catch (e) { this.notify(e.message); }
-      },
-      async deleteTaxBill(h, y) {
-        try { await this.send("DELETE", `/api/properties/${h.id}/taxes/${y.year}`); await this.propChanged(); }
-        catch (e) { this.notify(e.message); }
-      },
-      async checkTaxRecord(h) {
-        try {
-          const r = await this.send("POST", `/api/properties/${h.id}/taxes/check`);
-          this.notify(r.costs.error || "Tax record checked");
-          await this.propChanged();
-        } catch (e) { this.notify(e.message); }
-      },
-      costOrNull(v) {  // 0 is an answer here ("there is none"), empty isn't
-        const s = String(v ?? "").replace(/[$,\s]/g, ""), n = parseFloat(s);
-        return s && Number.isFinite(n) && n >= 0 ? n : null;
-      },
-      foundText(p, what) {
-        if (!p) return `No ${what} payments found among your transactions.`;
-        return `Found ${p.count} ${p.count === 1 ? "payment" : "payments"} to ${p.payees.join(", ")}, the last on ${this.shortDay(p.last.date)}` + (p.year ? `: ${this.usd(p.year, 0)} over a year.` : ". None lately.")
-          + (p.match_missed ? " Your words above match no payee, so these come from the usual ones." : "");
-      },
-      shortDay(iso) { return new Date(iso + "T12:00").toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" }); },
-      async refreshRentcast(h) {
-        try { await this.send("POST", `/api/properties/${h.id}/rentcast`); this.notify("RentCast checked"); await this.propChanged(); }
-        catch (e) { this.notify(e.message); }
       },
       async saveRentcast() {
         const key = (this.$refs.rcKey?.value || "").trim();

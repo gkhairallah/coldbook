@@ -13,6 +13,22 @@ ROOT = Path(__file__).resolve().parent.parent
 
 RELEASES: list[dict] = [
     {
+        "version": "0.24.0",
+        "build": 73,
+        "date": "2026-12-26",
+        "title": "Real estate has its own page",
+        "highlights": [
+            ("Real estate", "A new page next to Accounts brings each home together: its value, the mortgage and payoff date, your equity, property tax and what it costs you. On a phone it's under More."),
+            ("More than one property", "Pick one from the list at the top. A home can have several loans, and one without a loan still gets its value and costs."),
+            ("Properties moved out of Settings", "Add and edit your homes on the new page. Only the RentCast key stays in Settings → Net worth."),
+            ("Shorter loan panel", "A mortgage on the Accounts page now shows its payoff date and a link to the new page. Car loans and other loans stay there in full."),
+        ],
+        "fixes": [
+            "The loan charts were empty until you resized the window. They're now drawn as soon as the loan opens.",
+            "With two loans on one home, the cost of owning counted the interest of only one of them.",
+        ],
+    },
+    {
         "version": "0.23.2",
         "build": 72,
         "date": "2026-12-26",
