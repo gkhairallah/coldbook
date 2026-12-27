@@ -40,16 +40,29 @@
   document.addEventListener("keydown", (e) => { if (e.key === "Escape") close(); });
 })();
 
-// Desktop top bar (app/templates/_topnav.html): when everything doesn't fit on one line, drop the tab labels
-// (icons keep their tooltips), then the brand name and the Sync label.
+// Desktop top bar (app/templates/_topnav.html): when everything doesn't fit on one line, the Sync label goes
+// first, then the brand name, and the tab labels only when nothing else helps (icons keep their tooltips).
 (function () {
+  const STEPS = [[], ["tb-snug"], ["tb-snug", "tb-tight"], ["tb-snug", "tb-compact"], ["tb-snug", "tb-tight", "tb-compact"]];
+  // Only the dashboard has the Sync button. The other pages keep its icon-only width free, so that every
+  // page makes the same choice and the tabs don't change when you move between them.
+  const SYNC_ROOM = 53;
   function fit() {
     const bar = document.querySelector(".top-bar");
     if (!bar || !bar.offsetWidth) return;
-    const over = () => bar.scrollWidth > bar.clientWidth + 1;
-    bar.classList.remove("tb-compact", "tb-tight");
-    if (over()) bar.classList.add("tb-compact");
-    if (over()) bar.classList.add("tb-tight");
+    const tabs = bar.querySelector(".tb-tabs"), right = bar.querySelector(".tb-right");
+    const room = bar.querySelector(".tb-sync") ? 0 : SYNC_ROOM;
+    const fits = () => {
+      const cs = getComputedStyle(bar), box = bar.getBoundingClientRect(), r = right.getBoundingClientRect();
+      const end = box.right - parseFloat(cs.borderRightWidth) - parseFloat(cs.paddingRight);
+      const gap = r.left - tabs.getBoundingClientRect().right - parseFloat(cs.columnGap);
+      return end - r.right + gap >= room - 0.5;
+    };
+    for (const step of STEPS) {
+      bar.classList.remove("tb-snug", "tb-tight", "tb-compact");
+      bar.classList.add(...step);
+      if (fits()) break;
+    }
   }
   let raf = 0;
   const later = () => { cancelAnimationFrame(raf); raf = requestAnimationFrame(fit); };

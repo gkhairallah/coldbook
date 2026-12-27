@@ -2439,13 +2439,13 @@ html.light .snd-ready b { color: #047857; }
 .tb-ico.is-on { color: var(--color-btc); }
 .tb-ico .help-dot { box-shadow: 0 0 0 2px var(--color-ink-2); }
 .tb-sync { height: 40px; }
-/* When the window is too narrow (mobile-nav.js measures it): tab labels give way to icons, each keeping its
-   tooltip, then the brand name and the Sync label go too. */
+/* When not everything fits (mobile-nav.js measures it): the Sync label goes first (tb-snug), then the brand
+   name (tb-tight), then the tab labels (tb-compact). Icons keep their tooltips. */
 .top-bar.tb-compact .tb-tab { padding: 0 11px; }
 .top-bar.tb-compact .tb-tc > span { display: none; }
-.top-bar.tb-tight .tb-brand span, .top-bar.tb-tight .tb-sync span { display: none; }
+.top-bar.tb-tight .tb-brand span, .top-bar.tb-snug .tb-sync span { display: none; }
 .top-bar.tb-tight .tb-brand { padding-right: 10px; }
-.top-bar.tb-tight .tb-sync { padding: 0 12px; }
+.top-bar.tb-snug .tb-sync { padding: 0 12px; }
 html.light .top-bar { background: rgb(255 255 255 / 0.78); box-shadow: 0 1px 2px rgb(0 0 0 / 0.05), 0 18px 36px -24px rgb(0 0 0 / 0.28); }
 html.light .tb-tab:hover, html.light .tb-ico:hover { background: rgb(0 0 0 / 0.05); }
 html.light .tb-tab[aria-current="page"] { background: #fff; box-shadow: 0 1px 3px rgb(0 0 0 / 0.12), 0 0 0 1px rgb(0 0 0 / 0.04); }
@@ -2496,12 +2496,13 @@ html.light .tb-pill { background: #fff; box-shadow: 0 1px 3px rgb(0 0 0 / 0.12),
 .tb-tab:nth-child(3) .tb-tc { view-transition-name: tb-t3; }
 .tb-tab:nth-child(4) .tb-tc { view-transition-name: tb-t4; }
 .tb-tab:nth-child(5) .tb-tc { view-transition-name: tb-t5; }
+.tb-tab:nth-child(6) .tb-tc { view-transition-name: tb-t6; }
 ::view-transition-group(top-bar) { z-index: 1; animation-duration: 0s; }
 ::view-transition-group(tb-pill) { z-index: 2; animation-duration: 380ms; animation-timing-function: cubic-bezier(0.34, 1.2, 0.64, 1); }
 ::view-transition-group(tb-t1), ::view-transition-group(tb-t2), ::view-transition-group(tb-t3),
-::view-transition-group(tb-t4), ::view-transition-group(tb-t5) { z-index: 3; animation-duration: 0s; }
-::view-transition-old(tb-t1), ::view-transition-old(tb-t2), ::view-transition-old(tb-t3), ::view-transition-old(tb-t4), ::view-transition-old(tb-t5),
-::view-transition-new(tb-t1), ::view-transition-new(tb-t2), ::view-transition-new(tb-t3), ::view-transition-new(tb-t4), ::view-transition-new(tb-t5) {
+::view-transition-group(tb-t4), ::view-transition-group(tb-t5), ::view-transition-group(tb-t6) { z-index: 3; animation-duration: 0s; }
+::view-transition-old(tb-t1), ::view-transition-old(tb-t2), ::view-transition-old(tb-t3), ::view-transition-old(tb-t4), ::view-transition-old(tb-t5), ::view-transition-old(tb-t6),
+::view-transition-new(tb-t1), ::view-transition-new(tb-t2), ::view-transition-new(tb-t3), ::view-transition-new(tb-t4), ::view-transition-new(tb-t5), ::view-transition-new(tb-t6) {
   animation-duration: 260ms; }
 /* The page under the bar: a quick crossfade instead of a blank flash. */
 @media (prefers-reduced-motion: reduce) { @view-transition { navigation: none; } }
