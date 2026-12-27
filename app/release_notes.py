@@ -13,6 +13,19 @@ ROOT = Path(__file__).resolve().parent.parent
 
 RELEASES: list[dict] = [
     {
+        "version": "0.25.0",
+        "build": 74,
+        "date": "2026-12-27",
+        "title": "An emergency packet for someone you trust",
+        "highlights": [
+            ("Emergency packet", "A new plugin helps you write down what someone would need if you couldn't act: first steps, your accounts, how to get in and who to call. Turn it on in Settings → Plugins."),
+            ("Two codes open it", "It becomes one encrypted file. Any two of three codes open it in a web browser, without the internet, Coldbook or this computer. One code alone opens nothing."),
+            ("Accounts filled in", "The list starts from the accounts Coldbook already knows, without amounts. Home reminds you when the packet is out of date."),
+            ("Practice first", "Make a practice packet with made-up contents and let them try it on their own computer."),
+        ],
+        "fixes": [],
+    },
+    {
         "version": "0.24.0",
         "build": 73,
         "date": "2026-12-26",

@@ -26,6 +26,7 @@ FastAPI app (app/main.py)
    ├─ app/api/*            thin routers (pages and /api/...)
    ├─ app/services/*       business logic (sync, tax, ledger, trading, history, ...)
    ├─ app/plugins/*        optional features, off by default
+   │                       (emergency: data/emergency/vault.json, encrypted, not in the database or backups)
    ├─ app/scheduler.py     APScheduler jobs in the same process
    ▼
 data/crypto.db (SQLite)   OS keychain (service "coldbook")   data/*.json, data/*.log

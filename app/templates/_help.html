@@ -560,6 +560,15 @@
               <li><b>{{ P.machine }} sleep:</b> closing the lid or sleeping the {{ P.machine }} locks the app (you can turn this off).</li>
               <li>Recurring buys keep running on schedule while the app is locked.</li>
             </ul>
+            <h3>If something happens to you</h3>
+            <p>The <b>Emergency packet</b> plugin (<button class="help-link" @click="helpToSettings('plugins')">Settings → Plugins</button>) prepares one encrypted file for someone you trust: what to do first, your accounts, how to get in, and who to call.</p>
+            <ul>
+              <li>Any two of three codes open the file in a web browser on a computer. It needs no internet, no Coldbook and not this computer. Give them code A on a card, keep code B in a safe place they can reach, and let Google email code C if you stop using your account.</li>
+              <li>What you write is kept encrypted with an emergency password of its own. It can't be reset, and it isn't your Coldbook password. Coldbook's backups and Reset don't include it, so erase it on its own page if you want it gone.</li>
+              <li>Write where recovery words and wallet passphrases are, never what they say. Recovery words are refused.</li>
+              <li>A copy you gave away can't be taken back. If a code was lost, make new codes and a new packet, and destroy the old copies.</li>
+              <li>The page opens only on this computer, not over phone access. It isn't a will or a power of attorney, so ask a lawyer about those too.</li>
+            </ul>
             <h3>Confirm it's you</h3>
             <p>Buys, sends, moves between portfolios, recurring-buy changes, new Coinbase keys, trading limits and Reset Database ask for your password or passkey again if you last confirmed more than 5 minutes ago.</p>
             <h3>Forgot your password?</h3>

@@ -567,6 +567,7 @@
           assistant: "Turn off Ask Coldbook? The Ask button goes away. Your API key and past conversations stay until you remove them.",
           plaid: "Turn off Plaid? Syncing stops. Linked banks, their keys and their accounts stay until you remove them.",
           copilot_money: "Turn off Copilot Money? Everything it read is removed from Coldbook. Copilot itself isn't touched.",
+          emergency: "Turn off the Emergency packet? Its page and reminders go away. What you wrote stays encrypted on this computer, and packets you already made keep working.",
           phone_access: "Turn off phone access? Sharing stops and every address except this computer is turned away.",
         })[pl.id] || `Turn off ${pl.name}?`;
       },
@@ -581,6 +582,7 @@
           else if (pl.id === "assistant") { this.ask = await this.getJSON("/api/assistant/status"); if (on || document.querySelector(".ask-fab")) setTimeout(() => location.reload(), 900); }
           else if (pl.id === "phone_access") await this.loadPhone();
           else if (pl.id === "plaid") await this.loadPlaid();
+          else if (pl.id === "emergency") { if (on) location.href = "/emergency"; }
           else await Promise.all([this.loadCopilot(), this.loadNetworth()]);
         } catch (e) { this.notify(e.message); }
         finally { this.busy = false; }
