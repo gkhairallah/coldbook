@@ -138,7 +138,7 @@
         }, 60000);
         document.body.addEventListener("htmx:afterSwap", () => this.readSync());
         document.body.addEventListener("htmx:beforeRequest", (e) => {
-          if (e.detail.requestConfig?.verb === "post") this.syncing = true;
+          if (e.detail.requestConfig?.verb === "post") this.syncing = this._asked = true;
         });
         this.readSync();
         document.addEventListener("keydown", (e) => {
@@ -179,6 +179,10 @@
         const was = this.syncing;
         this.syncing = el?.dataset.status === "running";
         paintRelTimes();
+        if (!this.syncing && this._asked) {  // you pressed Sync now: say it out loud (phones don't show the status line)
+          this._asked = false;
+          if (el?.dataset.status === "offline") this.notify("No internet connection. Coldbook will sync when it's back");
+        }
         // While a sync runs, pull in transactions as they are saved (every 4 s, list only).
         if (this.syncing && !was) this._live = setInterval(() => this.loadTxsLive(), 4000);
         if (!this.syncing && this._live) { clearInterval(this._live); this._live = null; }

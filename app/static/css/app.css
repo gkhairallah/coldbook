@@ -2025,6 +2025,7 @@ html.light .tb-ico .help-dot { box-shadow: 0 0 0 2px #fff; }
     box-shadow: 0 0 0 3px var(--color-in-soft), 0 0 10px rgb(74 222 128 / 0.6); }
   .sync-line[data-status="running"]::before { background: var(--color-btc); box-shadow: 0 0 0 3px var(--color-btc-soft); animation: sync-beat 1.1s ease-in-out infinite; }
   .sync-line[data-status="partial"]::before { background: #fbbf24; box-shadow: 0 0 0 3px rgb(251 191 36 / 0.15); }
+  .sync-line[data-status="offline"]::before { background: var(--color-fg-3); box-shadow: none; }
   .sync-line[data-status="error"]::before { background: var(--color-danger); box-shadow: 0 0 0 3px rgb(248 113 113 / 0.15); }
   .sync-line[data-status="idle"]:not(:has(time))::before, .sync-line:not(:has(time)):not([data-status="running"]):not([data-status="error"])::before { background: var(--color-fg-3); box-shadow: none; }
   .sync-line > div { line-height: 1; }

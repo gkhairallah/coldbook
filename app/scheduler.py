@@ -24,9 +24,46 @@ def run_ledger_sync(full_scan: bool = False) -> None:
     settings = get_settings()
     with Session(get_engine()) as s:
         st = run_sync(s, settings, full_scan=full_scan)
-        ok = st.status == "ok"
+        ok, offline = st.status == "ok", st.status == "offline"
+    if offline:
+        _retry_when_online()
+    elif scheduler.get_job(ONLINE_RETRY):
+        scheduler.remove_job(ONLINE_RETRY)
     if ok:
         run_history_snapshot()  # today's values, fresh from the sync
+
+
+ONLINE_RETRY = "online_retry"
+
+
+def _retry_when_online(tries: int = 0) -> None:
+    """Look for the connection again in 1, 2, then every 5 minutes. No limit on how late it may run: a laptop that
+    slept in between still syncs when it wakes."""
+    if scheduler.running:
+        scheduler.add_job(run_online_retry, "date", args=[tries], id=ONLINE_RETRY, replace_existing=True,
+                          misfire_grace_time=None,
+                          run_date=datetime.now(timezone.utc) + timedelta(minutes=(1, 2, 5)[min(tries, 2)]))
+
+
+def run_online_retry(tries: int = 0) -> None:
+    """After a sync without a connection: sync as soon as it's back."""
+    from app.services import online
+    from app.services.sync import sync_in_progress
+
+    if sync_in_progress():
+        return  # that one plans the next try itself if it finds no connection
+    if online.check():
+        run_ledger_sync()
+    else:
+        _retry_when_online(tries + 1)
+
+
+def _was_offline() -> bool:
+    from app.models import Source, SyncState
+
+    with Session(get_engine()) as s:
+        st = s.get(SyncState, Source.LEDGER)
+        return st is not None and st.status == "offline"
 
 
 def trigger_ledger_sync_async() -> None:
@@ -182,6 +219,8 @@ def start() -> None:
     if not scheduler.running:
         scheduler.start()
     reschedule()
+    if _was_offline():
+        _retry_when_online()
     # Soon after start, then daily; only a value not checked in 30 days or a tax record in 90 uses a RentCast call.
     scheduler.add_job(run_property_refresh, "interval", hours=24, id="property_refresh", max_instances=1,
                       coalesce=True, replace_existing=True,
