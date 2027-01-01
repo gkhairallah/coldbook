@@ -200,6 +200,28 @@ def test_two_accounts_auto_detect_and_self_transfer(engine, monkeypatch):
         assert types == {"Native SegWit", "Legacy"}
 
 
+def test_self_transfer_lists_what_moved_and_between_which_accounts(engine, monkeypatch):
+    from datetime import datetime, timezone
+
+    from app.api import routes
+
+    monkeypatch.setattr(routes, "_account_labels", lambda: {"a1": "Jane Doe old", "a2": "Jane Doe new"})
+    with Session(engine) as s:
+        when = datetime(2026, 1, 5, tzinfo=timezone.utc)
+        s.add(Transaction(tx_hash="a" * 64, asset="BTC", source="ledger", tx_type=TxType.SELF_TRANSFER, timestamp_utc=when,
+                          amount_base=50_000_000, fee_base=500, usd_price=100_000.0, fiat_value_usd=50_000.0,
+                          accounts='{"a1": -50000500, "a2": 50000000}'))
+        s.add(Transaction(tx_hash="b" * 64, asset="BTC", source="ledger", tx_type=TxType.TRANSFER_IN, timestamp_utc=when,
+                          amount_base=1_000, accounts='{"a1": 1000}'))
+        s.commit()
+        rows = {t["tx_hash"][0]: t for t in routes.transactions(s)}
+    moved = rows["a"]
+    assert (moved["amount"], moved["fee"], moved["delta"]) == (0.5, 0.000005, -0.000005)  # the total loses only the fee
+    assert moved["fiat_value_usd"] == 50_000.0
+    assert (moved["from_accounts"], moved["to_accounts"]) == (["Jane Doe old"], ["Jane Doe new"])
+    assert "from_accounts" not in rows["b"]
+
+
 def test_indexer_failover(monkeypatch):
     monkeypatch.setattr("app.services.esplora.time.sleep", lambda s: None)
     hits = []

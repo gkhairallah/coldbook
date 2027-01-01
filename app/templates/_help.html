@@ -141,6 +141,7 @@
               <li><b>Mine</b>: only your share. Business accounts count at your ownership %, accounts marked Not mine count as zero.</li>
               <li><b>Entity</b>: pick one or more owners (you, a business) and see only their accounts, each in full. For example, "how much BTC does the business hold?"</li>
             </ul>
+            <p>In the transactions, a <b>self-transfer</b> is a move between your own accounts. It shows the amount that moved; your total goes down only by the network fee.{% if R.has("tax") %} It isn't a sale: the coins keep their cost and purchase dates.{% endif %}</p>
             <p>Transactions{% if R.has("tax") %}, Taxes{% endif %} and the holdings chart always use the real, full balances.</p>
             {% if R.has("coinbase") %}<h3>Coinbase balance alerts</h3>{% endif %}
             {% if R.has("coinbase") %}<p>In <button class="help-link" @click="helpToSettings('coinbase')">Settings → Coinbase</button> you can set how much cash and how much crypto you're comfortable leaving on Coinbase. Above that, a banner appears with a shortcut to send coins to your Ledger.</p>{% endif %}

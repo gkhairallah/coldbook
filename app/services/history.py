@@ -41,7 +41,7 @@ from sqlalchemy import and_, func, not_, or_
 from sqlmodel import Session, select
 
 from app.models import (CoinbaseAccount, CoinbaseTx, ManualAccount, ManualBalance, Property, PropertyEstimate,
-                        Setting, Snapshot, Source, Transaction, utcnow)
+                        Setting, Snapshot, Source, Transaction, TxType, utcnow)
 from app.services import fx, region
 from app.services.networth import CATEGORIES, own_key
 from app.services.ownership import Shares, scale
@@ -212,6 +212,30 @@ def _crypto_tracks(session: Session, tz: tzinfo | None) -> tuple[list[_Track], l
         else:
             skipped.append(tr.ref)
     return tracks, skipped
+
+
+def started_by_move(session: Session, tz: tzinfo | None = None) -> dict[str, tuple[date, set[str]]]:
+    """Ledger wallets that got their first coins from your other Ledger accounts, oldest first: snapshot ref ->
+    (that day, the refs the coins came from). Only wallets whose transactions explain their balance, so it's known
+    that they held nothing before."""
+    from app.assets import STABLECOINS
+
+    known = {t.ref for t in _crypto_tracks(session, tz)[0]}
+    seen: set[str] = set()
+    out: dict[str, tuple[date, set[str]]] = {}
+    for t in session.exec(select(Transaction).where(Transaction.source == Source.LEDGER)
+                          .order_by(Transaction.timestamp_utc, Transaction.id)).all():
+        try:
+            per = json.loads(t.accounts) if t.accounts else {}
+        except ValueError:
+            continue
+        tail = f":{t.asset}" if t.asset in STABLECOINS else ""
+        refs = {f"ledger:{a}{tail}": d for a, d in per.items()}
+        for ref, d in refs.items():
+            if d > 0 and ref in known and ref not in seen and t.tx_type == TxType.SELF_TRANSFER:
+                out[ref] = (_local_day(t.timestamp_utc, tz), {r for r, x in refs.items() if x < 0})
+        seen |= set(refs)
+    return out
 
 
 def _manual_tracks(session: Session) -> list[_Track]:

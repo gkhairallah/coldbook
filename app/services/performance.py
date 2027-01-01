@@ -12,8 +12,9 @@ Like for like
     held    a row then and now: change = now - then
     closed  a row then, none now: counts as a change to zero
     new     no row then: listed with its first day, and left OUT of the change
-  Except a crypto item whose history was rebuilt from its own transactions (its first row is backfilled): the
-  backfill writes a row from the first day it held coins, so no row then really means it held nothing. It is
+  Except a crypto item that is known to have held nothing then: its history was rebuilt from its own transactions
+  (its first row is backfilled, and the backfill writes a row from the first day it held coins), or its first
+  coins came after the "then" day from another of your wallets that is compared (history.started_by_move). It is
   compared from zero ("held", `from_zero`), so coins moved from one of your wallets to a new one net out instead
   of showing as a loss on the old wallet with the new one left out. Such wallets, and crypto wallets emptied in the
   period, are flagged `moved`. The gainers and losers list crypto per coin instead of per wallet: the coins held at
@@ -44,7 +45,7 @@ from sqlmodel import Session, select
 
 from app.models import Holding, HoldingDay, LedgerAccount, Setting, Snapshot
 from app.services import region
-from app.services.history import _View, _iso
+from app.services.history import _View, _iso, started_by_move
 from app.services.networth import CATEGORIES
 
 PERIODS = {"1W": "1 week", "1M": "1 month", "3M": "3 months", "YTD": "Year to date", "1Y": "1 year",
@@ -179,7 +180,7 @@ def _funds(session: Session, v: _View, then_day: date, end: date, skip: set) -> 
     return held_ + sorted((i for i in out if i["status"] == "new"), key=lambda i: i["symbol"].lower())
 
 
-def _compare(now: dict, then: dict, first: dict, from_zero: frozenset = frozenset()) -> tuple[list[dict], dict]:
+def _compare(now: dict, then: dict, first: dict, from_zero: set | frozenset = frozenset()) -> tuple[list[dict], dict]:
     """Item by item, like for like. `now` and `then` map (kind, ref) to (row, factor). Keys in `from_zero` with
     no row then are compared from zero instead of left out."""
     items = []
@@ -291,7 +292,8 @@ def performance(session: Session, view: str = "all", period: str = "1M") -> dict
     for r, _ in v.rows:  # each item's first row (rows come in day order)
         if r.ref not in skip:
             starts.setdefault((r.kind, r.ref), r)
-    from_zero = frozenset(k for k, r in starts.items() if r.kind == "crypto" and r.backfilled)
+    rebuilt_items = {k for k, r in starts.items() if r.kind == "crypto" and r.backfilled}
+    moves = started_by_move(session)
     periods, detail = [], None
     for pid, label in PERIODS.items():
         start = period_start(pid, end, v.first_day)
@@ -302,6 +304,11 @@ def performance(session: Session, view: str = "all", period: str = "1M") -> dict
             then_day = v.first_day
         rebuilt = v.first_live_day is None or then_day < v.first_live_day
         then = rows_on(then_day)
+        from_zero = set(rebuilt_items)
+        for ref, (day, sources) in moves.items():  # oldest first, so a chain of moves is followed
+            if day > then_day and ("crypto", ref) in starts and any(
+                    ("crypto", r) in then or ("crypto", r) in from_zero for r in sources):
+                from_zero.add(("crypto", ref))
         items, tot = _compare(now, then, v.first, from_zero)
         p = {"id": pid, "label": label, "start": start.isoformat(), "then_day": then_day.isoformat(),
              **_headline(tot), "partial": clipped or rebuilt, "clipped": clipped, "rebuilt": rebuilt}

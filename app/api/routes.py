@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 from datetime import datetime, timezone
 
 from fastapi import APIRouter, Depends, Request
@@ -13,7 +14,7 @@ from app.services.region import R as REGION_WORDS
 from app.db import get_engine, get_session
 from app.assets import ASSETS, HELD, ORDER, STABLECOINS
 from app.assets import CASH as CASH_CODES
-from app.models import CoinbaseAccount, CoinbaseTx, Setting, Source, SyncState, Transaction
+from app.models import CoinbaseAccount, CoinbaseTx, Setting, Source, SyncState, Transaction, TxType
 
 CASH = CASH_CODES  # counted as cash: US dollars and the dollar stablecoins (USDC, USDT)
 from app.scheduler import trigger_ledger_sync_async
@@ -333,11 +334,24 @@ def _at(usd: float | None, rate: float | None, digits: int | None = 2) -> float 
     return usd if rate == 1.0 else usd * rate if digits is None else round(usd * rate, digits)
 
 
+def _moved_between(t: Transaction, labels: dict[str, str]) -> dict:
+    """The accounts a self-transfer left and reached, by name. Empty when they aren't known."""
+    if t.tx_type != TxType.SELF_TRANSFER or not t.accounts:
+        return {}
+    try:
+        deltas = {a: int(d) for a, d in json.loads(t.accounts).items()}
+    except (ValueError, AttributeError):
+        return {}
+    return {"from_accounts": [labels[a] for a, d in deltas.items() if d < 0 and a in labels],
+            "to_accounts": [labels[a] for a, d in deltas.items() if d > 0 and a in labels]}
+
+
 @router.get("/api/transactions")
 def transactions(s: Session = Depends(get_session)):
     rows = s.exec(select(Transaction).order_by(Transaction.timestamp_utc.desc(), Transaction.id.desc())).all()
     out = []
     rates = fx.Rates(s) if region.currency() != "USD" else None
+    labels = _account_labels()
     for t in rows:
         a = HELD.get(t.asset)
         if a is None or _hidden_source(t):
@@ -364,6 +378,7 @@ def transactions(s: Session = Depends(get_session)):
             "block_height": t.block_height,
             "notes": t.notes,
             "explorer": None if t.tx_hash.startswith("cb:") else a.explorer_tx.format(hash=t.tx_hash),
+            **_moved_between(t, labels),
         })
     return out
 

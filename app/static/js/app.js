@@ -812,7 +812,19 @@
       usdSigned(v) { return v == null ? "—" : (v > 0 ? "+" : v < 0 ? "−" : "") + (this.discreet ? "$" + MASK : usd2.format(Math.abs(v))); },
       fmtSats(n) { return this.discreet ? MASK : intFmt.format(n ?? 0); },
       fmtDate(iso) { return iso ? dateFmt.format(new Date(iso)) : ""; },
-      signedAmt(t) { const d = t.delta; return (d > 0 ? "+" : d < 0 ? "−" : "") + this.coinAmt(Math.abs(d), t.asset); },
+      // A self-transfer shows what moved, without a sign: your total changes only by the fee, which has its own column.
+      isMove(t) { return t.tx_type === "SELF_TRANSFER" && t.amount > 0; },
+      txUsd(t) { return this.isMove(t) ? t.fiat_value_usd : t.delta_usd; },
+      txValue(t) { const v = this.txUsd(t); return v == null ? "" : this.isMove(t) ? this.usdSigned(v).replace("+", "") : this.usdSigned(v); },
+      moveLine(t) {
+        const from = (t.from_accounts || []).join(", "), to = (t.to_accounts || []).join(", ");
+        const where = from && to ? `Moved from ${from} to ${to}. ` : "";
+        return `${where}Only the network fee${t.fee ? ` (${this.fee(t)})` : ""} left your accounts.`;
+      },
+      signedAmt(t) {
+        if (this.isMove(t)) return this.coinAmt(t.amount, t.asset);
+        const d = t.delta; return (d > 0 ? "+" : d < 0 ? "−" : "") + this.coinAmt(Math.abs(d), t.asset);
+      },
       fee(t) {
         if (!t.fee) return "—";
         if (SATS.has(t.asset)) return this.fmtSats(Math.round(t.fee * 1e8)) + " sat";
@@ -946,7 +958,7 @@
         if (q) r = r.filter((t) => [t.tx_hash, t.notes, this.label(t), t.asset, this.coinName(t.asset), String(t.amount), this.fmtDate(t.timestamp_utc)].join(" ").toLowerCase().includes(q));
         const k = this.sortKey, dir = this.sortDir === "asc" ? 1 : -1;
         return [...r].sort((a, b) => {
-          const va = a[k] ?? -Infinity, vb = b[k] ?? -Infinity;
+          const val = (t) => (k === "delta_usd" ? this.txUsd(t) : t[k]) ?? -Infinity, va = val(a), vb = val(b);
           return (va > vb ? 1 : va < vb ? -1 : 0) * dir;
         });
       },
