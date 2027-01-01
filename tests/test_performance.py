@@ -1,12 +1,12 @@
 """Performance: like-for-like change against earlier snapshots (app/services/performance.py)."""
 import json
-from datetime import date
+from datetime import date, datetime, timezone
 
 import pytest
-from sqlmodel import Session
+from sqlmodel import Session, select
 
 from app import db
-from app.models import Setting, Snapshot
+from app.models import Setting, Snapshot, Source, Transaction, TxType, WalletAddress
 from app.services import performance as perf
 from tests.test_assets import H, client  # noqa: F401  (shared app fixture)
 
@@ -212,6 +212,54 @@ def test_coins_moved_to_a_new_wallet_net_out(client):  # noqa: F811
     coin = d["gainers"][0]
     assert (coin["label"], coin["wallets"], coin["quantity_then"]) == ("BTC, all wallets", 2, 10.0)
     assert coin["change_usd"] == pytest.approx(10 * (0.4 / 9.8 + 20), abs=0.01)
+
+
+def _wallets(s, first_coins: date):
+    """An emptied account and a new one whose first row was recorded live, with the self-transfer between them."""
+    coin = 100_000_000
+    s.add(WalletAddress(address="old0", account="old", chain=0, index=0, tx_count=2, funded_sat=10 * coin, spent_sat=10 * coin))
+    s.add(WalletAddress(address="new0", account="new", chain=0, index=0, tx_count=1, funded_sat=10 * coin - 1000))
+    s.add(Transaction(tx_hash="a" * 64, asset="BTC", source=Source.LEDGER, tx_type=TxType.TRANSFER_IN, amount_base=10 * coin,
+                      timestamp_utc=datetime(2026, 1, 5, 18, tzinfo=timezone.utc), accounts=json.dumps({"old": 10 * coin})))
+    s.add(Transaction(tx_hash="b" * 64, asset="BTC", source=Source.LEDGER, tx_type=TxType.SELF_TRANSFER,
+                      amount_base=10 * coin - 1000, fee_base=1000,
+                      timestamp_utc=datetime(first_coins.year, first_coins.month, first_coins.day, 18, tzinfo=timezone.utc),
+                      accounts=json.dumps({"old": -10 * coin, "new": 10 * coin - 1000})))
+    _snap(s, THEN, "ledger:old", 1000.0, category="crypto", qty=10.0, price=100.0)
+    _snap(s, NOW, "ledger:new", 1000.0, category="crypto", qty=9.99999, price=100.0)
+    s.commit()
+
+
+def test_coins_moved_to_a_wallet_added_later_are_not_a_loss(client):  # noqa: F811
+    """The new wallet's first row was recorded live, so only its transactions show that it held nothing before."""
+    with _session() as s:
+        _wallets(s, date(2026, 6, 9))
+        d = perf.performance(s, "all", "1M")["detail"]
+    items = {i["ref"]: i for c in d["categories"] for i in c["items"]}
+    assert items["ledger:new"]["from_zero"] and items["ledger:new"]["status"] == "held"
+    assert (d["change_usd"], d["new_count"], d["closed_count"]) == (0.0, 0, 1)
+    assert d["series"]["like_for_like"] == [1000.0, 1000.0] and d["losers"] == []
+
+
+def test_a_new_wallet_funded_from_outside_is_still_left_out(client):  # noqa: F811
+    """Coins received from someone else aren't a gain, so the wallet counts from its first day."""
+    with _session() as s:
+        _wallets(s, date(2026, 6, 9))
+        move = s.exec(select(Transaction).where(Transaction.tx_type == TxType.SELF_TRANSFER)).one()
+        move.tx_type, move.accounts = TxType.TRANSFER_IN, json.dumps({"new": 999_999_000})
+        s.add(move)
+        s.commit()
+        d = perf.performance(s, "all", "1M")["detail"]
+    assert [i["ref"] for i in d["new"]] == ["ledger:new"]
+
+
+def test_a_wallet_with_coins_before_the_period_is_still_left_out(client):  # noqa: F811
+    """Added to Coldbook late, but it already held coins on the "then" day: what it was worth then isn't recorded."""
+    with _session() as s:
+        _wallets(s, date(2026, 3, 1))
+        d = perf.performance(s, "all", "1M")["detail"]
+    items = {i["ref"]: i for c in d["categories"] for i in c["items"]}
+    assert items["ledger:new"]["status"] == "new" and not items["ledger:new"]["from_zero"]
 
 
 def test_a_tiny_starting_value_shows_no_percentage(client):  # noqa: F811

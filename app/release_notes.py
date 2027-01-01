@@ -13,6 +13,18 @@ ROOT = Path(__file__).resolve().parent.parent
 
 RELEASES: list[dict] = [
     {
+        "version": "0.25.4",
+        "build": 78,
+        "date": "2026-12-31",
+        "title": "Moves between your own accounts show what moved",
+        "highlights": [
+            ("Self-transfers show the amount", "In the dashboard's transactions, a move between your own accounts now shows the coins that moved and their value, with the network fee in its own column. Open the row to see which account they left and which they reached."),
+        ],
+        "fixes": [
+            "Performance counted coins moved to an account you had just added as a loss: the emptied account dropped to zero and the new one was left out. The two now cancel out, and only the network fee and price changes are left.",
+        ],
+    },
+    {
         "version": "0.25.3",
         "build": 77,
         "date": "2026-12-27",

@@ -632,9 +632,9 @@
               </div>
               <div class="text-right num">
                 <div class="text-[14px] font-semibold" :class="t.delta > 0 ? 'text-in' : ''"><span x-text="signedAmt(t)"></span> <span class="text-fg-3 font-medium text-[12px]" x-text="t.asset"></span></div>
-                <div class="sm:hidden text-[12px] text-fg-3" x-text="t.delta_usd != null ? usdSigned(t.delta_usd) : ''"></div>
+                <div class="sm:hidden text-[12px] text-fg-3" x-text="txValue(t)"></div>
               </div>
-              <div class="hidden sm:block text-right num text-[13.5px] text-fg-2" x-text="t.delta_usd != null ? usdSigned(t.delta_usd) : '—'"></div>
+              <div class="hidden sm:block text-right num text-[13.5px] text-fg-2" x-text="txValue(t) || '—'"></div>
               <div class="hidden sm:block text-right num text-[13px] text-fg-3" x-text="fee(t)"></div>
             </button>
             <div class="expand" :data-open="expanded === t.id">
@@ -647,6 +647,7 @@
                   </div>
                   <div><div class="eyebrow mb-1" x-text="t.asset + ' price'"></div><div class="num" x-text="t.usd_price ? price(t.usd_price) : '—'"></div></div>
                   <div><div class="eyebrow mb-1" x-text="t.asset === 'SOL' ? 'Slot' : t.asset === 'XRP' ? 'Ledger' : 'Block'"></div><div class="num" x-text="t.block_height ? fmtSats(t.block_height) : (t.confirmed ? '—' : 'Unconfirmed')"></div></div>
+                  <div class="sm:col-span-4 text-fg-3" x-show="isMove(t)" x-text="isMove(t) ? moveLine(t) : ''"></div>
                   <div class="sm:col-span-4 text-fg-3" x-show="t.notes" x-text="t.notes"></div>
                 </div>
               </div>
