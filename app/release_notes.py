@@ -13,6 +13,18 @@ ROOT = Path(__file__).resolve().parent.parent
 
 RELEASES: list[dict] = [
     {
+        "version": "0.25.5",
+        "build": 79,
+        "date": "2027-01-01",
+        "title": "A calm message when there's no internet",
+        "highlights": [
+            ("No internet connection", "When the connection is down, a sync now says just that, next to when you last synced. Your balances stay as they were, no coin shows an error, and it doesn't count as a failed sync. Coldbook looks for the connection every few minutes and syncs by itself when it's back."),
+        ],
+        "fixes": [
+            "When only one service can't be reached, its message now says so in plain words, such as \"Couldn't connect to mempool.space\", instead of a technical error.",
+        ],
+    },
+    {
         "version": "0.25.4",
         "build": 78,
         "date": "2026-12-31",

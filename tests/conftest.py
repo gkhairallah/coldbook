@@ -92,3 +92,13 @@ def us_region():
     region._code = region.DEFAULT
     yield
     region._code = region.DEFAULT
+
+
+@pytest.fixture(autouse=True)
+def online(monkeypatch):
+    """Tests never look for a real connection: they're online unless they set this to False."""
+    from app.services import online as mod
+
+    state = {"up": True}
+    monkeypatch.setattr(mod, "check", lambda *a, **k: state["up"])
+    return state

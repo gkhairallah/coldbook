@@ -112,7 +112,7 @@ class SyncState(SQLModel, table=True):
     """One row per source. Holds the status shown in the UI."""
 
     source: Source = Field(primary_key=True)
-    status: str = "idle"  # idle | running | ok | error
+    status: str = "idle"  # idle | running | ok | partial | offline | error
     message: str | None = None
     last_started: datetime | None = None
     last_finished: datetime | None = None

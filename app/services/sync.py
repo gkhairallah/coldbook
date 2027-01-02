@@ -3,6 +3,8 @@
 UTXO coins (BTC, LTC) are scanned from account xpubs by app/services/utxo.py. Account-based coins
 (ETH, SOL, XRP) are read by address through app/services/chains/*. A failure in one coin never
 stops the others; the overall status becomes "partial" and the error is shown on that coin's card.
+Without an internet connection the status is "offline" instead: nothing is asked, nothing counts as a failure, and
+the scheduler syncs when the connection is back (app/services/online.py).
 
 Account-based merge rules (per transaction hash, summed over all of our addresses on that chain):
   fee > 0:  delta < 0 -> TRANSFER_OUT   delta == 0 -> SELF_TRANSFER (2+ of ours) or FEE   delta > 0 -> TRANSFER_IN
@@ -26,7 +28,7 @@ from sqlmodel import Session, select
 from app.assets import ASSETS, HELD, ORDER, STABLECOINS
 from app.config import Settings, get_settings
 from app.models import Source, SyncState, TokenBalance, Transaction, TxType, WalletAddress, utcnow
-from app.services import region, utxo
+from app.services import online, region, utxo
 from app.services.chains import eth, sol, xrp
 from app.services.chains.base import InvalidAddress, Movement
 from app.services.utxo import SCRIPTS, AccountKey, InvalidKeyError, kv_get, kv_set, upsert_tx
@@ -458,6 +460,29 @@ def failure_alerts(s: Session) -> list[dict]:
     return sorted(out, key=lambda a: -a["count"])
 
 
+def _clear_recovered(s: Session, errors: dict[str, str], done: list[str]) -> dict[str, str]:
+    """After a sync cut short by a lost connection: errors and streaks from before stay as they were, except for the
+    sources that did sync. Nothing is added to a streak, since being offline is nobody's failure."""
+    try:
+        streaks = json.loads(kv_get(s, STREAKS) or "{}")
+    except ValueError:
+        streaks = {}
+    kv_set(s, STREAKS, json.dumps({k: v for k, v in streaks.items() if k not in done}))
+    return {**{k: v for k, v in sync_errors(s).items() if k not in done}, **errors}
+
+
+def _online_urls(s: Session, settings: Settings, specs: list[KeySpec]) -> list[str]:
+    """Where this sync is about to go, one address per coin, plus where the prices come from. Your own node counts,
+    so it still syncs when it's the only thing that answers."""
+    from app.services.accounts import indexer_urls
+
+    urls = list(online.PUBLIC)
+    first = {"LTC": utxo.INDEXERS["LTC"][0], "ETH": eth.RPC_BASES[0], "SOL": sol.RPC[0], "XRP": xrp.SERVERS[0]}
+    for asset in {sp.asset for sp in specs}:
+        urls.append(indexer_urls(s, settings)[0] if asset == "BTC" else first[asset])
+    return urls
+
+
 def sync_errors(s: Session) -> dict[str, str]:
     try:
         return json.loads(kv_get(s, "sync_errors") or "{}")
@@ -466,8 +491,10 @@ def sync_errors(s: Session) -> dict[str, str]:
 
 
 def run_sync(s: Session, settings: Settings | None = None, *, clients: dict | None = None, prices=None,
-             full_scan: bool = False, specs: list[KeySpec] | None = None) -> SyncState:
-    """Sync every configured account. Never raises; the outcome is in the returned SyncState."""
+             full_scan: bool = False, specs: list[KeySpec] | None = None,
+             is_online: Callable[[], bool] | None = None) -> SyncState:
+    """Sync every configured account. Never raises; the outcome is in the returned SyncState. `is_online` is for tests;
+    a sync with fake clients doesn't check the connection."""
     from app.services.accounts import stored_accounts
     from app.services.prices import PriceService
 
@@ -479,21 +506,36 @@ def run_sync(s: Session, settings: Settings | None = None, *, clients: dict | No
     errors: dict[str, str] = {}
     done: list[str] = []
     whole: str | None = None  # the whole sync failed (not one source)
+    offline = False  # no connection: what's on the internet is skipped, and the sync runs again later
+
+    def failed(code: str, why: str) -> None:
+        """Note a source's error, unless the connection is gone: then it isn't the source's fault."""
+        nonlocal offline
+        offline = offline or not is_online()
+        if not offline:
+            errors[code] = why
+
     try:
         if specs is None:
             specs = [KeySpec(a.key, a.script_type, a.asset) for a in stored_accounts(settings)]
         prices = prices or PriceService()
+        if is_online is None:
+            urls = [] if clients else _online_urls(s, settings, specs)
+            is_online = (lambda: True) if clients else (lambda: online.check(urls))
         clients = clients or {}
         by_asset = {a: [sp for sp in specs if sp.asset == a] for a in ORDER}
         st.status, st.message = "running", "Starting"
         st.last_started, st.addresses_scanned, st.tx_found = utcnow(), 0, 0
         s.commit()
         log.info("Sync started: %s", ", ".join(f"{a}×{len(v)}" for a, v in by_asset.items() if v) or "no accounts")
+        offline = not is_online()
 
         for asset in ORDER:
             asset_specs = by_asset[asset]
             if not asset_specs:
                 _purge_asset(s, asset)
+                continue
+            if offline:
                 continue
             name = ASSETS[asset].name
             base_txs = st.tx_found
@@ -522,10 +564,12 @@ def run_sync(s: Session, settings: Settings | None = None, *, clients: dict | No
                 log.exception("%s sync failed", asset)
                 s.rollback()
                 st = s.get(SyncState, Source.LEDGER) or st
-                errors[asset] = (str(exc) or type(exc).__name__)[:200]
+                failed(asset, online.reason(exc))
             # The dollar stablecoins on the Ethereum accounts. Each is on its own, like a coin: one failing is
             # reported under its name and stops nothing else.
             for code in STABLECOINS if asset == "ETH" and hasattr(client, "fetch_token") else ():
+                if offline:
+                    break
                 try:
                     n = TokenSync(s, code, asset_specs, client, prices, progress, full_scan=full_scan).run()
                     st.tx_found += n
@@ -535,7 +579,7 @@ def run_sync(s: Session, settings: Settings | None = None, *, clients: dict | No
                     log.exception("%s sync failed", code)
                     s.rollback()
                     st = s.get(SyncState, Source.LEDGER) or st
-                    errors[code] = (str(exc) or type(exc).__name__)[:200]
+                    failed(code, online.reason(exc))
 
         # Coinbase (read-only), when a key is saved
         from app.services.accounts import coinbase_credentials
@@ -544,6 +588,8 @@ def run_sync(s: Session, settings: Settings | None = None, *, clients: dict | No
         creds = coinbase_credentials(settings) if cb_shown and "COINBASE" not in clients else None
         if not cb_shown:
             pass  # switched off in your country, not removed: the data already here stays for switching back
+        elif offline and (creds or "COINBASE" in clients):
+            pass
         elif creds or "COINBASE" in clients:
             from app.services.coinbase import CoinbaseClient, CoinbaseSync
 
@@ -595,7 +641,7 @@ def run_sync(s: Session, settings: Settings | None = None, *, clients: dict | No
                 log.debug("Coinbase sync failure detail", exc_info=True)
                 s.rollback()
                 st = s.get(SyncState, Source.LEDGER) or st
-                errors["COINBASE"] = (str(exc) or type(exc).__name__)[:200]
+                failed("COINBASE", online.reason(exc))
         else:
             _purge_coinbase(s)
 
@@ -603,7 +649,7 @@ def run_sync(s: Session, settings: Settings | None = None, *, clients: dict | No
         # is on in Settings → Plugins. Its Coinbase account and crypto wallets are excluded.
         from app import plugins
 
-        if plugins.is_on(s, "copilot_money") and ("COPILOT" in clients or _copilot_enabled(s)):
+        if not offline and plugins.is_on(s, "copilot_money") and ("COPILOT" in clients or _copilot_enabled(s)):
             from app.plugins.copilot_money import service as copilot
 
             def cp_progress(msg: str | None):
@@ -627,7 +673,7 @@ def run_sync(s: Session, settings: Settings | None = None, *, clients: dict | No
 
         # Plaid plugin (your own Plaid keys): every linked bank login, at most every few hours unless forced from
         # its card. One login failing is reported and leaves the others alone.
-        if plugins.is_on(s, "plaid"):
+        if not offline and plugins.is_on(s, "plaid"):
             from app.plugins.plaid import service as plaid
 
             def pl_progress(name: str):
@@ -638,7 +684,7 @@ def run_sync(s: Session, settings: Settings | None = None, *, clients: dict | No
                 pr = plaid.sync_all(s, progress=pl_progress)
                 if pr is not None:
                     if pr["errors"]:
-                        errors["PLAID"] = "; ".join(f"{k}: {v}" for k, v in pr["errors"].items())[:200]
+                        failed("PLAID", "; ".join(f"{k}: {v}" for k, v in pr["errors"].items())[:200])
                     if pr["items"]:
                         done.append("PLAID")
                 st = s.get(SyncState, Source.LEDGER) or st
@@ -646,7 +692,7 @@ def run_sync(s: Session, settings: Settings | None = None, *, clients: dict | No
                 log.error("Plaid sync failed: %s", type(exc).__name__)
                 s.rollback()
                 st = s.get(SyncState, Source.LEDGER) or st
-                errors["PLAID"] = (str(exc) or type(exc).__name__)[:200]
+                failed("PLAID", online.reason(exc))
 
         # The Excel workbook linked on the Accounts page, if any: read again when the file has changed. A file
         # that can't be read (open in Excel, moved) is reported like any other source and leaves its rows alone.
@@ -683,7 +729,10 @@ def run_sync(s: Session, settings: Settings | None = None, *, clients: dict | No
             return {"COINBASE": "Coinbase", "COPILOT": "Copilot", "WORKBOOK": "Excel workbook",
                     "PLAID": "Plaid"}.get(code) or HELD[code].name
 
-        if errors and not done:
+        if offline:
+            log.info("No internet connection: the sync runs again when it's back")
+            st.status, st.message = "offline", online.MESSAGE
+        elif errors and not done:
             st.status = "error"
             st.message = "; ".join(f"{_name(a)}: {e}" for a, e in errors.items())[:300]
         elif errors:
@@ -703,8 +752,11 @@ def run_sync(s: Session, settings: Settings | None = None, *, clients: dict | No
         whole = st.message
     finally:
         try:
-            kv_set(s, "sync_errors", json.dumps(errors))
-            _record_streaks(s, errors, whole)
+            if offline and not whole:
+                kv_set(s, "sync_errors", json.dumps(_clear_recovered(s, errors, done)))
+            else:
+                kv_set(s, "sync_errors", json.dumps(errors))
+                _record_streaks(s, errors, whole)
             st.last_finished = utcnow()
             s.commit()
         except Exception:

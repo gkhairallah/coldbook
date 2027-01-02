@@ -24,6 +24,7 @@ import httpx
 
 from app.services.chains.base import AddressResult, InvalidAddress, Movement
 from app.services.chains.http import JsonHttp, RetryableError, RpcError
+from app.services.online import reason
 
 log = logging.getLogger(__name__)
 
@@ -71,7 +72,7 @@ def _why(exc: Exception) -> str:
         code = exc.response.status_code
         return (f"Blockscout refused the API key (HTTP {code}). Check it in Settings → Sync and data"
                 if code in (401, 402, 403) else f"Blockscout answered HTTP {code}")
-    return f"Blockscout is not answering ({exc or type(exc).__name__})"
+    return f"Blockscout is not answering ({reason(exc)})"
 
 
 class EthClient:
@@ -93,7 +94,7 @@ class EthClient:
             except (RetryableError, RpcError, httpx.HTTPError, TypeError, ValueError) as exc:
                 last = exc
                 log.warning("ETH balance from %s failed (%s)", node.bases[0].split("/")[2], exc or type(exc).__name__)
-        raise RuntimeError(f"No Ethereum node answered ({last})")
+        raise RuntimeError(f"No Ethereum node answered ({reason(last) if last else 'none to ask'})")
 
     def rpc_balance(self, address: str) -> int:
         """Balance in gwei."""

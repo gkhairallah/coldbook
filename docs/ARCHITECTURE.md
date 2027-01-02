@@ -116,6 +116,7 @@ Derived tables are dropped and rebuilt by the next sync when `SCHEMA_VERSION` ri
 
 **Asynchronous Flows:**
 - **Sync** (`run_ledger_sync`): every `sync_interval` minutes (default 60) or on demand; then a history snapshot
+- **No connection** (`services/online.py`): a sync first checks that anything answers, and again when a source fails. If nothing does, the status is `offline`: internet sources are skipped, errors and failure streaks stay as they were, and `run_online_retry` syncs when the connection is back (looks after 1, 2, then every 5 minutes)
 - **Trade tick** (every 60 s): runs due recurring buys, follows open orders and pending sends, triggers a sync after fills and again 15 and 45 minutes after a send
 - **History snapshot** (45 s after start, then every 3 h): today's values; backfills the past once
 - **Property refresh** (daily): FHFA index and RentCast within a monthly call budget

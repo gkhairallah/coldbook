@@ -558,13 +558,14 @@ def ui_sync(request: Request, s: Session = Depends(get_session)):
 
 
 @router.get("/ui/sync/status", response_class=HTMLResponse)
-def ui_sync_status(request: Request, s: Session = Depends(get_session)):
+def ui_sync_status(request: Request, s: Session = Depends(get_session), waiting: bool = False):
+    """`waiting`: the page shows "No internet connection" and looks now and then whether that changed."""
     st = _state(s, Source.LEDGER)
     running = st.status == "running"
     resp = templates.TemplateResponse(
         request, "_sync.html", {"st": st, "configured": _has_any(), "poll": running, "alerts": [] if running else failure_alerts(s)}
     )
-    if not running:
+    if not running and not (waiting and st.status == "offline"):
         resp.headers["HX-Trigger"] = "synced"
     return resp
 
