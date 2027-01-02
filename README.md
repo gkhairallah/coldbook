@@ -81,7 +81,7 @@ Runs on Windows 10/11 with the same code. Keys go in Windows Credential Manager 
 - **Login lock.** Every page and API route needs a signed-in session (`tests/test_auth.py` checks every route). Argon2id password, optional passkeys (WebAuthn), HttpOnly SameSite=Strict cookie, auto-lock when idle or asleep, growing waits after wrong tries.
 - **No secrets in the browser.** Settings is write-only for keys; the page only sees a fingerprint and label.
 - **Public keys only.** Private keys (`xprv`, `zprv`) are rejected outright.
-- **Privacy note.** Public block explorers (mempool.space by default) see which addresses you look up and your IP. In the Canadian version the app also reads exchange rates from the Bank of Canada. Point the app at your own node for full privacy. Once a day the app also asks GitHub for the latest version number (Settings → Sync and data → Updates turns that off).
+- **Privacy note.** Public block explorers (mempool.space by default; for Litecoin litecoinspace.org, or BlockCypher when that is down) see which addresses you look up and your IP. In the Canadian version the app also reads exchange rates from the Bank of Canada. For Bitcoin, point the app at your own node for full privacy. Once a day the app also asks GitHub for the latest version number (Settings → Sync and data → Updates turns that off).
 
 Found a security problem? See [SECURITY.md](SECURITY.md).
 

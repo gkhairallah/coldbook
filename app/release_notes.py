@@ -13,6 +13,18 @@ ROOT = Path(__file__).resolve().parent.parent
 
 RELEASES: list[dict] = [
     {
+        "version": "0.25.6",
+        "build": 80,
+        "date": "2027-01-02",
+        "title": "A backup source for Litecoin",
+        "highlights": [
+            ("Litecoin keeps syncing when its usual source is down", "Coldbook reads Litecoin from litecoinspace.org. When that site doesn't answer, or has stopped following the network, the sync now uses BlockCypher instead and goes back by itself once the site works again. There is nothing to set up. While it is in use, BlockCypher sees the Litecoin addresses that are looked up, as litecoinspace.org does."),
+        ],
+        "fixes": [
+            "If litecoinspace.org answers with data that is hours old, Coldbook no longer takes it as your current balance.",
+        ],
+    },
+    {
         "version": "0.25.5",
         "build": 79,
         "date": "2027-01-01",

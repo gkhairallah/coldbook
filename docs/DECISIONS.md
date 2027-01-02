@@ -495,3 +495,28 @@ If the person who runs Coldbook can't act, someone they trust needs instructions
 - A forgotten emergency password can't be recovered. An existing packet still opens with its codes.
 - A wallet passphrase can be any text, so it can't be recognized and refused. The page only warns about it.
 - The file format is versioned, because old copies must keep opening.
+
+---
+
+## ADR-029: BlockCypher as the backup for Litecoin
+
+**Date:** 2027-01-02 · **Status:** Accepted · **Owner:** Maintainer
+
+### Context
+Litecoin was read from litecoinspace.org alone. In December 2026 it failed twice, the second time for days: address lookups gave HTTP 502 while its newest block was days old. There is no second public Esplora for Litecoin.
+
+### Alternatives Considered
+- Trezor's Blockbook server: refuses programs that aren't Trezor's own.
+- Public JSON-RPC nodes: can't look up an address.
+- A provider with a free key: one more account to open for something that is rarely needed.
+
+### Decision
+- `services/litecoin.py` asks litecoinspace.org first. When it fails, or its newest block is over three hours old, the rest of that sync goes to BlockCypher, which needs no key. Its answers are translated into Esplora's shape, so `utxo.py` stays the same for both.
+- Only addresses are sent, never an xpub, although BlockCypher could scan one.
+- BlockCypher allows 100 requests an hour. While it is in use, never-used addresses beyond the next three per chain are looked up once a day instead of on every sync.
+- Incomplete answers (a transaction or a history with parts left out) are an error, never saved.
+
+### Consequences
+- A second company can see the Litecoin addresses while the backup is in use. Help and the README say so.
+- Coins sent to an address more than three ahead can show up to a day late on the backup.
+- Someone with many Litecoin accounts can reach the hourly limit. That sync fails with a clear message, and the next ones carry on from there.

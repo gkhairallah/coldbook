@@ -28,7 +28,7 @@ from sqlmodel import Session, select
 from app.assets import ASSETS, HELD, ORDER, STABLECOINS
 from app.config import Settings, get_settings
 from app.models import Source, SyncState, TokenBalance, Transaction, TxType, WalletAddress, utcnow
-from app.services import online, region, utxo
+from app.services import litecoin, online, region, utxo
 from app.services.chains import eth, sol, xrp
 from app.services.chains.base import InvalidAddress, Movement
 from app.services.utxo import SCRIPTS, AccountKey, InvalidKeyError, kv_get, kv_set, upsert_tx
@@ -359,7 +359,7 @@ def default_client(s: Session, asset: str, settings: Settings):
     if asset == "BTC":
         return EsploraClient(*indexer_urls(s, settings))
     if asset == "LTC":
-        return EsploraClient(*utxo.INDEXERS["LTC"])
+        return litecoin.LitecoinClient()
     if asset == "ETH":
         from app.services.accounts import blockscout_key
 
@@ -477,7 +477,7 @@ def _online_urls(s: Session, settings: Settings, specs: list[KeySpec]) -> list[s
     from app.services.accounts import indexer_urls
 
     urls = list(online.PUBLIC)
-    first = {"LTC": utxo.INDEXERS["LTC"][0], "ETH": eth.RPC_BASES[0], "SOL": sol.RPC[0], "XRP": xrp.SERVERS[0]}
+    first = {"LTC": litecoin.PRIMARY, "ETH": eth.RPC_BASES[0], "SOL": sol.RPC[0], "XRP": xrp.SERVERS[0]}
     for asset in {sp.asset for sp in specs}:
         urls.append(indexer_urls(s, settings)[0] if asset == "BTC" else first[asset])
     return urls

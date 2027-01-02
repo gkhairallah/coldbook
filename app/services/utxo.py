@@ -65,7 +65,6 @@ PREFIXES = {
     "LTC": {"p2wpkh": "ltc1q", "p2sh-p2wpkh": "M", "p2pkh": "L"},
 }
 DETECT_ORDER = {"BTC": ("p2wpkh", "p2tr", "p2sh-p2wpkh", "p2pkh"), "LTC": ("p2wpkh", "p2sh-p2wpkh", "p2pkh")}
-INDEXERS = {"LTC": ("https://litecoinspace.org/api", None)}
 
 _PUBLIC = {BTC_NET["xpub"], BTC_NET["ypub"], BTC_NET["zpub"],
            bytes.fromhex("019da462"), bytes.fromhex("01b26ef6")}  # Ltub, Mtub
@@ -73,6 +72,7 @@ _PRIVATE = {BTC_NET["xprv"], BTC_NET["yprv"], BTC_NET["zprv"],
             bytes.fromhex("019d9cfe"), bytes.fromhex("01b26792")}  # Ltpv, Mtpv
 RECEIVE, CHANGE = 0, 1
 DORMANT_RECHECK = timedelta(hours=24)
+UNUSED_AHEAD = 3  # never-used addresses looked up every time, per chain, while the indexer allows few requests
 
 
 class InvalidKeyError(ValueError):
@@ -291,6 +291,16 @@ class UtxoSync:
         last = last if last.tzinfo else last.replace(tzinfo=timezone.utc)
         return utcnow() - last < DORMANT_RECHECK
 
+    def _can_wait(self, row: WalletAddress, unused_run: int) -> bool:
+        """With few requests to spend (Litecoin's backup), an address that was never used is looked up once a day,
+        except the next few in line: wallets hand addresses out in order, so that's where new coins arrive."""
+        if (not getattr(self.client, "scarce", False) or self.full_scan or unused_run < UNUSED_AHEAD
+                or row.tx_count or row.funded_sat or row.last_checked is None):
+            return False
+        last = row.last_checked
+        last = last if last.tzinfo else last.replace(tzinfo=timezone.utc)
+        return utcnow() - last < DORMANT_RECHECK
+
     def _scan_chain(self, acct: AccountKey, chain: int) -> list[WalletAddress]:
         fp = acct.fingerprint
         known = {a.index: a for a in self.s.exec(select(WalletAddress).where(
@@ -307,6 +317,9 @@ class UtxoSync:
             if self._is_dormant(row):
                 unused_run, i, skipped = 0, i + 1, skipped + 1
                 continue
+            if self._can_wait(row, unused_run):
+                unused_run, i, skipped = unused_run + 1, i + 1, skipped + 1
+                continue
             stats = self.client.address_stats(row.address)
             cs, ms = stats.get("chain_stats", {}), stats.get("mempool_stats", {})
             chain_count, mempool_count = int(cs.get("tx_count", 0)), int(ms.get("tx_count", 0))
@@ -320,7 +333,7 @@ class UtxoSync:
             i += 1
             self.progress(f"Scanning {label}", addresses=1)
             self.s.commit()
-        log.info("%s account %s chain %d: %d addresses (%d dormant skipped), %d need history",
+        log.info("%s account %s chain %d: %d addresses (%d skipped), %d need history",
                  self.asset, fp[:6], chain, i, skipped, len(dirty))
         return dirty
 
