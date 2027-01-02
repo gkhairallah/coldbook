@@ -519,6 +519,7 @@
             <ul>
               <li>The app refreshes in the background while its server runs. <b>Sync now</b> refreshes right away.</li>
               <li>Blockchain data comes from a public service (mempool.space by default). It sees which addresses are looked up; your own node is the private option.</li>
+              <li>Litecoin comes from litecoinspace.org. When that site is down or hours behind, the sync uses BlockCypher instead. BlockCypher allows a limited number of free lookups an hour, so new coins on an address far ahead of your last used one can take up to a day to show.</li>
             </ul>
             <h3>Without internet</h3>
             <p>The status at the top says <b>No internet connection</b> and everything keeps its last balance. Coldbook looks for the connection every few minutes and syncs by itself when it's back.</p>

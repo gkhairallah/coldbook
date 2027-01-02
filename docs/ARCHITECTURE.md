@@ -60,7 +60,7 @@ data/backups/            Reset backups and weekly automatic backups (app/service
 - Errors: validation errors never echo submitted values; unexpected errors are logged to `data/app.log` and answered with a generic message
 
 **Key Endpoints/Services:**
-- `app/services/sync.py` — one sync for every coin; UTXO coins via `utxo.py` + `esplora.py`, account-based coins via `chains/` (ETH, SOL, XRP; ETH balances from public JSON-RPC nodes, ETH history from the Blockscout Pro API with the user's free key; USDT and USDC on the ETH accounts the same way, by contract); Coinbase via `coinbase.py`
+- `app/services/sync.py` — one sync for every coin; UTXO coins via `utxo.py` + `esplora.py` (Litecoin through `litecoin.py`, which adds the backup source), account-based coins via `chains/` (ETH, SOL, XRP; ETH balances from public JSON-RPC nodes, ETH history from the Blockscout Pro API with the user's free key; USDT and USDC on the ETH accounts the same way, by contract); Coinbase via `coinbase.py`
 - `app/services/networth.py`, `history.py`, `performance.py` — net worth items, daily snapshots, period comparisons
 - `app/services/ledger.py`, `workbook.py`, `import_wizard.py`, `import_guess.py`, `spending.py` — the hand-kept book of accounts and transactions (the "Accounts" page; "ledger" here never means the hardware wallet)
 - `app/services/tax.py`, `tax_report.py`, `tax_import.py` — per-wallet lots, Form 8949, CPA export (US only)
@@ -90,6 +90,7 @@ Derived tables are dropped and rebuilt by the next sync when `SCHEMA_VERSION` ri
 
 ### External Services & Integrations
 - **mempool.space / Blockstream / litecoinspace.org (Esplora)** — BTC and LTC address history from xpub-derived addresses; public, no key
+- **BlockCypher** — LTC only, when litecoinspace.org fails or is behind; public, no key, 100 requests an hour (ADR-029)
 - **Blockscout, public Solana RPC, public XRPL servers** — ETH, SOL, XRP by address; public, no key
 - **Coinbase App API v2 and Advanced Trade v3** — balances and history (View key); buys (Trade key); sends and portfolio moves (Transfer key). Each key is ECDSA P-256 and signs a short-lived ES256 JWT per request in the backend
 - **Coinbase public rates and Exchange candles, mempool.space prices** — current, hourly and daily prices, cached in `pricecache`
